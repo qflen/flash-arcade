@@ -79,6 +79,44 @@ export function mount(el: HTMLElement): void {
   let shake = 0;
   let titleTime = 0;
   let engineTick = 0;
+  let throttleOn = false;
+  let howto = false;
+  const clicks: string[] = [];
+
+  const toCanvas = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  };
+  const onMove = (e: PointerEvent) => {
+    view.pointer = toCanvas(e);
+  };
+  const onLeave = () => {
+    view.pointer = null;
+  };
+  const onDown = (e: PointerEvent) => {
+    const p = toCanvas(e);
+    view.pointer = p;
+    const id = view.hitTest(p.x, p.y);
+    if (id) clicks.push(id);
+  };
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('pointerdown', onDown);
+
+  const blip = () => sfx.tone({ freq: 620, slideTo: 940, duration: 0.06, type: 'sine', volume: 0.1 });
+  const pop = () => sfx.tone({ freq: 440, slideTo: 1320, duration: 0.09, type: 'triangle', volume: 0.16 });
+  const buzz = () => sfx.tone({ freq: 140, duration: 0.12, type: 'square', volume: 0.12 });
+  const toggleSound = () => {
+    const muted = sfx.toggleMuted();
+    toast(muted ? 'Sound off' : 'Sound on', '#fff3cf');
+    if (!muted) pop();
+  };
+  const backToTitle = () => {
+    scene = 'title';
+    selected = run.tier;
+    run = newRun(selected, 0x51ab1e);
+    puffs.length = bursts.length = toasts.length = 0;
+  };
 
   function newRun(tier: number, seed: number): Run {
     const track = new Track(seed, TIERS[tier]);
@@ -118,7 +156,7 @@ export function mount(el: HTMLElement): void {
     run.endTimer = 0;
     k.detach();
     scene = 'lost';
-    shake = cause === 'dry' ? 0 : 10;
+    shake = cause === 'dry' || view.reduced ? 0 : 10;
     const words: Record<CrashCause | 'dry', string> = {
       bonk: 'BONK!', splosh: 'SPLOSH!', topple: 'KER-FLUMP!', eject: 'WHOOPS!', dry: 'PFFFT...',
     };
@@ -153,6 +191,8 @@ export function mount(el: HTMLElement): void {
       lean: live ? p1.axisX() : 0,
       hop: live && p1.wasPressed('action'),
     };
+    throttleOn = controls.throttle;
+    const airBefore = k.airSteps;
     const hopped = k.drive(controls, dt, r.steam >= HOP_COST);
     if (hopped) {
       r.steam -= HOP_COST;
@@ -165,6 +205,12 @@ export function mount(el: HTMLElement): void {
     r.world.step(dt);
     r.ticks++;
     const res = k.afterStep();
+    if (k.attached && airBefore > 25 && k.airSteps === 0) {
+      const hard = Math.min(1, airBefore / 90);
+      view.landed(hard);
+      sfx.tone({ freq: 160, slideTo: 60, duration: 0.14, type: 'triangle', volume: 0.12 + hard * 0.12 });
+      sfx.noise({ duration: 0.08, filterFreq: 700, filterTo: 200, volume: 0.1 + hard * 0.1 });
+    }
 
     const springHit = k.rw.contactKind === 'spring' || k.fw.contactKind === 'spring';
     if (springHit && k.airSteps === 0 && r.ticks % 4 === 0) sfx.tone({ freq: 180, slideTo: 720, duration: 0.25, type: 'square', volume: 0.12 });
@@ -200,9 +246,11 @@ export function mount(el: HTMLElement): void {
         const near = [k.lid, k.rw, k.fw, k.head, k.spout].some((p) => Math.abs(p.x - d.x) < 22 && Math.abs(p.y - d.y) < 26);
         if (near) {
           d.taken = true;
+          view.pickup(d.x, d.y);
           r.water++;
           r.steam = Math.min(STEAM_MAX, r.steam + WATER_GAIN);
           sfx.tone({ freq: 880, slideTo: 1320, duration: 0.1, type: 'sine', volume: 0.18 });
+          sfx.tone({ freq: 1320, slideTo: 1760, duration: 0.08, type: 'sine', volume: 0.1, delay: 0.06 });
         }
       }
       if (res.crash) crash(res.crash);
@@ -228,43 +276,49 @@ export function mount(el: HTMLElement): void {
 
   const loop: Loop = createLoop({
     update(dt) {
-      if (keys.wasPressed('KeyM')) {
-        const muted = sfx.toggleMuted();
-        toast(muted ? 'Sound off' : 'Sound on', '#ddd');
-      }
-      if (scene === 'title') {
+      const click = clicks.shift() ?? null;
+      clicks.length = 0;
+      if (keys.wasPressed('KeyM') || click === 'sound') toggleSound();
+      if (view.takeHoverBlip()) blip();
+      if (scene === 'title' && howto) {
         titleTime += dt;
-        if (p1.wasPressed('left')) selected = Math.max(0, selected - 1);
-        if (p1.wasPressed('right')) selected = Math.min(TIERS.length - 1, selected + 1);
-        if (p1.wasPressed('action') && selected < save.unlocked) start(selected);
-        else if (p1.wasPressed('action')) sfx.tone({ freq: 140, duration: 0.12, type: 'square', volume: 0.12 });
+        if (click === 'close' || keys.wasPressed('KeyH') || keys.wasPressed('Escape') || p1.wasPressed('action')) {
+          howto = false;
+          view.resetHowto();
+          pop();
+        }
+      } else if (scene === 'title') {
+        titleTime += dt;
+        const before = selected;
+        if (p1.wasPressed('left') || p1.wasPressed('up')) selected = Math.max(0, selected - 1);
+        if (p1.wasPressed('right') || p1.wasPressed('down')) selected = Math.min(TIERS.length - 1, selected + 1);
+        if (click?.startsWith('track')) selected = Number(click.slice(5));
+        if (selected !== before) pop();
+        if (click === 'howto' || keys.wasPressed('KeyH')) {
+          howto = true;
+          pop();
+        } else if ((p1.wasPressed('action') || click === 'play') && selected < save.unlocked) start(selected);
+        else if (p1.wasPressed('action') || click === 'play') buzz();
         // Idle demo: the kart putters on the start line.
         run.kart.drive({ throttle: false, brake: false, lean: 0, hop: false }, dt, false);
         run.world.step(dt);
         run.ticks++;
         if (run.ticks % 12 === 0) puff(run.kart.spout.x, run.kart.spout.y - 4, -10, -45 - Math.random() * 25, 4);
       } else if (scene === 'paused') {
-        if (keys.wasPressed('KeyP') || p1.wasPressed('action')) scene = 'playing';
-        else if (keys.wasPressed('Escape')) {
-          scene = 'title';
-          selected = run.tier;
-          run = newRun(selected, 0x51ab1e);
-          puffs.length = bursts.length = toasts.length = 0;
-        }
+        if (keys.wasPressed('KeyP') || p1.wasPressed('action') || click === 'resume') {
+          scene = 'playing';
+          pop();
+        } else if (keys.wasPressed('Escape') || click === 'tracks') backToTitle();
       } else {
-        if (scene === 'playing' && (keys.wasPressed('KeyP') || keys.wasPressed('Escape'))) {
+        if (scene === 'playing' && (keys.wasPressed('KeyP') || keys.wasPressed('Escape') || click === 'pause')) {
           scene = 'paused';
+          pop();
         } else {
           updatePlaying(dt);
           if (scene === 'playing' && keys.wasPressed('KeyR')) start(run.tier);
           else if (scene === 'lost' && run.endTimer > 0.7) {
-            if (p1.wasPressed('action') || keys.wasPressed('KeyR')) start(run.tier);
-            else if (keys.wasPressed('Escape')) {
-              scene = 'title';
-              selected = run.tier;
-              run = newRun(selected, 0x51ab1e);
-              puffs.length = bursts.length = 0;
-            }
+            if (p1.wasPressed('action') || keys.wasPressed('KeyR') || click === 'again') start(run.tier);
+            else if (keys.wasPressed('Escape') || click === 'tracks') backToTitle();
           }
         }
       }
@@ -281,13 +335,13 @@ export function mount(el: HTMLElement): void {
       while (toasts.length && toasts[0].life <= 0) toasts.shift();
       for (const b of bursts) b.t += dt;
       shake *= 0.88;
-      view.tick(dt, run, scene === 'title', scene === 'lost');
+      view.tick(dt, run, scene);
       keys.endFrame();
     },
     render() {
       view.draw({
         scene, run, save, selected, puffs, toasts, bursts, shake, titleTime,
-        muted: sfx.isMuted, steamMax: STEAM_MAX,
+        muted: sfx.isMuted, steamMax: STEAM_MAX, throttle: throttleOn && scene === 'playing', howto,
       });
     },
   });
@@ -315,6 +369,9 @@ export function mount(el: HTMLElement): void {
 
   cleanup = () => {
     loop.stop();
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerleave', onLeave);
+    canvas.removeEventListener('pointerdown', onDown);
     keys.dispose();
     sfx.dispose();
     clearHooks();
