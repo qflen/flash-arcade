@@ -128,3 +128,20 @@ test('volt-and-moss: title, level select, clear level 1 with the keyboard, advan
 
   game.expectNoErrors();
 });
+
+test('volt-and-moss: How to play opens from the title by keyboard, and PLAY works with the mouse', async ({ page }) => {
+  const game = await openGame(page, SLUG);
+  expect((await game.state()).state).toBe('title');
+  await game.press('ArrowDown');
+  await game.press('Enter');
+  await game.waitForState((s) => s.state === 'howto');
+  await game.screenshot(`${SLUG}-howto`);
+  await game.press('Escape');
+  await game.waitForState((s) => s.state === 'title');
+
+  // The round PLAY button sits at (868, 292) on the 960 x 616 canvas.
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  await page.mouse.click(box.x + (868 / 960) * box.width, box.y + (292 / 616) * box.height);
+  await game.waitForState((s) => s.state === 'select');
+  game.expectNoErrors();
+});
