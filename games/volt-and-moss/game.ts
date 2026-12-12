@@ -247,7 +247,7 @@ export function mount(el: HTMLElement): void {
   function tileBox(i: number): Box {
     const cw = 116, ch = 86;
     const gx = (W - (cw * 5 + 24 * 4)) / 2;
-    return { x: gx + (i % 5) * (cw + 24), y: 112 + Math.floor(i / 5) * (ch + 26), w: cw, h: ch };
+    return { x: gx + (i % 5) * (cw + 24), y: 104 + Math.floor(i / 5) * (ch + 24), w: cw, h: ch };
   }
 
   const CARD = { w: 580, h: 400 };
@@ -853,17 +853,6 @@ export function mount(el: HTMLElement): void {
     ctx.restore();
   }
 
-  /** Bouncing yellow arrow pointing down at a focused thing. */
-  function pointer(cx: number, y: number): void {
-    const b = reduce ? 0 : Math.abs(Math.sin(t * 6)) * 6;
-    const p = new Path2D();
-    p.moveTo(cx - 12, y - 22 - b);
-    p.lineTo(cx + 12, y - 22 - b);
-    p.lineTo(cx, y - 6 - b);
-    p.closePath();
-    inked(ctx, p, '#ffcf2e', { b: { x: cx - 12, y: y - 22 - b, w: 24, h: 16 }, ink: INK, line: 3, shade: 0.15, gloss: false });
-  }
-
   function iris(): void {
     if (irisT >= 0.38) return;
     const k = easeOutBack(irisT / 0.38, 1.2);
@@ -1133,6 +1122,14 @@ export function mount(el: HTMLElement): void {
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
       ctx.scale(pop, pop);
       ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+      if (sel) {
+        const ring = wobblyRect(b.x - 10, b.y - 10, b.w + 20, b.h + 16, 24, 1, i + 1);
+        ctx.fillStyle = '#ffcf2e';
+        ctx.fill(ring);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = INK;
+        ctx.stroke(ring);
+      }
       const col = locked ? '#c9bfae' : CHAPTER[Math.floor(i / 5) % CHAPTER.length];
       button(ctx, b, locked ? '' : String(i + 1), { color: col, hover: hov('tile' + i), seed: i + 3, ink: INK, labelSize: 40 });
       if (locked) padlock(b.x + b.w / 2, b.y + b.h / 2 - 6, 1 + hov('tile' + i) * 0.08);
@@ -1141,12 +1138,11 @@ export function mount(el: HTMLElement): void {
         for (let k = 0; k < 3; k++) drawStar(ctx, b.x + b.w / 2 + (k - 1) * 26, b.y + b.h + 2 - (k === 1 ? 4 : 0), 11, k < st);
       }
       ctx.restore();
-      if (sel) pointer(b.x + b.w / 2, b.y - 2);
     });
     // a sign under the grid naming the chosen level
     const def = LEVELS[cursor];
     const locked = cursor >= save.unlocked;
-    const sy = 562;
+    const sy = 573;
     const sw = 520;
     const board = wobblyRect(W / 2 - sw / 2, sy - 30, sw, 60, 10, 2, 11);
     ctx.save();
