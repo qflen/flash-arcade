@@ -74,6 +74,7 @@ test('full solve: all three rooms, combining items, progress saved per room', as
   await game.waitForState((s) => (s.inventory as string[]).includes('iron-key'));
   const mid = await game.state();
   expect(mid.score).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
   await game.screenshot(SLUG);
   await clicks(page, game, ['inv:iron-key', 'door']);
   await game.waitForState((s) => s.state === 'roomDone');
@@ -88,6 +89,7 @@ test('full solve: all three rooms, combining items, progress saved per room', as
   await game.waitForState((s) => (s.inventory as string[]).includes('lit-candle'));
   await clicks(page, game, ['inv:lit-candle', 'alcove']);
   await game.waitForState((s) => s.view === 'mural');
+  await page.waitForTimeout(500);
   await game.screenshot(`${SLUG}-mural`);
   await clicks(page, game, ['back', 'doorlock', 'dial0', 'dial1', 'dial1']);
   await game.waitForState((s) => (s.flags as Record<string, boolean>).dials === true);
@@ -104,6 +106,7 @@ test('full solve: all three rooms, combining items, progress saved per room', as
   await game.waitForState((s) => (s.inventory as string[]).includes('clear-lens'));
   await clicks(page, game, ['inv:clear-lens', 'telescope', 'telescope']);
   await game.waitForState((s) => s.view === 'scope');
+  await page.waitForTimeout(500);
   await game.screenshot(`${SLUG}-telescope`);
   await clicks(page, game, ['back', 'rope-red', 'rope-green']);
   const won = await game.waitForState((s) => s.state === 'won');
