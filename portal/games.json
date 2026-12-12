@@ -5,5 +5,12 @@
     "category": "Puzzle",
     "description": "Locked in an old clockmaker's tower at midnight: search three rooms, combine what you find and crack the master's riddles to reach the roof.",
     "players": 1
+  },
+  {
+    "slug": "tint-and-tilt",
+    "title": "Tint & Tilt",
+    "category": "Puzzle",
+    "description": "Tilt the tray and every jelly slides; blobs that collide mix their paint. Fill each ring with the right colour across 30 levels, and keep out of the mud.",
+    "players": 1
   }
 ]
