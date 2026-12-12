@@ -660,7 +660,13 @@ export function mount(el: HTMLElement): void {
       const hintAlpha = Math.max(0, Math.min(1, 6 - sceneTime));
       if (def.hint && hintAlpha > 0) {
         ctx.globalAlpha = hintAlpha;
-        text(def.hint, WORLD_W / 2, WORLD_H - 22, 16, '#dfe9ff', 'center', '600');
+        ctx.font = '600 16px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+        const hw = ctx.measureText(def.hint).width + 32;
+        ctx.fillStyle = 'rgba(10,10,30,0.7)';
+        ctx.beginPath();
+        ctx.roundRect(WORLD_W / 2 - hw / 2, WORLD_H - 40, hw, 30, 15);
+        ctx.fill();
+        text(def.hint, WORLD_W / 2, WORLD_H - 25, 16, '#dfe9ff', 'center', '600');
         ctx.globalAlpha = 1;
       }
       if (stillTime > 3.5 && world.canAct === false) text('Stuck? Press R to try again', WORLD_W / 2, 64, 16, PALETTE.accent);
