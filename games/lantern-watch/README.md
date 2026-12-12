@@ -64,7 +64,33 @@ ones) while wick-only and never-upgrade strategies do not. Opening the game with
 `?autoplay=<0-2>` lets the same bot play a map in the browser, which is how the full
 20-wave runs were playtested.
 
+## Art direction
+
+Redrawn to the Flash-era art guide (drive specs/flash-era-art-guide.md) with the shared kit
+copied into `flash-art.ts`.
+
+- **Colour:** ink `#1e1030`; dusk sky `#5b3fd0` to `#ffb48a`; accents sunflower `#ffcf2e`,
+  tangerine `#ff9f1c`, sky `#4fc3ff`, lime `#7bd23a`; cream `#fff3cf` for cards. The three maps
+  get brighter-to-darker grounds (dusk meadow, twilight mint, moonlit lavender), never navy.
+- **Type:** `letters()` for the title, headings and wave banners; `hudText()`/`hudPlain()` for
+  numbers and labels, 13 px minimum.
+- **Title layout** (960x600, centre square x 180-780):
+
+  ```
+  | moon     |      LANTERN      | (sound)  |
+  | moth     |       WATCH       |   PLAY   |
+  | Murk     |   Great Lantern   | HOW TO   |
+  | on lane  |     (the hero)    | tower    |
+  ```
+- **Principles:** the world is a lantern-lit village at dusk. The hero is the Great Lantern
+  itself, a red paper lantern with a flame quiff and brass mittens whose face follows the
+  nearest Murk and flinches on every leak. Towers are lamps with faces (candle, firefly jar,
+  sleepy bell, kite, crystal, sun-stone); the Murk are googly-eyed ink blobs (the Gloom Warden
+  wears a candle snuffer, the Ink Matron is a living inkwell). The side panel is a wooden
+  notice board with cream cards. Light is drawn as flat halo discs, never blur.
+
 ## Files
 
 `data.ts` towers, creatures, waves and maps · `sim.ts` deterministic simulation ·
-`render.ts` procedural art · `game.ts` scenes, input, UI, audio · `bot.ts` scripted players.
+`render.ts` procedural art (cached map and sprite layers) · `flash-art.ts` cartoon drawing kit ·
+`game.ts` scenes, input, UI, audio · `bot.ts` scripted players.
