@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "slug": "thistlewicks-tower",
+    "title": "Thistlewick's Tower",
+    "category": "Puzzle",
+    "description": "Locked in an old clockmaker's tower at midnight: search three rooms, combine what you find and crack the master's riddles to reach the roof.",
+    "players": 1
+  }
+]
