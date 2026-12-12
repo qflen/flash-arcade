@@ -30,6 +30,12 @@ jobs:
 
       - run: npm run build
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Render thumbnails from each game's title screen
+        run: npm run thumbnails
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

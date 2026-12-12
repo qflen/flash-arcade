@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "slug": "portal",
+    "title": "Flash Arcade portal",
+    "prompt": "The portal: nostalgic grid front page with thumbnails (rendered from each game's own title screen via Playwright, not hand-drawn), categories (2 Player, Puzzle, Strategy, Action), \"most played\" sort from localStorage plays, and an About page. About lists for every game: the prompt, thread wall-clock time, number of human interventions, model used, and link to its PR — all read from /portal/build-log.json. Must render gracefully from whatever entries exist before games land.",
+    "wallClockMinutes": 8,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/2"
+  }
+]
