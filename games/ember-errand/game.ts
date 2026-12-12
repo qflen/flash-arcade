@@ -505,6 +505,11 @@ export function mount(el: HTMLElement): void {
 
   /** The clickable UI object under the pointer in the current scene, by id. */
   function uiAt(x: number, y: number): string {
+    if (scene === 'playing' || scene === 'won' || scene === 'lost' || scene === 'complete') {
+      if (inCircle(HUD_BACK, x, y, 2)) return 'hudback';
+      if (inCircle(HUD_RESTART, x, y, 2)) return 'restart';
+      if (inCircle(HUD_SOUND, x, y, 2)) return 'sound';
+    }
     switch (scene) {
       case 'title':
         if (inCircle(TITLE_PLAY, x, y)) return 'play';
@@ -532,9 +537,6 @@ export function mount(el: HTMLElement): void {
       case 'complete':
         return inBox(COMPLETE_MAP, x, y) ? 'map' : '';
       case 'playing':
-        if (inCircle(HUD_BACK, x, y, 2)) return 'hudback';
-        if (inCircle(HUD_RESTART, x, y, 2)) return 'restart';
-        if (inCircle(HUD_SOUND, x, y, 2)) return 'sound';
         return '';
     }
   }
@@ -554,6 +556,8 @@ export function mount(el: HTMLElement): void {
     pointer.active = true;
     const ui = uiAt(p.x, p.y);
     if (ui === 'sound') return toggleSound();
+    if (ui === 'hudback') return setScene('select');
+    if (ui === 'restart') return startLevel(levelIndex);
     if (scene === 'title') {
       if (ui === 'how') {
         pop();
@@ -586,8 +590,6 @@ export function mount(el: HTMLElement): void {
     }
     if (scene === 'complete') return setScene('select');
     if (scene === 'playing') {
-      if (ui === 'restart') return startLevel(levelIndex);
-      if (ui === 'hudback') return setScene('select');
       const t = targetAt(p.x, p.y);
       if (t) act(t, t.kind === 'rope' ? ropeSegAt(world.ropes[t.index], p.x, p.y) : undefined);
     }
