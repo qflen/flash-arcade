@@ -51,5 +51,29 @@ Progress (current day, coins, upgrades, best stars) is saved in `localStorage` u
 
 - `data.ts`: dishes, stations, upgrades and the 12 day definitions.
 - `logic.ts`: the shift simulation (`Shift`), free of DOM and drawing.
-- `art.ts`: procedural canvas art (food, Juno, guests, truck, scenery).
+- `art.ts`: procedural canvas art (food, Juno, guests, truck, scenery, ticket buttons, HUD pieces).
+- `flash-art.ts`: the shared Flash-era drawing kit (cel shading, ink outlines, bubble letters), copied in with this game's ink.
 - `game.ts`: scenes, input, sound, particles, saving and the `window.__arcade` test hooks.
+
+## Art direction
+
+Drawn to the Flash-era art guide: flat fills, one cool cel shadow, gloss on shiny things, one ink outline
+(dark soy brown `#2b1508`) with a thicker silhouette on characters.
+
+- **Colour:** ink `#2b1508`, sky `#2fb2ff`, truck teal `#22c3ae`, awning tomato `#ff5a4a`, sunflower
+  `#ffcf2e`, lime `#7bd23a`, ticket cream `#fff3cf`.
+- **Type:** bubble letters (`letters()`) for the title and headings, outlined heavy labels for numbers;
+  menu tickets and order slips use plain dark print because they are paper.
+- **Materials:** the truck's striped awning, order tickets clipped to the awning, ticket-stub buttons,
+  condiment bottles, a chalkboard menu with pictorial recipes, mint kitchen tiles and teal cabinet doors.
+- **Title layout (960x600, centre square x 180-780):**
+
+```
++---------+------------------------------+---------+
+|  stars  |          BUN                 |  sound  |
+|         |        VOYAGE                |         |
+|         |   [awning] Juno [awning]     |  (PLAY) |
+|  cab    |   bao  | counter |  fizz     | [DAY n] |
+|  guest  |   wheels           wheels    | [NEW]   |
++---------+------------------------------+---------+
+```
