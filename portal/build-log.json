@@ -75,7 +75,7 @@
     "slug": "ember-errand",
     "title": "Ember Errand",
     "prompt": "Physics puzzler: cut ropes or remove blocks to deliver an object to a goal, 25 levels.",
-    "wallClockMinutes": 33,
+    "wallClockMinutes": 41,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/8"
