@@ -92,7 +92,7 @@ export function fallbackTile(slug: string, title: string, category: Category): s
     .map((l, i) => `<text x="${W / 2}" y="${(top + i * lineH).toFixed(1)}">${escapeXml(l)}</text>`)
     .join('');
   const icon = CATEGORY_ICONS[category] ?? CATEGORY_ICONS.Action;
-  return `<svg class="thumb fallback" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeXml(title)}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg class="thumb fallback" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs><radialGradient id="${id}" cx="${(cx / W) * 100}%" cy="${(cy / H) * 100}%" r="85%"><stop offset="0" stop-color="${colors.hi}"/><stop offset="1" stop-color="${colors.lo}"/></radialGradient></defs>
 <rect width="${W}" height="${H}" fill="url(#${id})"/>
 <path d="${rays.join('')}" fill="#fff" fill-opacity=".09"/>

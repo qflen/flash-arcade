@@ -38,20 +38,12 @@ function sortGames(games: GameEntry[], sort: SortMode): GameEntry[] {
 
 function cardHtml(game: GameEntry, rank: number, sort: SortMode): string {
   const plays = playCount(game.slug);
-  const color = CATEGORY_COLORS[game.category]?.hi ?? '#ffb52e';
+  const colors = CATEGORY_COLORS[game.category] ?? CATEGORY_COLORS.Action;
   const badge = sort === 'most-played' && plays > 0 && rank < 3 ? `<span class="rank rank-${rank + 1}" aria-label="Rank ${rank + 1}">#${rank + 1}</span>` : '';
   return `<li class="card-wrap">
-  <a class="card" href="${gameHref(game.slug)}" data-slug="${esc(game.slug)}" style="--cat: ${color}">
-    <span class="thumb-frame">${thumbHtml(game)}<span class="play-pill" aria-hidden="true">▶ Play</span>${badge}</span>
-    <span class="card-body">
-      <span class="card-title">${esc(game.title)}</span>
-      <span class="card-desc">${esc(game.description)}</span>
-      <span class="card-meta">
-        <span class="cat-chip">${iconSvg(game.category, 'icon icon-sm')}${esc(game.category)}</span>
-        ${game.players > 1 ? `<span class="players">${game.players} players</span>` : ''}
-        <span class="plays" data-plays="${plays}">${plays === 1 ? '1 play' : `${plays} plays`}</span>
-      </span>
-    </span>
+  <a class="card" href="${gameHref(game.slug)}" data-slug="${esc(game.slug)}" data-plays="${plays}" style="--cat: ${colors.hi}; --cat-lo: ${colors.lo}">
+    <span class="thumb-frame">${thumbHtml(game)}${badge}</span>
+    <span class="caption"><span class="card-title">${esc(game.title)}</span></span>
   </a>
 </li>`;
 }
@@ -60,10 +52,10 @@ function renderHome(category: Category | null): void {
   const sort = savedSort();
   const counts = new Map<Category, number>(CATEGORIES.map((c) => [c, data.games.filter((g) => g.category === c).length]));
   const tabs = [
-    `<a class="tab${category ? '' : ' active'}" href="#/" data-category="all"${category ? '' : ' aria-current="page"'}>${iconSvg('All')}<span>All games</span><span class="count">${data.games.length}</span></a>`,
+    `<a class="tab${category ? '' : ' active'}" href="#/" data-category="all"${category ? '' : ' aria-current="page"'}>${iconSvg('All', 'icon icon-sm')}<span>All games</span><span class="count">${data.games.length}</span></a>`,
     ...CATEGORIES.map((c) => {
       const active = c === category;
-      return `<a class="tab${active ? ' active' : ''}" href="#/category/${CATEGORY_IDS[c]}" data-category="${CATEGORY_IDS[c]}" style="--cat: ${CATEGORY_COLORS[c].hi}"${active ? ' aria-current="page"' : ''}>${iconSvg(c)}<span>${esc(c)}</span><span class="count">${counts.get(c)}</span></a>`;
+      return `<a class="tab${active ? ' active' : ''}" href="#/category/${CATEGORY_IDS[c]}" data-category="${CATEGORY_IDS[c]}" style="--cat: ${CATEGORY_COLORS[c].hi}; --cat-lo: ${CATEGORY_COLORS[c].lo}"${active ? ' aria-current="page"' : ''}>${iconSvg(c, 'icon icon-sm')}<span>${esc(c)}</span><span class="count">${counts.get(c)}</span></a>`;
     }),
   ].join('');
   const visible = sortGames(category ? data.games.filter((g) => g.category === category) : data.games, sort);
@@ -81,18 +73,21 @@ function renderHome(category: Category | null): void {
     grid = `<ul class="grid" id="game-grid">${visible.map((g, i) => cardHtml(g, i, sort)).join('')}</ul>`;
   }
 
+  const shown = category ? visible.length : data.games.length;
   app.innerHTML = `
-  <section class="hero">
-    <h1>${category ? `${esc(category)} games` : 'Play free games'}</h1>
-    <p>${data.games.length === 0 ? 'Original games, made in code for the browser, are on their way.' : `${data.games.length === 1 ? '1 original game' : `${data.games.length} original games`}, made in code for the browser. Pick one and press play.`}</p>
-  </section>
-  <div class="toolbar">
-    <nav class="tabs" aria-label="Categories">${tabs}</nav>
-    <label class="sort">Sort
-      <select id="sort">${SORT_MODES.map((m) => `<option value="${m.id}"${m.id === sort ? ' selected' : ''}>${m.label}</option>`).join('')}</select>
-    </label>
-  </div>
-  ${grid}`;
+  <div class="home" style="--cols: ${Math.max(4, Math.ceil(data.games.length / 2))}">
+    <div class="toolbar">
+      <nav class="tabs" aria-label="Categories">${tabs}</nav>
+      <label class="sort"><span>Sort</span>
+        <select id="sort">${SORT_MODES.map((m) => `<option value="${m.id}"${m.id === sort ? ' selected' : ''}>${m.label}</option>`).join('')}</select>
+      </label>
+    </div>
+    <section class="hero home-hero">
+      <h1>${category ? `${esc(category)} games` : 'Play free games'}</h1>
+      <p>${data.games.length === 0 ? 'Original games, made in code for the browser, are on their way.' : `${shown === 1 ? '1 game' : `${shown} games`} · made in code · pick one and press play`}</p>
+    </section>
+    ${grid}
+  </div>`;
 
   app.querySelector<HTMLSelectElement>('#sort')!.addEventListener('change', (e) => {
     saveSort((e.target as HTMLSelectElement).value as SortMode);
