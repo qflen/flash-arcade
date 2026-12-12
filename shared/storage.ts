@@ -38,9 +38,10 @@ export function createStore<T>(namespace: string, defaults: T, version = 1): Sto
         if (!raw) return fresh();
         const parsed = JSON.parse(raw) as Envelope<T>;
         if (parsed?.v !== version || parsed.data === undefined) return fresh();
-        if (isPlainObject(defaults) && isPlainObject(parsed.data)) {
-          return { ...fresh(), ...parsed.data } as T;
+        if (isPlainObject(defaults)) {
+          return isPlainObject(parsed.data) ? ({ ...fresh(), ...parsed.data } as T) : fresh();
         }
+        if (Array.isArray(defaults) !== Array.isArray(parsed.data) || typeof parsed.data !== typeof defaults) return fresh();
         return parsed.data;
       } catch {
         return fresh();

@@ -100,6 +100,7 @@ export class Synth {
     const duration = o.duration ?? 0.2;
     const src = ctx.createBufferSource();
     src.buffer = this.whiteNoise(ctx);
+    src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(o.filterFreq ?? 2000, start);
