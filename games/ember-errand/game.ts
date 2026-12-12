@@ -836,6 +836,7 @@ export function mount(el: HTMLElement): void {
     sparks: world.sparksTaken,
     outcome: world.outcome,
     levelTick: world.tick,
+    lastActionTick: world.lastAction,
     targets: scene === 'playing' ? targets().map(keyOf) : [],
     selected: selKey,
     ticks: loop.ticks,

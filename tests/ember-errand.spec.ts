@@ -15,7 +15,8 @@ test('every level has a replayable winning solution', () => {
 
 /**
  * Selects the target for `move` with the arrow keys, waits for its tick (shifted by `drift`, how
- * late the previous move landed, so relative timing is kept), presses Space and returns the new drift.
+ * late the previous move actually landed, so the spacing between moves is kept), presses Space
+ * and returns this move's drift.
  */
 async function playMove(page: Page, game: GameHandle, move: Move, drift: number): Promise<number> {
   const key = `${move[1] === 'cut' ? 'rope' : 'ice'}${move[2]}`;
@@ -35,7 +36,7 @@ async function playMove(page: Page, game: GameHandle, move: Move, drift: number)
   const used = ((await game.state()).targets as string[]).length;
   await game.press('Space');
   const after = await game.waitForState((st) => (st.targets as string[]).length < used || st.state !== 'playing');
-  return Math.max(drift, (after.levelTick as number) - 1 - move[0]);
+  return (after.lastActionTick as number) - move[0];
 }
 
 /** openGame() clicks the canvas to focus it, and a click on the title opens the hearth list. */

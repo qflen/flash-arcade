@@ -211,7 +211,8 @@ export class World {
   /** Distance rolled, for drawing the ember's spin. */
   roll = 0;
   private still = 0;
-  private lastAction = 0;
+  /** Tick of the most recent cut or shatter. */
+  lastAction = 0;
   events: WorldEvent[] = [];
 
   constructor(def: LevelDef) {
