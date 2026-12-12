@@ -125,6 +125,12 @@ export function mount(el: HTMLElement): void {
     sceneTime = 0;
   }
 
+  /** Pauses without resetting sceneTime, so a serve countdown resumes where it stopped. */
+  function setPaused(): void {
+    scene = 'paused';
+    sfx.tone({ freq: 300, duration: 0.08, type: 'triangle', volume: 0.15 });
+  }
+
   function startMatch(m: Mode): void {
     mode = m;
     rounds = [0, 0];
@@ -268,7 +274,7 @@ export function mount(el: HTMLElement): void {
   const loop: Loop = createLoop({
     update(dt) {
       time += dt;
-      sceneTime += dt;
+      if (scene !== 'paused') sceneTime += dt;
       bounceCd = Math.max(0, bounceCd - dt);
       shake = Math.max(0, shake - dt * 40);
       goalFlash[0] = Math.max(0, goalFlash[0] - dt * 1.2);
@@ -312,6 +318,11 @@ export function mount(el: HTMLElement): void {
           }
           break;
         case 'serve': {
+          if (back() || keys.wasPressed('KeyP')) {
+            pausedFrom = 'serve';
+            setPaused();
+            break;
+          }
           const before = sceneTime - dt;
           for (const mark of [0, 0.5, 1.0]) {
             if (before < mark && sceneTime >= mark) sfx.tone({ freq: 440, duration: 0.09, type: 'square', volume: 0.12 });
@@ -325,17 +336,12 @@ export function mount(el: HTMLElement): void {
             serve(world, lastScorer === -1 ? -1 : lastScorer === 0 ? 1 : 0);
             setScene('playing');
           }
-          if (back() || keys.wasPressed('KeyP')) {
-            pausedFrom = 'serve';
-            setScene('paused');
-          }
           break;
         }
         case 'playing':
           if (back() || keys.wasPressed('KeyP')) {
             pausedFrom = 'playing';
-            setScene('paused');
-            sfx.tone({ freq: 300, duration: 0.08, type: 'triangle', volume: 0.15 });
+            setPaused();
             break;
           }
           updateGame(dt);

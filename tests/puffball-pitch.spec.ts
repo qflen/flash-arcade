@@ -65,6 +65,11 @@ test('puffball pitch: two players move, hop and puff on one keyboard; pause and 
   const game = await openGame(page, SLUG);
   await game.press('Digit2');
   await game.waitForState((s) => s.state === 'serve' && s.mode === 'pvp');
+  // Pausing during the serve countdown and resuming still releases the ball.
+  await game.press('Escape');
+  await game.waitForState((s) => s.state === 'paused');
+  await page.waitForTimeout(300);
+  await game.press('Escape');
   const start = await game.waitForState((s) => s.state === 'playing');
   const [a0, b0] = start.players as { x: number; y: number }[];
 
