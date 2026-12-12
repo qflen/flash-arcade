@@ -96,12 +96,13 @@ export function mount(el: HTMLElement): void {
   const springs = Array.from({ length: 8 }, () => ({ x: 0, v: 0 }));
   let pointer = { x: -1, y: -1 };
   let click: { x: number; y: number } | null = null;
+  let pointerMoved = false;
   let iris = 0;
   const toLogical = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   };
-  const onMove = (e: PointerEvent) => { pointer = toLogical(e); };
+  const onMove = (e: PointerEvent) => { pointer = toLogical(e); pointerMoved = true; };
   const onDown = (e: PointerEvent) => { pointer = toLogical(e); click = { ...pointer }; };
   const onLeave = () => { pointer = { x: -1, y: -1 }; };
   canvas.addEventListener('pointermove', onMove);
@@ -347,7 +348,7 @@ export function mount(el: HTMLElement): void {
             persist();
             sfx.tone({ freq: 500 + save.difficulty * 160, duration: 0.06, type: 'triangle', volume: 0.15 });
           }
-          const hoverIdx = TITLE_HIT.findIndex((h) => hitTitle(pointer, h));
+          const hoverIdx = pointerMoved ? TITLE_HIT.findIndex((h) => hitTitle(pointer, h)) : -1;
           if (hoverIdx >= 0 && hoverIdx !== menuIndex) {
             menuIndex = hoverIdx;
             sfx.tone({ freq: 620, duration: 0.04, type: 'triangle', volume: 0.1 });
@@ -444,6 +445,7 @@ export function mount(el: HTMLElement): void {
       }
       keys.endFrame();
       click = null;
+      pointerMoved = false;
     },
     render(alpha) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
