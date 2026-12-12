@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await stubGames(page);
 });
 
-test('grid shows every game with a relative link and a generated fallback tile', async ({ page }) => {
+test('grid shows every game as a square, thumbnail-only tile with a relative link and a generated fallback', async ({ page }) => {
   const watch = watchPage(page);
   await page.goto('./');
   const cards = page.locator('a.card');
@@ -19,8 +19,17 @@ test('grid shows every game with a relative link and a generated fallback tile',
     const card = page.locator(`a.card[data-slug="${g.slug}"]`);
     await expect(card).toHaveAttribute('href', `./${g.slug}/`);
     await expect(card.locator('svg.thumb.fallback')).toBeVisible();
-    await expect(card.locator('.cat-chip')).toHaveText(g.category);
+    await expect(card).toHaveAccessibleName(g.title);
   }
+  await expect(page.locator('a.card .card-desc, a.card .cat-chip, a.card .plays')).toHaveCount(0);
+  const boxes = await cards.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+  for (const b of boxes) {
+    expect(Math.abs(b.width - b.height), 'tile is square').toBeLessThan(1);
+    expect(Math.abs(b.width - boxes[0].width), 'tiles share one size').toBeLessThan(1);
+    expect(b.width).toBeGreaterThanOrEqual(120);
+    expect(b.width).toBeLessThanOrEqual(230);
+  }
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size, 'few games sit in one aligned row at 1280').toBe(1);
   expect(await page.locator('img.thumb').count(), 'no thumbnail requested without a manifest entry').toBe(0);
   const hrefs = await cards.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
   for (const href of hrefs) expect(href).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/flash-arcade\/[a-z_-]+\/$/);
@@ -86,7 +95,7 @@ test('launching a game counts a play and "Most played" sorts by plays', async ({
     await page.goBack();
     await expect(page.locator('a.card').first()).toBeVisible();
   }
-  await expect(page.locator('a.card[data-slug="_template"] .plays')).toHaveText('6 plays');
+  await expect(page.locator('a.card[data-slug="_template"]')).toHaveAttribute('data-plays', '6');
   expect((await titles(page)).slice(0, 3)).toEqual(['Template Game', 'Sample Towers', 'Sample Blocks']);
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('flash-arcade:portal')!).data);
@@ -109,5 +118,50 @@ test('middle-click also counts a play', async ({ page }) => {
   await page.locator('a.card[data-slug="sample-duel"]').click({ button: 'middle' });
   await (await popup).close();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('flash-arcade:portal') ?? '{}').data?.plays?.['sample-duel'])).toBe(1);
+  watch.expectNoErrors();
+});
+
+test('a tile shows its title on hover and on keyboard focus, and Enter opens the game', async ({ page }) => {
+  const watch = watchPage(page);
+  await page.goto('./');
+  const tile = page.locator('a.card[data-slug="sample-blocks"]');
+  const caption = tile.locator('.caption');
+  await expect(caption).toHaveText('Sample Blocks');
+  await expect(caption).toHaveCSS('opacity', '0');
+  await tile.hover();
+  await expect(caption).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await expect(caption).toHaveCSS('opacity', '0');
+
+  await page.locator('#sort').focus();
+  await page.keyboard.press('Tab');
+  const first = page.locator('a.card').first();
+  await expect(first).toBeFocused();
+  await expect(first.locator('.caption')).toHaveCSS('opacity', '1');
+  expect(await first.evaluate((a) => getComputedStyle(a).outlineStyle)).toBe('solid');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('a.card').nth(1)).toBeFocused();
+  await expect(first.locator('.caption')).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/sample-duel\/$/);
+  watch.expectNoErrors();
+});
+
+test('the front page grid stays tidy at 1920 and with a single game', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const watch = watchPage(page);
+  await page.goto('./');
+  const cards = page.locator('a.card');
+  const boxes = await cards.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+  const bar = (await page.locator('.toolbar').boundingBox())!;
+  expect(Math.abs(boxes[0].left - bar.x), 'grid aligns with the category bar').toBeLessThan(1);
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
+  expect(boxes[0].width).toBeLessThanOrEqual(230);
+
+  await page.goto('./#/category/puzzle');
+  const one = (await page.locator('a.card').boundingBox())!;
+  expect(Math.abs(one.width - one.height)).toBeLessThan(1);
+  expect(one.width).toBeLessThanOrEqual(230);
+  expect(Math.abs(one.x - bar.x), 'a lone tile sits at the left edge of the grid').toBeLessThan(1);
   watch.expectNoErrors();
 });
