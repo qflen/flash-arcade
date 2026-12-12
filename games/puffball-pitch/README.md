@@ -15,7 +15,8 @@ Inspired by the two-player sports genre; all characters, levels and art are orig
 | Puff | S or F | ↓ or K |
 
 - Title menu: ↑/↓ or W/S to choose, ←/→ to change CPU difficulty, Space / Enter to start. `1` and `2`
-  jump straight into a solo or two-player match.
+  jump straight into a solo or two-player match. The mouse works too: click PLAY, the difficulty
+  arrows, 2 PLAYERS or HOW TO, and the coin buttons in the top corners (pause, sound).
 - Solo vs CPU: you play Fern and may use either set of keys; Space also puffs.
 - Esc or P pauses (Q from the pause screen quits to the menu). M toggles sound.
 - Win screen: Space / Enter for a rematch, Esc for the menu.
@@ -41,7 +42,35 @@ Stored in localStorage as `flash-arcade:puffball-pitch`: the last 10 matches (mo
 winner, length), two-player head-to-head wins, record and best win streak vs the CPU, total goals,
 and the last chosen CPU level. Shown on the title screen and the win screen.
 
+## Look (Flash-era restyle)
+
+Drawn in code with the crew's Flash-era kit (`flash-art.ts`, a copy of the shared kit) following the
+Flash-era art guide.
+
+- **Colour:** ink `#2b1508` (dark brown, on everything), sky `#2fb2ff` to `#d8f6ff`, lawn lime
+  `#7bd23a`, sunflower `#ffcf2e`, Fern mint `#2fd3b4` vs Poppy tangerine `#ff7a3d`, cream `#fff3cf`
+  panels.
+- **Type:** bubble `letters()` for the title, countdown, GOAL!, headings and the final score;
+  `hudText()` for names, round and stats. No other fonts.
+- **Title layout** (960x540, the portal icon is the centre square x 210-750):
+
+```
++-----------+---------------------------+-----------+
+| record    |      PUFFBALL             |  VS CPU   |
+| board     |        PITCH              |  (PLAY)   |
+| on a      |                           |  <GUSTY>  |
+| stake     |   FERN   (ball)   POPPY   | 2 PLAYERS |
+|           |   ~~~~~ lawn ~~~~~        |  HOW TO   |
++-----------+---------------------------+-----------+
+```
+
+- **Principles:** a sunny back-garden pitch: a picket fence, a hedge, lollipop trees and a mown lawn
+  with chalk lines. The goals are sideways tulips with fat petals for lips, the ball is a dandelion
+  clock, the gust is cartoon cloud puffs and curls, and the scoreboard is a wooden garden plank with
+  flower pips. Fern's silhouette is a leaf sprout and Poppy's is a poppy flower.
+
 ## Files
 
 `physics.ts` world and fixed-step simulation, `cpu.ts` opponent, `draw.ts` procedural art,
+`flash-art.ts` the cartoon drawing kit,
 `fx.ts` particles, `game.ts` scenes, input, sound, saves and test hooks.

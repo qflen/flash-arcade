@@ -1,6 +1,8 @@
 /** Lightweight particle pool: gust swirls, dust, petals and sparkles. */
 
-export type ParticleKind = 'dot' | 'swirl' | 'petal' | 'ring' | 'seed';
+export type ParticleKind = 'dot' | 'swirl' | 'petal' | 'ring' | 'seed' | 'cloud' | 'confetti';
+
+const INK = '#2b1508';
 
 export interface Particle {
   kind: ParticleKind;
@@ -62,54 +64,86 @@ export class Particles {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     for (const p of this.list) {
       const t = p.life / p.max;
-      ctx.globalAlpha = Math.min(1, t * 1.6);
+      ctx.globalAlpha = Math.min(1, t * 2.5);
       ctx.fillStyle = p.color;
-      ctx.strokeStyle = p.color;
+      ctx.strokeStyle = INK;
       switch (p.kind) {
-        case 'dot':
+        case 'dot': {
+          const r = p.size * (0.4 + 0.6 * t);
+          ctx.lineWidth = Math.min(2, r * 0.6);
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * t), 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
           ctx.fill();
-          break;
-        case 'swirl': {
-          const r = p.size * (1.6 - t);
-          ctx.lineWidth = 2.5 * t + 0.5;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r, p.angle, p.angle + Math.PI * 1.3);
           ctx.stroke();
           break;
         }
+        case 'swirl': {
+          const r = p.size * (1.6 - t);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, p.angle, p.angle + Math.PI * 1.3);
+          ctx.lineWidth = 3 * t + 3.5;
+          ctx.stroke();
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 3 * t + 0.5;
+          ctx.stroke();
+          break;
+        }
+        case 'cloud': {
+          const r = p.size * (1.15 - 0.5 * t);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.arc(p.x + r * 0.8, p.y + r * 0.25, r * 0.7, 0, Math.PI * 2);
+          ctx.moveTo(p.x - r * 0.3 + r * 0.65, p.y + r * 0.35);
+          ctx.arc(p.x - r * 0.3, p.y + r * 0.35, r * 0.65, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fill();
+          break;
+        }
         case 'ring':
-          ctx.lineWidth = 3 * t;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size * (1.8 - t), 0, Math.PI * 2);
+          ctx.lineWidth = 6 * t + 3;
+          ctx.stroke();
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 6 * t;
           ctx.stroke();
           break;
         case 'petal':
+        case 'confetti':
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.angle);
           ctx.scale(1, Math.abs(Math.sin(p.angle * 1.7)) * 0.7 + 0.3);
           ctx.beginPath();
-          ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          if (p.kind === 'petal') ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          else ctx.rect(-p.size, -p.size * 0.6, p.size * 2, p.size * 1.2);
+          ctx.lineWidth = 2;
+          ctx.stroke();
           ctx.fill();
           ctx.restore();
           break;
-        case 'seed':
-          ctx.lineWidth = 1;
+        case 'seed': {
+          const hx = p.x + Math.cos(p.angle) * p.size, hy = p.y + Math.sin(p.angle) * p.size;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + Math.cos(p.angle) * p.size, p.y + Math.sin(p.angle) * p.size);
+          ctx.lineTo(hx, hy);
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(p.x + Math.cos(p.angle) * p.size, p.y + Math.sin(p.angle) * p.size, 2, 0, Math.PI * 2);
+          ctx.arc(hx, hy, 3.2, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
           break;
+        }
       }
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   clear(): void {
