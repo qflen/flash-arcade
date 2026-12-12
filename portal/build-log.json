@@ -52,5 +52,14 @@
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/7"
+  },
+  {
+    "slug": "bun-voyage",
+    "title": "Bun Voyage",
+    "prompt": "Time-management cooking game: original food-truck setting, customers with patience meters, orders built from steps, day-by-day upgrades.",
+    "wallClockMinutes": 57,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/10"
   }
 ]

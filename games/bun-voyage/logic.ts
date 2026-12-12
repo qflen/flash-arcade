@@ -1,6 +1,6 @@
 import {
   COLS, DAYS, DISHES, SPOTS, STATIONS, sameItem,
-  type DayDef, type DishId, type Item, type StationDef, type Upgrades,
+  type Comp, type DayDef, type DishId, type Item, type StationDef, type Upgrades,
 } from './data';
 
 export interface Slot {
@@ -212,7 +212,7 @@ export class Shift {
     }
 
     if (def.kind === 'topping') {
-      const target = this.hands.find((h) => h.kind === 'bao' && !h.comps.includes(def.comp!));
+      const target = this.baoFor(def.comp!);
       if (!target) return this.emit('busy', { col: st.col });
       target.comps.push(def.comp!);
       st.flash = 0.25;
@@ -229,7 +229,7 @@ export class Shift {
     const ready = st.slots.findIndex((s) => s?.state === 'ready');
     if (ready >= 0) {
       if (def.output === 'patty') {
-        const bun = this.hands.find((h) => h.kind === 'bao' && !h.comps.includes('patty'));
+        const bun = this.baoFor('patty');
         if (bun) {
           bun.comps.push('patty');
           st.slots[ready] = null;
@@ -282,6 +282,23 @@ export class Shift {
       return;
     }
     this.emit('wrong', { spot });
+  }
+
+  /**
+   * With two baos on the tray, picks the one an ingredient should go on: never one that already
+   * matches a waiting order, preferably one that still matches an order afterwards, else the newest.
+   */
+  private baoFor(comp: Comp): Item | undefined {
+    const wanted = this.customers.flatMap((c) => (c && c.phase !== 'out' ? c.want : []));
+    const candidates = this.hands.filter((h) => h.kind === 'bao' && !h.comps.includes(comp));
+    if (candidates.length < 2) return candidates[0];
+    const score = (h: Item) => {
+      const done = wanted.some((w) => sameItem(w, h));
+      const after = [...h.comps, comp];
+      const fits = wanted.some((w) => w.kind === 'bao' && after.every((c) => w.comps.includes(c)));
+      return (done ? 0 : 2) + (fits ? 1 : 0);
+    };
+    return candidates.reduce((best, h) => (score(h) >= score(best) ? h : best));
   }
 
   private priceOf(item: Item): number {
