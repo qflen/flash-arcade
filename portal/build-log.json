@@ -7,5 +7,14 @@
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/2"
+  },
+  {
+    "slug": "thistlewicks-tower",
+    "title": "Thistlewick's Tower",
+    "prompt": "Point-and-click escape room: 3 rooms with inventory, combinable items, original story.",
+    "wallClockMinutes": 22,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/4"
   }
 ]
