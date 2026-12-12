@@ -716,7 +716,9 @@ export function mount(el: HTMLElement): void {
     ctx.restore();
     text('red  +  blue  =  purple', W / 2, 498, 16, '#b8a9e6');
 
-    if (Math.sin(t * 4) > -0.4) pill(W / 2, 540, 'Press SPACE or ENTER to play', '#ffcf3a', '#3a2410');
+    ctx.globalAlpha = 0.75 + Math.sin(t * 4) * 0.25;
+    pill(W / 2, 540, 'Press SPACE or ENTER to play', '#ffcf3a', '#3a2410');
+    ctx.globalAlpha = 1;
     const st = totalStars();
     if (st > 0) text('★ ' + st + ' / ' + TOTAL * 3, W - 20, 24, 18, '#ffd54a', 'right');
     text('Arrows / WASD tilt · U undo · R restart · H hint · M sound', W / 2, 580, 13, 'rgba(230,220,255,0.6)', 'center', 'normal');
