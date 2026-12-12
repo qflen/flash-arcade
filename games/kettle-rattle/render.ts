@@ -1256,8 +1256,8 @@ export class Renderer {
 
     // title, top of the centre square
     const appear = this.reduced ? undefined : Math.min(1, st / 0.6);
-    letters(ctx, 'KETTLE', 400, 52, { size: 50, fill: C.sun, ink: INK, seed: 14, tracking: -6, depth: 14, appear, time: t });
-    letters(ctx, 'RATTLE', 400, 105, { size: 50, fill: C.kettle, ink: INK, seed: 27, tracking: -6, depth: 14, appear: appear === undefined ? undefined : Math.max(0, Math.min(1, (st - 0.12) / 0.6)), time: t + 0.5 });
+    letters(ctx, 'KETTLE', 400, 48, { size: 48, fill: C.sun, ink: INK, seed: 14, tracking: -6, depth: 14, appear, time: t });
+    letters(ctx, 'RATTLE', 400, 112, { size: 48, fill: C.kettle, ink: INK, seed: 27, tracking: -6, depth: 14, appear: appear === undefined ? undefined : Math.max(0, Math.min(1, (st - 0.12) / 0.6)), time: t + 0.5 });
 
     this.trackSigns(f, st);
 
