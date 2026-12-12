@@ -290,6 +290,7 @@ export function mount(el: HTMLElement): void {
     actions++;
     switch (scene) {
       case 'title':
+        hintsUsed = 0;
         if (id === 'new') startRoom(0, 0);
         else if (id === 'continue') startRoom(save.unlocked - 1, save.roomScore[save.unlocked - 1] ?? 0);
         else if (id.startsWith('room-')) {
