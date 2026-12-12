@@ -19,6 +19,9 @@ test('every level has a replayable winning solution', () => {
  */
 async function playMove(page: Page, game: GameHandle, move: Move, drift: number): Promise<number> {
   const key = `${move[1] === 'cut' ? 'rope' : 'ice'}${move[2]}`;
+  // After a cut or shatter the game moves the selection off the removed target on its next
+  // update; wait for that so each arrow press below is the only thing changing the selection.
+  await game.waitForState((st) => (st.targets as string[]).includes(st.selected as string) || st.state !== 'playing');
   for (let i = 0; i < 12; i++) {
     const s = await game.state();
     if (s.selected === key) break;
