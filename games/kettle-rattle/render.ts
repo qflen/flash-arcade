@@ -240,8 +240,7 @@ export class Renderer {
     const x0 = this.camX - 60;
     const x1 = this.camX + this.vw + 60;
     const bottom = this.camY + this.vh + 80;
-    let i0 = 0;
-    while (i0 < pts.length - 1 && pts[i0 + 1].x < x0) i0++;
+    const i0 = f.run.track.indexAt(x0);
     let i1 = i0;
     while (i1 < pts.length - 1 && pts[i1].x < x1) i1++;
 

@@ -194,11 +194,12 @@ export class Kart {
     this.lastAngle = a;
 
     if (touching) {
-      if (this.airSteps > 20 && this.rw.contact && this.fw.contact) {
+      // A flip counts once a wheel touches down after a real jump, whichever wheel lands first.
+      if (this.airSteps > 20 && (this.rw.contact || this.fw.contact)) {
         const turns = Math.floor((Math.abs(this.flipAccum) + 1.1) / (Math.PI * 2));
         if (turns > 0) result.flips = turns * Math.sign(this.flipAccum);
       }
-      if (this.rw.contact && this.fw.contact) this.flipAccum = 0;
+      if (this.rw.contact || this.fw.contact || this.airSteps > 20) this.flipAccum = 0;
       this.airSteps = 0;
       this.groundSteps = Math.min(this.groundSteps + 1, 8);
     } else {

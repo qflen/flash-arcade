@@ -188,7 +188,7 @@ export function mount(el: HTMLElement): void {
         sfx.sequence([523, 659, 784, 1047, 784, 1047], 0.09, { type: 'square', volume: 0.15 });
         view.confetti(k.x, k.y - 80);
       }
-      if (res.flips) {
+      if (res.flips && !res.crash) {
         const n = Math.abs(res.flips);
         r.flips += n;
         r.steam = Math.min(STEAM_MAX, r.steam + FLIP_GAIN * n);
@@ -223,7 +223,7 @@ export function mount(el: HTMLElement): void {
     }
 
     r.track.ensure(k.x + W * 2);
-    r.track.prune(Math.min(k.x, k.hip.x) - W * 1.5);
+    r.track.prune(r.distance * PX_PER_M - W * 4);
   }
 
   const loop: Loop = createLoop({

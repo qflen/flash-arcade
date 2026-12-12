@@ -87,10 +87,10 @@ export class Track implements SegmentSource {
   private cx = 0;
   private cy = 0;
   private last: Piece = 'flat';
-  private minCell = -Infinity;
 
   constructor(readonly seed: number, readonly tier: Tier) {
     this.rand = rng(seed);
+    this.point(-600.01, -700);
     this.point(-600, 0);
     this.cx = -600;
     this.line(1000, 0, 'ground');
@@ -110,16 +110,23 @@ export class Track implements SegmentSource {
     while (this.cx < x) this.piece();
   }
 
+  /** Drops pickups far behind the kart. Terrain is kept so reversing never runs off the world. */
   prune(x: number): void {
-    const cell = Math.floor(x / CELL);
-    for (let c = Math.max(this.minCell, cell - 400); c < cell; c++) this.cells.delete(c);
-    this.minCell = cell;
-    let i = 0;
-    while (i < this.points.length - 2 && this.points[i + 1].x < x) i++;
-    if (i > 0) this.points.splice(0, i);
     while (this.droplets.length && this.droplets[0].x < x) this.droplets.shift();
-    while (this.props.length && this.props[0].x + this.props[0].w < x) this.props.shift();
     while (this.pieces.length > 1 && this.pieces[1].x < x) this.pieces.shift();
+  }
+
+  /** Index of the last point at or left of x (binary search; points are sorted by x). */
+  indexAt(x: number): number {
+    const pts = this.points;
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (pts[mid].x <= x) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
   }
 
   query(x: number, out: Segment[]): void {
@@ -130,12 +137,11 @@ export class Track implements SegmentSource {
   /** Ground height under x (top surface), for cameras and decorations. */
   heightAt(x: number): number {
     const pts = this.points;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (a.x <= x && b.x > x) return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
-    }
-    return pts.length ? pts[pts.length - 1].y : 0;
+    const i = this.indexAt(x);
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (!b || x < a.x) return a.y;
+    return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x || 1);
   }
 
   // ---------------------------------------------------------------- building
