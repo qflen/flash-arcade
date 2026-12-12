@@ -18,7 +18,7 @@ Thumbnails are rendered, never drawn by hand, and never committed:
 ```sh
 npm run build
 npm run thumbnails          # every slug in games.json
-node portal/thumbnails.ts _template   # or any slugs, e.g. the template
+npm run thumbnails -- _template       # or any slugs, e.g. the template
 ```
 
 The script serves `dist/` under `/flash-arcade/`, opens each `/<slug>/` in headless Chromium with no

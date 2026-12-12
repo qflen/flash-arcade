@@ -2,7 +2,7 @@
  * Renders a thumbnail for every game from its own title screen.
  *
  *   npm run build && npm run thumbnails          # every slug in portal/games.json
- *   node portal/thumbnails.ts --dist dist a b    # just slugs a and b
+ *   npm run thumbnails -- --dist dist a b         # just slugs a and b
  *
  * Serves dist/ under /flash-arcade/, opens each /<slug>/ in headless Chromium without
  * any input (games show their title screen on load), screenshots the game canvas, fits
@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 
 export const BASE = '/flash-arcade/';
@@ -217,8 +217,9 @@ function readSlugs(): string[] {
   return games.map((g) => g.slug);
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+/** CLI entry: \`[--dist <dir>] [slug...]\`. Run through portal/thumbnails-cli.mjs so it works on every supported Node. */
+export async function main(argv: string[]): Promise<void> {
+  const args = [...argv];
   const distIndex = args.indexOf('--dist');
   const distDir = resolve(distIndex >= 0 ? args.splice(distIndex, 2)[1] : resolve(ROOT, 'dist'));
   if (!existsSync(resolve(distDir, 'index.html'))) throw new Error(`${distDir}/index.html not found: run npm run build first`);
@@ -228,11 +229,4 @@ async function main(): Promise<void> {
     console.log(r.ok ? `[thumbnails] ${r.slug}: ok (${r.hash})` : `[thumbnails] ${r.slug}: FALLBACK TILE - ${r.reason}`);
   }
   console.log(`[thumbnails] ${results.filter((r) => r.ok).length}/${slugs.length} rendered into ${resolve(distDir, THUMB_DIR)}`);
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
 }

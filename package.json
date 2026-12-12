@@ -15,7 +15,7 @@
     "test": "playwright test",
     "test:install": "playwright install --with-deps chromium",
     "check": "npm run typecheck && npm run build && npm run thumbnails && npm test",
-    "thumbnails": "node portal/thumbnails.ts"
+    "thumbnails": "node portal/thumbnails-cli.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
