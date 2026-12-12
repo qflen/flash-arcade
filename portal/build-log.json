@@ -25,5 +25,14 @@
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/3"
+  },
+  {
+    "slug": "puffball-pitch",
+    "title": "Puffball Pitch",
+    "prompt": "Two-player one-keyboard sports duel: an original sport with simple physics, best of 5.",
+    "wallClockMinutes": 32,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/5"
   }
 ]
