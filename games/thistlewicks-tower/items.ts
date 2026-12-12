@@ -1,4 +1,4 @@
-import { rr } from './art';
+import { BRASS, CREAM, INK, ball, ellipsePath, flat, inked, poly, rod, starPath, wobblyRect } from './flash-art';
 
 export type ItemId =
   | 'spool' | 'magnet' | 'magnet-string' | 'iron-key'
@@ -12,111 +12,81 @@ export interface ItemDef {
   draw(g: CanvasRenderingContext2D, t: number): void;
 }
 
+const L = 2.5;
+const IRON = '#7d8aa3';
+
+function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, r = 3, shade = 0.16): void {
+  inked(g, wobblyRect(x, y, w, h, r), fill, { b: { x, y, w, h }, ink: INK, line: L, shade, gloss: false });
+}
+
 function spool(g: CanvasRenderingContext2D, s = 1): void {
   g.save();
   g.scale(s, s);
-  g.fillStyle = '#e9dcc0';
-  g.fillRect(-12, -14, 24, 28);
-  g.strokeStyle = 'rgba(120,90,50,0.5)';
-  g.lineWidth = 1;
-  for (let y = -12; y < 14; y += 3) {
-    g.beginPath();
-    g.moveTo(-12, y);
-    g.lineTo(12, y + 2);
-    g.stroke();
+  box(g, -12, -14, 24, 28, '#ff5fa2', 2, 0.2);
+  g.strokeStyle = '#c83f7f';
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let y = -9; y < 12; y += 5) {
+    g.moveTo(-10, y);
+    g.lineTo(10, y + 3);
   }
-  g.fillStyle = '#8a5a2b';
-  rr(g, -17, -20, 34, 7, 3);
-  g.fill();
-  rr(g, -17, 13, 34, 7, 3);
-  g.fill();
+  g.stroke();
+  box(g, -18, -21, 36, 9, '#c98a4b', 4);
+  box(g, -18, 12, 36, 9, '#c98a4b', 4);
   g.restore();
 }
 
 function magnet(g: CanvasRenderingContext2D, s = 1): void {
   g.save();
   g.scale(s, s);
-  g.lineWidth = 11;
-  g.strokeStyle = '#c63b32';
-  g.beginPath();
-  g.arc(0, -2, 13, Math.PI, 0, false);
-  g.lineTo(13, 12);
-  g.moveTo(-13, -2);
-  g.lineTo(-13, 12);
-  g.stroke();
-  g.fillStyle = '#d5d9de';
-  g.fillRect(-18.5, 10, 11, 8);
-  g.fillRect(7.5, 10, 11, 8);
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.fillRect(-16, -6, 3, 14);
+  const p = new Path2D();
+  p.moveTo(-20, 12);
+  p.lineTo(-20, -2);
+  p.arc(0, -2, 20, Math.PI, 0);
+  p.lineTo(20, 12);
+  p.lineTo(7, 12);
+  p.lineTo(7, -2);
+  p.arc(0, -2, 7, 0, Math.PI, true);
+  p.lineTo(-7, 12);
+  p.closePath();
+  inked(g, p, '#ff4d4d', { b: { x: -20, y: -22, w: 40, h: 34 }, ink: INK, line: L, shade: 0.12, gloss: true });
+  box(g, -20, 10, 13, 9, '#e6eef8', 2, 0.2);
+  box(g, 7, 10, 13, 9, '#e6eef8', 2, 0.2);
   g.restore();
 }
 
 function lens(g: CanvasRenderingContext2D, sooty: boolean): void {
-  g.fillStyle = '#b8862f';
-  g.beginPath();
-  g.arc(0, 0, 21, 0, Math.PI * 2);
-  g.fill();
-  const grad = g.createRadialGradient(-6, -6, 2, 0, 0, 17);
+  ball(g, 0, 0, 22, 22, BRASS, { line: L, shade: 0.14, gloss: false });
+  ball(g, 0, 0, 15, 15, sooty ? '#8d8698' : '#8fe0ff', { line: L, shade: 0.2, gloss: !sooty });
   if (sooty) {
-    grad.addColorStop(0, '#6a6660');
-    grad.addColorStop(1, '#2c2a28');
+    for (const [x, y, r] of [[-5, 3, 6], [6, -4, 5], [3, 8, 4]]) flat(g, ellipsePath(x, y, r, r * 0.8), '#4a3f55', 0);
   } else {
-    grad.addColorStop(0, '#e9f7ff');
-    grad.addColorStop(1, '#6fa6c9');
-  }
-  g.fillStyle = grad;
-  g.beginPath();
-  g.arc(0, 0, 16, 0, Math.PI * 2);
-  g.fill();
-  if (sooty) {
-    g.fillStyle = 'rgba(20,18,16,0.6)';
-    for (const [x, y, r] of [[-5, 3, 6], [6, -4, 5], [2, 8, 4]]) {
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
-    }
-  } else {
-    g.strokeStyle = 'rgba(255,255,255,0.9)';
-    g.lineWidth = 3;
+    g.fillStyle = '#ffffff';
     g.beginPath();
-    g.arc(0, 0, 11, Math.PI * 1.1, Math.PI * 1.45);
-    g.stroke();
+    g.ellipse(-5, -6, 5, 3, -0.6, 0, Math.PI * 2);
+    g.fill();
   }
 }
 
 function candle(g: CanvasRenderingContext2D, lit: boolean, t: number): void {
-  g.fillStyle = '#b8862f';
-  rr(g, -16, 16, 32, 6, 3);
-  g.fill();
-  g.fillStyle = '#f3ead2';
-  rr(g, -8, -8, 16, 26, 3);
-  g.fill();
-  g.fillStyle = 'rgba(0,0,0,0.12)';
-  g.fillRect(3, -8, 5, 26);
-  g.strokeStyle = '#222';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(0, -8);
-  g.lineTo(0, -13);
-  g.stroke();
+  inked(g, ellipsePath(0, 18, 20, 6), BRASS, { b: { x: -20, y: 12, w: 40, h: 12 }, ink: INK, line: L, shade: 0.2, gloss: false });
+  box(g, -9, -8, 18, 26, CREAM, 4, 0.2);
+  rod(g, [0, -8, 0, -13], 2, INK, INK);
   if (lit) {
     const f = Math.sin(t * 13) * 1.5;
-    const grad = g.createRadialGradient(0, -20, 1, 0, -20, 22);
-    grad.addColorStop(0, 'rgba(255,210,120,0.55)');
-    grad.addColorStop(1, 'rgba(255,210,120,0)');
-    g.fillStyle = grad;
-    g.fillRect(-22, -42, 44, 44);
-    g.fillStyle = '#ffb33b';
+    g.save();
+    g.globalAlpha = 0.35;
+    g.fillStyle = '#ffe36b';
     g.beginPath();
-    g.moveTo(0, -27 - f);
-    g.quadraticCurveTo(6, -16, 0, -12);
-    g.quadraticCurveTo(-6, -16, 0, -27 - f);
+    g.arc(0, -20, 15, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = '#fff4c8';
-    g.beginPath();
-    g.ellipse(0, -16, 2, 4, 0, 0, Math.PI * 2);
-    g.fill();
+    g.restore();
+    const fl = new Path2D();
+    fl.moveTo(0, -31 - f);
+    fl.quadraticCurveTo(9, -17, 0, -12);
+    fl.quadraticCurveTo(-9, -17, 0, -31 - f);
+    flat(g, fl, '#ff9f1c', L);
+    flat(g, ellipsePath(0, -17, 2.5, 4.5), '#fff3a0', 0);
   }
 }
 
@@ -135,19 +105,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: 'Magnet on a string',
     desc: 'A magnet tied to a long length of waxed thread. Perfect for fishing.',
     draw: (g) => {
-      g.save();
-      g.translate(4, 9);
-      magnet(g, 0.7);
-      g.restore();
-      g.strokeStyle = '#e9dcc0';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(4, 0);
-      g.bezierCurveTo(4, -10, -12, -8, -12, -16);
-      g.stroke();
+      rod(g, [-12, -14, 10, -12, 6, 4], 2, '#ff5fa2', INK, true);
       g.save();
       g.translate(-12, -16);
-      spool(g, 0.45);
+      spool(g, 0.5);
+      g.restore();
+      g.save();
+      g.translate(6, 12);
+      magnet(g, 0.6);
       g.restore();
     },
   },
@@ -157,17 +122,21 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     draw: (g) => {
       g.save();
       g.rotate(-0.6);
-      g.strokeStyle = '#5b6066';
-      g.lineWidth = 6;
+      const bow = new Path2D();
+      bow.arc(-14, 0, 10, 0, Math.PI * 2);
+      bow.moveTo(-10, 0);
+      bow.arc(-14, 0, 4, 0, Math.PI * 2, true);
+      const shaft = poly([-5, -3.5, 24, -3.5, 24, 12, 19, 12, 19, 7, 15, 7, 15, 11, 11, 11, 11, 3.5, -5, 3.5]);
+      inked(g, shaft, IRON, { b: { x: -5, y: -4, w: 29, h: 16 }, ink: INK, line: L, shade: 0.2, gloss: false });
+      g.fillStyle = IRON;
+      g.fill(bow, 'evenodd');
+      g.lineWidth = L;
+      g.strokeStyle = INK;
+      g.stroke(bow);
+      g.fillStyle = '#ffffff';
       g.beginPath();
-      g.arc(-14, 0, 8, 0, Math.PI * 2);
-      g.stroke();
-      g.fillStyle = '#5b6066';
-      g.fillRect(-6, -3, 30, 6);
-      g.fillRect(14, 3, 4, 8);
-      g.fillRect(20, 3, 4, 6);
-      g.fillStyle = 'rgba(255,255,255,0.25)';
-      g.fillRect(-4, -2, 26, 1.5);
+      g.ellipse(-18, -5, 3, 1.6, -0.6, 0, Math.PI * 2);
+      g.fill();
       g.restore();
     },
   },
@@ -177,20 +146,13 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     draw: (g) => {
       g.save();
       g.rotate(-0.15);
-      g.fillStyle = '#2f5d8a';
-      g.fillRect(-20, -11, 40, 24);
-      g.fillStyle = '#f2c14e';
-      g.fillRect(-14, -5, 28, 12);
-      g.fillStyle = '#c63b32';
-      g.beginPath();
-      g.arc(0, 1, 4, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#e3c28e';
-      g.fillRect(-12, -20, 3, 12);
-      g.fillRect(-4, -22, 3, 14);
-      g.fillStyle = '#a83a2a';
-      g.fillRect(-12.5, -23, 4, 4);
-      g.fillRect(-4.5, -25, 4, 4);
+      for (const [x, h] of [[-12, 12], [-4, 15]]) {
+        box(g, x, -8 - h, 4, h + 4, '#f4cf8a', 1, 0);
+        ball(g, x + 2, -9 - h, 3.5, 3.5, '#ff4d4d', { line: 2, gloss: false, shade: 0 });
+      }
+      box(g, -21, -10, 42, 24, '#4fc3ff', 3, 0.16);
+      box(g, -14, -5, 28, 13, BRASS, 2, 0);
+      flat(g, starPath(0, 1.5, 6, 0.45), '#ff4d4d', 2);
       g.restore();
     },
   },
@@ -210,18 +172,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     draw: (g) => {
       g.save();
       g.rotate(0.75);
-      g.fillStyle = '#3d3f44';
-      g.fillRect(-2, -26, 4, 46);
-      g.strokeStyle = '#3d3f44';
-      g.lineWidth = 4;
-      g.beginPath();
-      g.moveTo(0, 20);
-      g.lineTo(0, 26);
-      g.lineTo(6, 22);
-      g.stroke();
-      g.fillStyle = '#b8862f';
-      rr(g, -5, -30, 10, 10, 4);
-      g.fill();
+      rod(g, [0, -22, 0, 22, 7, 17], 4, IRON);
+      box(g, -6, -32, 12, 13, BRASS, 5, 0.2);
       g.restore();
     },
   },
@@ -229,16 +181,10 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: 'Brass door handle',
     desc: 'A sooty brass lever handle with a square socket. Someone hid it on purpose.',
     draw: (g) => {
-      g.fillStyle = '#c9a03f';
-      rr(g, -8, -8, 16, 16, 3);
-      g.fill();
-      g.fillStyle = '#2a1d12';
-      g.fillRect(-3, -3, 6, 6);
-      g.fillStyle = '#d9b250';
-      rr(g, 4, -4, 22, 8, 4);
-      g.fill();
-      g.fillStyle = 'rgba(40,30,20,0.45)';
-      g.fillRect(10, -2, 10, 3);
+      box(g, -16, -10, 20, 20, BRASS, 4, 0.18);
+      flat(g, wobblyRect(-9, -3, 6, 6, 1), INK, 0);
+      box(g, -2, -5, 26, 10, '#ffdd55', 5, 0.25);
+      flat(g, ellipsePath(14, 2, 5, 2.5), '#5a4a5f', 0);
     },
   },
   'sooty-lens': {
@@ -250,21 +196,21 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: 'Polishing cloth',
     desc: 'A soft chamois cloth, the kind for polishing glass.',
     draw: (g) => {
-      g.fillStyle = '#e7c66b';
+      const p = new Path2D();
+      p.moveTo(-21, -12);
+      p.quadraticCurveTo(0, -21, 21, -10);
+      p.lineTo(17, 14);
+      p.quadraticCurveTo(0, 21, -19, 12);
+      p.closePath();
+      inked(g, p, '#ffe36b', { b: { x: -21, y: -18, w: 42, h: 36 }, ink: INK, line: L, shade: 0.16, gloss: false });
+      g.strokeStyle = '#d9a82a';
+      g.lineWidth = 2.5;
+      g.lineCap = 'round';
       g.beginPath();
-      g.moveTo(-20, -12);
-      g.quadraticCurveTo(0, -20, 20, -10);
-      g.lineTo(16, 14);
-      g.quadraticCurveTo(0, 20, -18, 12);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = 'rgba(120,90,30,0.5)';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(-10, -12);
-      g.quadraticCurveTo(-4, 0, -8, 14);
-      g.moveTo(6, -13);
-      g.quadraticCurveTo(10, 0, 6, 15);
+      g.moveTo(-9, -11);
+      g.quadraticCurveTo(-3, 0, -7, 13);
+      g.moveTo(6, -12);
+      g.quadraticCurveTo(10, 0, 6, 14);
       g.stroke();
     },
   },
