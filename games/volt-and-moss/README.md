@@ -15,7 +15,7 @@ Inspired by the co-op platformer genre; all characters, levels and art are origi
 | Flip a lever | `S` | `↓` |
 
 `Enter` / `Space` confirm · `Esc` / `P` pause · `R` restart the level · `H` watch a scripted
-solution (press `Enter` or `H` to take over) · `M` sound on/off. Progress and best stars are
+solution (press `Enter` or `H` to restart the level and play it yourself) · `M` sound on/off. Progress and best stars are
 saved in `localStorage`.
 
 ## Mechanics

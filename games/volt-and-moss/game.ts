@@ -311,13 +311,12 @@ export function mount(el: HTMLElement): void {
     const stars = starsFor(world.def, world.time, gems, world.gemTotal);
     const i = levelIndex;
     const best = (save.stars[i] ?? 0) < stars || !save.times[i] || world.time < save.times[i];
-    save = store.update((s) => {
-      const next = { ...s, stars: [...s.stars], times: [...s.times] };
-      next.stars[i] = Math.max(next.stars[i] ?? 0, stars);
-      next.times[i] = next.times[i] ? Math.min(next.times[i], world.time) : world.time;
-      next.unlocked = Math.max(next.unlocked, Math.min(LEVELS.length, i + 2));
-      return next;
-    });
+    const next = { ...save, stars: [...save.stars], times: [...save.times] };
+    next.stars[i] = Math.max(next.stars[i] ?? 0, stars);
+    next.times[i] = next.times[i] ? Math.min(next.times[i], world.time) : world.time;
+    next.unlocked = Math.max(next.unlocked, Math.min(LEVELS.length, i + 2));
+    save = next;
+    store.save(save);
     result = { stars, time: world.time, gems, total: world.gemTotal, best, revealed: 0 };
     scene = 'cleared';
     sceneTime = 0;
@@ -858,7 +857,7 @@ export function mount(el: HTMLElement): void {
       ctx.fillStyle = 'rgba(10,12,34,0.85)';
       roundRect(ctx, W / 2 - 170, H - 46, 340, 32, 16);
       ctx.fill();
-      label(ctx, 'WATCHING A SOLUTION  ·  Enter or H to take over', W / 2, H - 30, 14, '#ffd23f', 'center', 800);
+      label(ctx, 'WATCHING A SOLUTION  ·  Enter or H to play it yourself', W / 2, H - 30, 14, '#ffd23f', 'center', 800);
       ctx.globalAlpha = 1;
     }
     if (scene === 'paused') {
