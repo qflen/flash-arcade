@@ -1,0 +1,25 @@
+{
+  "name": "flash-arcade",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Original Flash-era browser games, built by parallel Capy agents",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "test:install": "playwright install --with-deps chromium",
+    "check": "npm run typecheck && npm run build && npm test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
