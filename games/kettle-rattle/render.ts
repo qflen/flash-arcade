@@ -1193,7 +1193,7 @@ export class Renderer {
 
     // ground strip in the selected track's colours
     const th = THEMES[f.selected];
-    const gy = 418;
+    const gy = 436;
     ctx.fillStyle = shadowOf(th.soil, 0.22);
     ctx.fillRect(0, gy, w, h - gy);
     ctx.fillStyle = th.soil;
@@ -1215,7 +1215,7 @@ export class Renderer {
     ctx.stroke();
 
     // the hero: Stickley on the kettle kart, popping a wheelie in the centre square
-    const S = 2.38;
+    const S = 2.27;
     const bob = this.reduced ? 0 : Math.sin(t * Math.PI * 4) * 1.5;
     const tilt = -0.2 + (this.reduced ? 0 : Math.sin(t * 2.2) * 0.03);
     const rwx = 400 - 30 * S;
@@ -1256,8 +1256,8 @@ export class Renderer {
 
     // title, top of the centre square
     const appear = this.reduced ? undefined : Math.min(1, st / 0.6);
-    letters(ctx, 'KETTLE', 400, 42, { size: 54, fill: C.sun, ink: INK, seed: 14, tracking: -6, depth: 14, appear, time: t });
-    letters(ctx, 'RATTLE', 400, 102, { size: 54, fill: C.kettle, ink: INK, seed: 27, tracking: -6, depth: 14, appear: appear === undefined ? undefined : Math.max(0, Math.min(1, (st - 0.12) / 0.6)), time: t + 0.5 });
+    letters(ctx, 'KETTLE', 400, 52, { size: 50, fill: C.sun, ink: INK, seed: 14, tracking: -6, depth: 14, appear, time: t });
+    letters(ctx, 'RATTLE', 400, 105, { size: 50, fill: C.kettle, ink: INK, seed: 27, tracking: -6, depth: 14, appear: appear === undefined ? undefined : Math.max(0, Math.min(1, (st - 0.12) / 0.6)), time: t + 0.5 });
 
     this.trackSigns(f, st);
 
@@ -1292,7 +1292,7 @@ export class Renderer {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 16;
     ctx.beginPath();
-    ctx.moveTo(30, 396);
+    ctx.moveTo(30, 440);
     ctx.lineTo(30, 70);
     ctx.stroke();
     ctx.strokeStyle = '#a86e36';
@@ -1301,7 +1301,7 @@ export class Renderer {
     ctx.strokeStyle = lightOf('#a86e36', 0.35);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(28, 390);
+    ctx.moveTo(28, 434);
     ctx.lineTo(28, 76);
     ctx.stroke();
     const label = (s: string, x: number, y: number, sz: number) => hudText(ctx, s, x, y, sz, INK, C.cream, 'center');
