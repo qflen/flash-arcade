@@ -12,5 +12,12 @@
     "category": "Puzzle",
     "description": "Tilt the tray and every jelly slides; blobs that collide mix their paint. Fill each ring with the right colour across 30 levels, and keep out of the mud.",
     "players": 1
+  },
+  {
+    "slug": "puffball-pitch",
+    "title": "Puffball Pitch",
+    "category": "2 Player",
+    "description": "Hop, bump and puff a dandelion ball into your rival's tulip goal. One keyboard, best of 5, or take on the CPU.",
+    "players": 2
   }
 ]
