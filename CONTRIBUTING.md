@@ -36,7 +36,8 @@ An array; one object per playable game. The portal reads it at build time.
 
 ## `portal/build-log.json`
 
-An array; one object per game, shown on the portal's About page.
+An array; one object per game, shown on the portal's About page. The portal itself also has an
+entry with slug `"portal"` (it has no `games.json` entry).
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -70,5 +71,8 @@ order does not matter. Keep the files as valid JSON arrays (watch the commas).
 ## Checks
 
 CI runs on every pull request: `npm ci`, `npm run typecheck`, `npm run build`, Playwright
-(Chromium) against the built site, and uploads `screenshots/` as an artifact. Run the same
+(Chromium) against the built site, and uploads `screenshots/` as an artifact. Between build and
+tests, `npm run thumbnails` opens every `games.json` slug in headless Chromium and saves its
+title screen as `dist/assets/thumbs/<slug>.png` for the portal (the deploy workflow does the same);
+games need no extra work for this beyond showing their title screen on load. Run the same
 locally with `npm run check`. Pushes to `main` deploy `dist/` to GitHub Pages.

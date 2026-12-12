@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "test:install": "playwright install --with-deps chromium",
-    "check": "npm run typecheck && npm run build && npm test"
+    "check": "npm run typecheck && npm run build && npm run thumbnails && npm test",
+    "thumbnails": "node portal/thumbnails.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
