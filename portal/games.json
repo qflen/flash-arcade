@@ -26,5 +26,12 @@
     "category": "Action",
     "description": "Steer Stickley's steam-powered kettle kart over endless wobbly tracks: lean, hop and flip for distance, and try not to land face-first in the custard.",
     "players": 1
+  },
+  {
+    "slug": "lantern-watch",
+    "title": "Lantern Watch",
+    "category": "Strategy",
+    "description": "Living ink is creeping toward the village's Great Lantern. Build six kinds of lantern-towers, upgrade them, and hold three maps through 20 waves until dawn.",
+    "players": 1
   }
 ]

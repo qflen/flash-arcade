@@ -43,5 +43,14 @@
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/6"
+  },
+  {
+    "slug": "lantern-watch",
+    "title": "Lantern Watch",
+    "prompt": "Tower defense: original setting, 3 maps, 6 tower types with upgrades, 20 waves.",
+    "wallClockMinutes": 42,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/7"
   }
 ]
