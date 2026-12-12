@@ -568,8 +568,8 @@ export function mount(el: HTMLElement): void {
       const lbl = n > 0 ? String(n) : 'PUFF!';
       const k = (sceneTime % 0.5) / 0.5;
       const round = rounds[0] + rounds[1] + 1;
-      scaled(W / 2, 344, reduceMotion ? 1 : easeOutBack(clamp01(sceneTime * 4), 2.4), () => {
-        letters(ctx, round === 5 ? 'FINAL ROUND' : 'ROUND ' + round, W / 2, 344, { size: 40, fill: SUN, ink: INK, seed: 21, tracking: -4, depth: 10 });
+      scaled(W / 2, 364, reduceMotion ? 1 : easeOutBack(clamp01(sceneTime * 4), 2.4), () => {
+        letters(ctx, round === 5 ? 'FINAL ROUND' : 'ROUND ' + round, W / 2, 364, { size: 40, fill: SUN, ink: INK, seed: 21, tracking: -4, depth: 10 });
       });
       scaled(W / 2, 252, reduceMotion ? 1 : easeOutBack(clamp01(k * 3.5), 2.6), () => {
         letters(ctx, lbl, W / 2, 252, { size: n > 0 ? 96 : 76, fill: n > 0 ? '#ffffff' : LIME, ink: INK, seed: 5 + n, depth: 14 });
