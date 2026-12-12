@@ -439,6 +439,17 @@ export class World {
         n[0].x = r.anchor.x;
         n[0].y = r.anchor.y;
       }
+      if (r.attached) {
+        const span = Math.hypot(this.ember.x - r.anchor.x, this.ember.y - r.anchor.y);
+        const taut = Math.max(0, Math.min(1, (span / r.length - 0.94) / 0.05));
+        if (taut > 0) {
+          for (let i = 1; i < last; i++) {
+            const t = i / last;
+            n[i].x += (r.anchor.x + (this.ember.x - r.anchor.x) * t - n[i].x) * taut;
+            n[i].y += (r.anchor.y + (this.ember.y - r.anchor.y) * t - n[i].y) * taut;
+          }
+        }
+      }
     }
   }
 }

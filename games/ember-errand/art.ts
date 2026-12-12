@@ -63,8 +63,8 @@ export function paintBackdrop(ctx: Ctx, seed = 7): void {
     ctx.fillRect(x, y, s, s);
   }
 
-  const mx = 820;
-  const my = 90;
+  const mx = 884;
+  const my = 62;
   const halo = ctx.createRadialGradient(mx, my, 10, mx, my, 120);
   halo.addColorStop(0, 'rgba(255,248,220,0.35)');
   halo.addColorStop(1, 'rgba(255,248,220,0)');

@@ -49,7 +49,9 @@ interface Particle {
   rot: number;
 }
 
-type Target = { kind: 'rope'; index: number; x: number; y: number } | { kind: 'ice'; index: number; x: number; y: number };
+type Target = { kind: 'rope' | 'ice'; index: number; x: number; y: number };
+
+const keyOf = (t: Target): string => `${t.kind}${t.index}`;
 
 const LOSE_TEXT: Record<LoseReason, string> = {
   water: 'Fizzled out in meltwater',
@@ -95,7 +97,7 @@ export function mount(el: HTMLElement): void {
   let levelIndex = Math.min(save.unlocked, LEVELS.length) - 1;
   let cursor = levelIndex;
   let world = new World(LEVELS[levelIndex]);
-  let selected = 0;
+  let selKey = '';
   let stillTime = 0;
   let hearthLit = 0;
   let shake = 0;
@@ -126,7 +128,7 @@ export function mount(el: HTMLElement): void {
     levelIndex = Math.max(0, Math.min(LEVELS.length - 1, i));
     cursor = levelIndex;
     world = new World(LEVELS[levelIndex]);
-    selected = 0;
+    selKey = '';
     stillTime = 0;
     hearthLit = 0;
     springSquash = new Map();
@@ -354,11 +356,7 @@ export function mount(el: HTMLElement): void {
     pointer.y = p.y;
     if (scene === 'playing') {
       const t = targetAt(p.x, p.y);
-      if (t) {
-        const list = targets();
-        const k = list.findIndex((q) => q.kind === t.kind && q.index === t.index);
-        if (k >= 0) selected = k;
-      }
+      if (t) selKey = keyOf(t);
     }
     if (scene === 'select') {
       const i = tileAt(p.x, p.y);
@@ -420,10 +418,12 @@ export function mount(el: HTMLElement): void {
       } else if (scene === 'playing') {
         const list = targets();
         if (list.length) {
-          if (selected >= list.length) selected = list.length - 1;
-          if (p1.wasPressed('left') || p1.wasPressed('up')) selected = (selected + list.length - 1) % list.length;
-          if (p1.wasPressed('right') || p1.wasPressed('down') || keys.wasPressed('Tab')) selected = (selected + 1) % list.length;
-          if (p1.wasPressed('action')) act(list[selected]);
+          let k = list.findIndex((t) => keyOf(t) === selKey);
+          if (k < 0) k = 0;
+          if (p1.wasPressed('left') || p1.wasPressed('up')) k = (k + list.length - 1) % list.length;
+          if (p1.wasPressed('right') || p1.wasPressed('down') || keys.wasPressed('Tab')) k = (k + 1) % list.length;
+          selKey = keyOf(list[k]);
+          if (p1.wasPressed('action')) act(list[k]);
         }
         if (keys.wasPressed('KeyR')) startLevel(levelIndex);
         else if (keys.wasPressed('Escape')) setScene('select');
@@ -546,7 +546,7 @@ export function mount(el: HTMLElement): void {
     for (const z of def.thorns ?? []) drawThorns(ctx, z);
 
     const list = scene === 'playing' ? targets() : [];
-    const sel = list[selected];
+    const sel = list.find((t) => keyOf(t) === selKey) ?? list[0];
     const pulse = 0.5 + Math.sin(time * 6) * 0.5;
 
     for (const r of world.ropes) {
@@ -716,9 +716,9 @@ export function mount(el: HTMLElement): void {
     ctx.lineTo(WORLD_W, WORLD_H);
     ctx.fill();
 
-    const ax = 300;
-    const ay = 150;
-    const len = 190;
+    const ax = 210;
+    const ay = 222;
+    const len = 150;
     const ang = Math.sin(t * 1.6) * 0.65;
     const ex = ax + Math.sin(ang) * len;
     const ey = ay + Math.cos(ang) * len;
@@ -743,7 +743,7 @@ export function mount(el: HTMLElement): void {
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(glow, WORLD_W / 2 - 330, 20, 660, 200);
+    ctx.drawImage(glow, WORLD_W / 2 - 330, 10, 660, 200);
     ctx.restore();
     ctx.save();
     ctx.translate(WORLD_W / 2, 112);
@@ -828,7 +828,9 @@ export function mount(el: HTMLElement): void {
     unlocked: save.unlocked,
     sparks: world.sparksTaken,
     outcome: world.outcome,
-    targets: scene === 'playing' ? targets().length : 0,
+    levelTick: world.tick,
+    targets: scene === 'playing' ? targets().map(keyOf) : [],
+    selected: selKey,
     ticks: loop.ticks,
   }));
 
