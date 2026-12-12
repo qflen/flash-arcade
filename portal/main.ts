@@ -26,7 +26,7 @@ function thumbHtml(game: GameEntry): string {
   const hash = data.thumbs.get(game.slug);
   if (hash === undefined) return fallbackTile(game.slug, game.title, game.category);
   const src = `./assets/thumbs/${encodeURIComponent(game.slug)}.png${hash ? `?v=${encodeURIComponent(hash)}` : ''}`;
-  return `<img class="thumb" src="${src}" alt="" width="480" height="320" loading="lazy" decoding="async" />`;
+  return `<img class="thumb" src="${src}" alt="" width="320" height="320" loading="lazy" decoding="async" />`;
 }
 
 function sortGames(games: GameEntry[], sort: SortMode): GameEntry[] {
@@ -42,10 +42,21 @@ function cardHtml(game: GameEntry, rank: number, sort: SortMode): string {
   const badge = sort === 'most-played' && plays > 0 && rank < 3 ? `<span class="rank rank-${rank + 1}" aria-label="Rank ${rank + 1}">#${rank + 1}</span>` : '';
   return `<li class="card-wrap">
   <a class="card" href="${gameHref(game.slug)}" data-slug="${esc(game.slug)}" data-plays="${plays}" style="--cat: ${colors.hi}; --cat-lo: ${colors.lo}">
-    <span class="thumb-frame">${thumbHtml(game)}${badge}</span>
+    <span class="thumb-frame">${thumbHtml(game)}</span>${badge}
     <span class="caption"><span class="card-title">${esc(game.title)}</span></span>
   </a>
 </li>`;
+}
+
+/**
+ * Icon size and column cap for the wall, from the total number of games: a few games make a
+ * centred block of big icons, and the wall gets denser (smaller icons, more columns) as games land.
+ */
+export function wallSize(count: number): { tile: string; cols: number } {
+  if (count <= 8) return { tile: 'clamp(132px, 14.5vw, 280px)', cols: 4 };
+  if (count <= 18) return { tile: 'clamp(112px, 10vw, 190px)', cols: 6 };
+  if (count <= 40) return { tile: 'clamp(96px, 7.4vw, 144px)', cols: 10 };
+  return { tile: 'clamp(80px, 5.4vw, 112px)', cols: 99 };
 }
 
 function renderHome(category: Category | null): void {
@@ -63,19 +74,19 @@ function renderHome(category: Category | null): void {
   let grid: string;
   if (data.games.length === 0) {
     grid = `<div class="empty" data-empty="all">
-      <p class="empty-title">The cabinets are still being wired up.</p>
-      <p>Games appear here as soon as each one lands. Check the <a href="#/about">About page</a> to see how they are being built.</p>
       <ul class="grid ghost-grid" aria-hidden="true">${'<li class="ghost"><span></span></li>'.repeat(8)}</ul>
+      <p class="empty-title">No games yet.</p>
+      <p>Each game appears here when it lands. The <a href="#/about">About page</a> shows how they are being built.</p>
     </div>`;
   } else if (visible.length === 0) {
-    grid = `<div class="empty" data-empty="category"><p class="empty-title">No ${esc(category)} games yet.</p><p><a href="#/">Browse all games</a></p></div>`;
+    grid = `<div class="empty" data-empty="category"><p class="empty-title">No ${esc(category)} games yet.</p><p><a href="#/">Show all games</a></p></div>`;
   } else {
     grid = `<ul class="grid" id="game-grid">${visible.map((g, i) => cardHtml(g, i, sort)).join('')}</ul>`;
   }
 
-  const shown = category ? visible.length : data.games.length;
+  const wall = wallSize(data.games.length);
   app.innerHTML = `
-  <div class="home" style="--cols: ${Math.max(4, Math.ceil(data.games.length / 2))}">
+  <div class="home" style="--tile: ${wall.tile}; --cols: ${wall.cols}">
     <div class="toolbar">
       <nav class="tabs" aria-label="Categories">${tabs}</nav>
       <label class="sort"><span>Sort</span>
@@ -83,8 +94,7 @@ function renderHome(category: Category | null): void {
       </label>
     </div>
     <section class="hero home-hero">
-      <h1>${category ? `${esc(category)} games` : 'Play free games'}</h1>
-      <p>${data.games.length === 0 ? 'Original games, made in code for the browser, are on their way.' : `${shown === 1 ? '1 game' : `${shown} games`} · made in code · pick one and press play`}</p>
+      <h1 class="visually-hidden">${category ? `${esc(category)} games` : 'Free games'}</h1>
     </section>
     ${grid}
   </div>`;
@@ -191,10 +201,10 @@ function render(): void {
     else a.removeAttribute('aria-current');
   });
   if (route.page === 'about') {
-    document.title = 'About · Flash Arcade';
+    document.title = 'About Flash Arcade';
     renderAbout();
   } else {
-    document.title = route.category ? `${route.category} games · Flash Arcade` : 'Flash Arcade · Free original browser games';
+    document.title = route.category ? `${route.category} games, Flash Arcade` : 'Flash Arcade: free original browser games';
     renderHome(route.category);
   }
   document.body.dataset.page = route.page;

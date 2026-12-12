@@ -1,10 +1,10 @@
 import type { Category } from './data';
 
 export const CATEGORY_COLORS: Record<Category, { hi: string; lo: string }> = {
-  '2 Player': { hi: '#ff6b9a', lo: '#8e1b52' },
-  Puzzle: { hi: '#43c9ff', lo: '#163f9c' },
-  Strategy: { hi: '#86dd52', lo: '#1e6b2c' },
-  Action: { hi: '#ffb52e', lo: '#a3320c' },
+  '2 Player': { hi: '#ff5fa2', lo: '#a8235f' },
+  Puzzle: { hi: '#4fc3ff', lo: '#1f6fb8' },
+  Strategy: { hi: '#7bd23a', lo: '#3c7a1a' },
+  Action: { hi: '#ff9f1c', lo: '#b8520a' },
 };
 
 /** 24x24 line icons, drawn fresh for this site. */
@@ -38,7 +38,7 @@ function rng(seed: number): () => number {
 
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function wrapTitle(title: string, max = 14): string[] {
+function wrapTitle(title: string, max = 9): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of title.split(/\s+/)) {
@@ -54,50 +54,37 @@ function wrapTitle(title: string, max = 14): string[] {
 }
 
 /**
- * A generated stand-in tile for a game without a rendered thumbnail: sunburst in the
- * category's colours, scattered confetti seeded by the slug, and the title in chunky type.
+ * A generated stand-in icon for a game without a rendered thumbnail: a square sticker with a
+ * sunburst in the category colour and the title in fat outlined lettering, seeded by the slug.
  */
 export function fallbackTile(slug: string, title: string, category: Category): string {
-  const W = 480;
-  const H = 320;
+  const S = 320;
   const colors = CATEGORY_COLORS[category] ?? CATEGORY_COLORS.Action;
   const rand = rng(hashString(slug));
-  const id = `t${hashString(slug).toString(36)}`;
-  const cx = W * (0.3 + rand() * 0.4);
-  const cy = H * (0.35 + rand() * 0.3);
+  const cx = S * (0.4 + rand() * 0.2);
+  const cy = S * (0.4 + rand() * 0.2);
   const rays: string[] = [];
   const count = 14 + Math.floor(rand() * 6);
   const turn = rand() * Math.PI;
   for (let i = 0; i < count; i++) {
     const a0 = turn + (i / count) * Math.PI * 2;
-    const a1 = a0 + (Math.PI / count) * 0.9;
-    const R = 700;
+    const a1 = a0 + Math.PI / count;
+    const R = 500;
     rays.push(`M${cx.toFixed(1)} ${cy.toFixed(1)}L${(cx + Math.cos(a0) * R).toFixed(1)} ${(cy + Math.sin(a0) * R).toFixed(1)}L${(cx + Math.cos(a1) * R).toFixed(1)} ${(cy + Math.sin(a1) * R).toFixed(1)}Z`);
   }
-  const confetti: string[] = [];
-  for (let i = 0; i < 14; i++) {
-    const x = (rand() * W).toFixed(1);
-    const y = (rand() * H).toFixed(1);
-    const r = (4 + rand() * 12).toFixed(1);
-    const o = (0.12 + rand() * 0.25).toFixed(2);
-    confetti.push(rand() < 0.5
-      ? `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity="${o}"/>`
-      : `<rect x="${x}" y="${y}" width="${r}" height="${r}" rx="2" transform="rotate(${Math.floor(rand() * 90)} ${x} ${y})" fill="#fff" fill-opacity="${o}"/>`);
-  }
   const lines = wrapTitle(title || slug);
-  const size = lines.some((l) => l.length > 10) ? 46 : 58;
-  const lineH = size * 1.05;
-  const top = H / 2 - ((lines.length - 1) * lineH) / 2 + size * 0.35;
+  const size = lines.some((l) => l.length > 7) ? 44 : 56;
+  const lineH = size * 1.08;
+  const top = S / 2 - ((lines.length - 1) * lineH) / 2 + size * 0.36;
   const text = lines
-    .map((l, i) => `<text x="${W / 2}" y="${(top + i * lineH).toFixed(1)}">${escapeXml(l)}</text>`)
+    .map((l, i) => `<text x="${S / 2}" y="${(top + i * lineH).toFixed(1)}" transform="rotate(${((rand() - 0.5) * 8).toFixed(1)} ${S / 2} ${(top + i * lineH).toFixed(1)})">${escapeXml(l)}</text>`)
     .join('');
-  const icon = CATEGORY_ICONS[category] ?? CATEGORY_ICONS.Action;
-  return `<svg class="thumb fallback" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<defs><radialGradient id="${id}" cx="${(cx / W) * 100}%" cy="${(cy / H) * 100}%" r="85%"><stop offset="0" stop-color="${colors.hi}"/><stop offset="1" stop-color="${colors.lo}"/></radialGradient></defs>
-<rect width="${W}" height="${H}" fill="url(#${id})"/>
-<path d="${rays.join('')}" fill="#fff" fill-opacity=".09"/>
-${confetti.join('')}
-<g transform="translate(${W - 64} 16) scale(2)" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</g>
-<g font-family="'Trebuchet MS', 'Lato', 'Ubuntu', system-ui, sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" fill="#fff" stroke="${colors.lo}" stroke-width="10" stroke-linejoin="round" paint-order="stroke" letter-spacing="1">${text}</g>
+  return `<svg class="thumb fallback" viewBox="0 0 ${S} ${S}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<rect width="${S}" height="${S}" fill="${colors.hi}"/>
+<path d="${rays.join('')}" fill="#fff" fill-opacity=".28"/>
+<g font-family="'Arial Black', 'Arial Rounded MT Bold', 'Trebuchet MS', Verdana, 'DejaVu Sans', sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" stroke-linejoin="round" paint-order="stroke">
+<g transform="translate(3 6)" fill="#1e1030" stroke="#1e1030" stroke-width="14">${text}</g>
+<g fill="#fff" stroke="#1e1030" stroke-width="14">${text}</g>
+</g>
 </svg>`;
 }

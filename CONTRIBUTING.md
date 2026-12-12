@@ -75,5 +75,7 @@ CI runs on every pull request: `npm ci`, `npm run typecheck`, `npm run build`, P
 (Chromium) against the built site, and uploads `screenshots/` as an artifact. Between build and
 tests, `npm run thumbnails` opens every `games.json` slug in headless Chromium and saves its
 title screen as `dist/assets/thumbs/<slug>.png` for the portal (the deploy workflow does the same);
-games need no extra work for this beyond showing their title screen on load. Run the same
+games need no extra work for this beyond showing their title screen on load. The portal shows square
+icons cropped from the centre square of the title screen, so keep the hero and title there (or set an
+optional `thumbCrop` in your games.json entry; see portal/README.md). Run the same
 locally with `npm run check`. Pushes to `main` deploy `dist/` to GitHub Pages.

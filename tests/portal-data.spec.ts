@@ -20,6 +20,11 @@ test('portal/games.json entries are valid and point at real games', () => {
     expect(nonEmpty(g.description), `${g.slug}.description`).toBe(true);
     expect(CATEGORIES, `${g.slug}.category`).toContain(g.category);
     expect(Number.isInteger(g.players) && g.players >= 1, `${g.slug}.players`).toBe(true);
+    const crop = (g as GameEntry & { thumbCrop?: Record<string, unknown> }).thumbCrop;
+    if (crop !== undefined) {
+      const ok = ['x', 'y', 'size'].every((k) => typeof crop[k] === 'number' && (crop[k] as number) >= 0 && (crop[k] as number) <= 1) && (crop.size as number) > 0;
+      expect(ok, `${g.slug}.thumbCrop must be { x, y, size } fractions in 0..1`).toBe(true);
+    }
   }
 });
 
