@@ -1,9 +1,18 @@
 [
   {
+    "slug": "scaffold",
+    "title": "Scaffold (Task 0)",
+    "prompt": "Scaffold monorepo, /shared, build with base \"/flash-arcade/\", Playwright setup, a GitHub Actions workflow running typecheck + tests + build on every PR, and a GitHub Pages deploy workflow (actions/upload-pages-artifact + actions/deploy-pages) on pushes to main. Add empty /portal/games.json array and empty /portal/build-log.json array.",
+    "wallClockMinutes": 8,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/1"
+  },
+  {
     "slug": "portal",
     "title": "Flash Arcade portal",
     "prompt": "The portal: nostalgic grid front page with thumbnails (rendered from each game's own title screen via Playwright, not hand-drawn), categories (2 Player, Puzzle, Strategy, Action), \"most played\" sort from localStorage plays, and an About page. About lists for every game: the prompt, thread wall-clock time, number of human interventions, model used, and link to its PR — all read from /portal/build-log.json. Must render gracefully from whatever entries exist before games land.",
-    "wallClockMinutes": 8,
+    "wallClockMinutes": 12,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/2"
@@ -12,7 +21,7 @@
     "slug": "thistlewicks-tower",
     "title": "Thistlewick's Tower",
     "prompt": "Point-and-click escape room: 3 rooms with inventory, combinable items, original story.",
-    "wallClockMinutes": 22,
+    "wallClockMinutes": 21,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/4"
@@ -21,7 +30,7 @@
     "slug": "tint-and-tilt",
     "title": "Tint & Tilt",
     "prompt": "Match-3 or sliding-block puzzler with an original twist mechanic and 30 levels.",
-    "wallClockMinutes": 24,
+    "wallClockMinutes": 25,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/3"
@@ -30,7 +39,7 @@
     "slug": "puffball-pitch",
     "title": "Puffball Pitch",
     "prompt": "Two-player one-keyboard sports duel: an original sport with simple physics, best of 5.",
-    "wallClockMinutes": 30,
+    "wallClockMinutes": 31,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/5"
@@ -39,7 +48,7 @@
     "slug": "kettle-rattle",
     "title": "Kettle Rattle",
     "prompt": "Stick-figure ragdoll obstacle game: original vehicle, procedurally built tracks, distance score.",
-    "wallClockMinutes": 35,
+    "wallClockMinutes": 38,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/6"
@@ -48,7 +57,7 @@
     "slug": "lantern-watch",
     "title": "Lantern Watch",
     "prompt": "Tower defense: original setting, 3 maps, 6 tower types with upgrades, 20 waves.",
-    "wallClockMinutes": 42,
+    "wallClockMinutes": 45,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/7"
@@ -57,7 +66,7 @@
     "slug": "bun-voyage",
     "title": "Bun Voyage",
     "prompt": "Time-management cooking game: original food-truck setting, customers with patience meters, orders built from steps, day-by-day upgrades.",
-    "wallClockMinutes": 57,
+    "wallClockMinutes": 58,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/10"
@@ -66,7 +75,7 @@
     "slug": "volt-and-moss",
     "title": "Volt & Moss",
     "prompt": "\"Volt & Moss\" (flagship): two-player co-op platformer on one keyboard (WASD and arrows). Volt is safe on electric floors and dies in thorn beds; Moss the reverse; both die in tar. Each collects gems of own color. Doors, levers, pressure plates, moving platforms, pushable crates. Level cleared when both stand at their own exit. 20 hand-built levels that ramp up and teach one new mechanic at a time, plus a timer and 3-star rating per level. Most effort here: tight jump physics (coyote time, jump buffering), juicy feedback, particles.",
-    "wallClockMinutes": 52,
+    "wallClockMinutes": 69,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/9"
@@ -75,7 +84,7 @@
     "slug": "ember-errand",
     "title": "Ember Errand",
     "prompt": "Physics puzzler: cut ropes or remove blocks to deliver an object to a goal, 25 levels.",
-    "wallClockMinutes": 50,
+    "wallClockMinutes": 75,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/8"

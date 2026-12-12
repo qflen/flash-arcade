@@ -37,14 +37,15 @@ An array; one object per playable game. The portal reads it at build time.
 ## `portal/build-log.json`
 
 An array; one object per game, shown on the portal's About page. The portal itself also has an
-entry with slug `"portal"` (it has no `games.json` entry).
+entry with slug `"portal"`, and the Task 0 scaffold one with slug `"scaffold"` (neither has a
+`games.json` entry).
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `slug` | string | Same slug as in `games.json`. |
 | `title` | string | Game title. |
 | `prompt` | string | The task prompt the thread was given, verbatim. |
-| `wallClockMinutes` | number ≥ 0 | Thread start to PR ready, in minutes. |
+| `wallClockMinutes` | number ≥ 0 | Minutes from thread creation to PR merge. |
 | `humanInterventions` | integer ≥ 0 | Times a human had to step in. |
 | `model` | string | Model that built it, e.g. `"anthropic/claude-opus-5-5"`. |
 | `prUrl` | string | `https://github.com/qflen/flash-arcade/pull/<n>`. |
