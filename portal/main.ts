@@ -127,7 +127,7 @@ function logEntryHtml(entry: BuildLogEntry): string {
   return `<article class="log-entry" data-slug="${esc(entry.slug)}" style="--cat: ${color}">
     <header>
       <h3>${title}</h3>
-      ${game ? `<span class="cat-chip">${iconSvg(game.category, 'icon icon-sm')}${esc(game.category)}</span>` : entry.slug === 'portal' ? '<span class="cat-chip">This portal</span>' : ''}
+      ${game ? `<span class="cat-chip">${iconSvg(game.category, 'icon icon-sm')}${esc(game.category)}</span>` : entry.slug === 'portal' ? '<span class="cat-chip">This portal</span>' : entry.slug === 'scaffold' ? '<span class="cat-chip">Scaffold</span>' : ''}
     </header>
     <dl class="facts">
       <div><dt>Wall-clock</dt><dd data-field="wallClock">${formatMinutes(entry.wallClockMinutes)}</dd></div>
@@ -180,7 +180,7 @@ function renderAbout(): void {
   <section class="fine-print">
     <h2>How the numbers are counted</h2>
     <ul>
-      <li><strong>Wall-clock</strong>: from the moment the thread started to the moment its pull request was ready.</li>
+      <li><strong>Wall-clock</strong>: minutes from the moment the thread was created to the moment its pull request was merged, so it includes review rounds, CI and rebases after sibling games merged. The threads ran in parallel, so the total above is summed thread time, not elapsed time.</li>
       <li><strong>Human interventions</strong>: messages a person sent into that thread; the coordinating agent does not count.</li>
       <li><strong>Plays</strong> on the front page are counted in this browser's local storage only. Nothing is sent anywhere.</li>
     </ul>
