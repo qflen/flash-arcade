@@ -19,5 +19,12 @@
     "category": "2 Player",
     "description": "Hop, bump and puff a dandelion ball into your rival's tulip goal. One keyboard, best of 5, or take on the CPU.",
     "players": 2
+  },
+  {
+    "slug": "kettle-rattle",
+    "title": "Kettle Rattle",
+    "category": "Action",
+    "description": "Steer Stickley's steam-powered kettle kart over endless wobbly tracks: lean, hop and flip for distance, and try not to land face-first in the custard.",
+    "players": 1
   }
 ]
