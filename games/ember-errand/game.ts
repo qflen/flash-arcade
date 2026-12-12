@@ -49,7 +49,8 @@ interface Particle {
   rot: number;
 }
 
-type Target = { kind: 'rope' | 'ice'; index: number; x: number; y: number };
+/** `order` is fixed per target (anchor or block x), so keyboard cycling never reshuffles mid-swing. */
+type Target = { kind: 'rope' | 'ice'; index: number; x: number; y: number; order: number };
 
 const keyOf = (t: Target): string => `${t.kind}${t.index}`;
 
@@ -141,10 +142,10 @@ export function mount(el: HTMLElement): void {
     for (const r of world.ropes) {
       if (!r.attached) continue;
       const mid = r.nodes[Math.floor(r.nodes.length / 2)];
-      list.push({ kind: 'rope', index: r.index, x: mid.x, y: mid.y });
+      list.push({ kind: 'rope', index: r.index, x: mid.x, y: mid.y, order: r.anchor.x });
     }
-    for (const s of world.solids) if (s.kind === 'ice' && s.alive) list.push({ kind: 'ice', index: s.index, x: s.cx, y: s.cy });
-    return list.sort((a, b) => a.x - b.x || a.y - b.y);
+    for (const s of world.solids) if (s.kind === 'ice' && s.alive) list.push({ kind: 'ice', index: s.index, x: s.cx, y: s.cy, order: s.cx });
+    return list.sort((a, b) => a.order - b.order || a.index - b.index);
   }
 
   function act(t: Target, seg?: number): void {

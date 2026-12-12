@@ -19,7 +19,7 @@ test('every level has a replayable winning solution', () => {
  */
 async function playMove(page: Page, game: GameHandle, move: Move, drift: number): Promise<number> {
   const key = `${move[1] === 'cut' ? 'rope' : 'ice'}${move[2]}`;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     const s = await game.state();
     if (s.selected === key) break;
     const before = s.selected;
