@@ -854,10 +854,13 @@ export function mount(el: HTMLElement): void {
     if (scene === 'playing' && demo) {
       const a = 0.75 + 0.25 * Math.sin(t * 4);
       ctx.globalAlpha = a;
+      const msg = 'WATCHING A SOLUTION  ·  Enter or H to play it yourself';
+      ctx.font = `800 14px ${FONT}`;
+      const pw = ctx.measureText(msg).width + 40;
       ctx.fillStyle = 'rgba(10,12,34,0.85)';
-      roundRect(ctx, W / 2 - 170, H - 46, 340, 32, 16);
+      roundRect(ctx, (W - pw) / 2, HUD + 86, pw, 32, 16);
       ctx.fill();
-      label(ctx, 'WATCHING A SOLUTION  ·  Enter or H to play it yourself', W / 2, H - 30, 14, '#ffd23f', 'center', 800);
+      label(ctx, msg, W / 2, HUD + 102, 14, '#ffd23f', 'center', 800);
       ctx.globalAlpha = 1;
     }
     if (scene === 'paused') {
