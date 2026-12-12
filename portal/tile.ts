@@ -54,11 +54,11 @@ function wrapTitle(title: string, max = 14): string[] {
 }
 
 /**
- * A square generated stand-in tile for a game without a rendered thumbnail: sunburst in the
+ * A generated stand-in tile for a game without a rendered thumbnail: sunburst in the
  * category's colours, scattered confetti seeded by the slug, and the title in chunky type.
  */
 export function fallbackTile(slug: string, title: string, category: Category): string {
-  const W = 320;
+  const W = 480;
   const H = 320;
   const colors = CATEGORY_COLORS[category] ?? CATEGORY_COLORS.Action;
   const rand = rng(hashString(slug));
@@ -84,8 +84,8 @@ export function fallbackTile(slug: string, title: string, category: Category): s
       ? `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity="${o}"/>`
       : `<rect x="${x}" y="${y}" width="${r}" height="${r}" rx="2" transform="rotate(${Math.floor(rand() * 90)} ${x} ${y})" fill="#fff" fill-opacity="${o}"/>`);
   }
-  const lines = wrapTitle(title || slug, 11);
-  const size = lines.some((l) => l.length > 8) ? 38 : 48;
+  const lines = wrapTitle(title || slug);
+  const size = lines.some((l) => l.length > 10) ? 46 : 58;
   const lineH = size * 1.05;
   const top = H / 2 - ((lines.length - 1) * lineH) / 2 + size * 0.35;
   const text = lines
@@ -97,7 +97,7 @@ export function fallbackTile(slug: string, title: string, category: Category): s
 <rect width="${W}" height="${H}" fill="url(#${id})"/>
 <path d="${rays.join('')}" fill="#fff" fill-opacity=".09"/>
 ${confetti.join('')}
-<g transform="translate(${W - 52} 14) scale(1.6)" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</g>
-<g font-family="'Trebuchet MS', 'Lato', 'Ubuntu', system-ui, sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" fill="#fff" stroke="${colors.lo}" stroke-width="9" stroke-linejoin="round" paint-order="stroke" letter-spacing="1">${text}</g>
+<g transform="translate(${W - 64} 16) scale(2)" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</g>
+<g font-family="'Trebuchet MS', 'Lato', 'Ubuntu', system-ui, sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" fill="#fff" stroke="${colors.lo}" stroke-width="10" stroke-linejoin="round" paint-order="stroke" letter-spacing="1">${text}</g>
 </svg>`;
 }

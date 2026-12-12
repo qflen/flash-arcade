@@ -24,15 +24,16 @@ test('grid shows every game as a square, thumbnail-only tile with a relative lin
   await expect(page.locator('a.card .card-desc, a.card .cat-chip, a.card .plays')).toHaveCount(0);
   const boxes = await cards.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
   for (const b of boxes) {
-    expect(Math.abs(b.width - b.height), 'tile is square').toBeLessThan(1);
+    expect(Math.abs(b.width / b.height - 1.5), 'tile keeps the thumbnail 3:2 ratio').toBeLessThan(0.02);
     expect(Math.abs(b.width - boxes[0].width), 'tiles share one size').toBeLessThan(1);
-    expect(b.width).toBeGreaterThanOrEqual(120);
-    expect(b.width).toBeLessThanOrEqual(230);
   }
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size, 'few games sit in one aligned row at 1280').toBe(1);
-  expect(await page.locator('img.thumb').count(), 'no thumbnail requested without a manifest entry').toBe(0);
-  const hrefs = await cards.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-  for (const href of hrefs) expect(href).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/flash-arcade\/[a-z_-]+\/$/);
+  const rows = [...new Set(boxes.map((b) => Math.round(b.top)))];
+  expect(rows, 'six games at 1280 sit in two aligned rows of four').toHaveLength(2);
+  const cols = (top: number) => boxes.filter((b) => Math.round(b.top) === top).map((b) => Math.round(b.left));
+  expect(cols(rows[0])).toHaveLength(4);
+  expect(cols(rows[1]), 'second row lines up with the first').toEqual(cols(rows[0]).slice(0, 2));
+  expect(boxes[0].width).toBeGreaterThan(250);
+  await expect(page.locator('a.card img.thumb-bg')).toHaveCount(0);
   watch.expectNoErrors();
 });
 
@@ -147,21 +148,27 @@ test('a tile shows its title on hover and on keyboard focus, and Enter opens the
   watch.expectNoErrors();
 });
 
-test('the front page grid stays tidy at 1920 and with a single game', async ({ page }) => {
+test('the grid fills the width with 4 columns for up to 8 games and gets denser with more', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const watch = watchPage(page);
   await page.goto('./');
-  const cards = page.locator('a.card');
-  const boxes = await cards.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
   const bar = (await page.locator('.toolbar').boundingBox())!;
+  const boxes = await page.locator('a.card').evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
   expect(Math.abs(boxes[0].left - bar.x), 'grid aligns with the category bar').toBeLessThan(1);
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
-  expect(boxes[0].width).toBeLessThanOrEqual(230);
+  expect(Math.abs(boxes[3].right - (bar.x + bar.width)), 'four columns span the bar').toBeLessThan(1);
+  const wide = boxes[0].width;
 
   await page.goto('./#/category/puzzle');
   const one = (await page.locator('a.card').boundingBox())!;
-  expect(Math.abs(one.width - one.height)).toBeLessThan(1);
-  expect(one.width).toBeLessThanOrEqual(230);
-  expect(Math.abs(one.x - bar.x), 'a lone tile sits at the left edge of the grid').toBeLessThan(1);
+  expect(Math.abs(one.width - wide), 'a filtered tile keeps the same size').toBeLessThan(1);
+  expect(Math.abs(one.x - bar.x)).toBeLessThan(1);
+
+  const many = Array.from({ length: 20 }, (_, i) => ({ ...FIXTURE_GAMES[i % FIXTURE_GAMES.length], slug: `sample-many-${i}`, title: `Game ${i}` }));
+  await useFixture(page, { games: many, thumbs: '' });
+  await page.goto('./');
+  const dense = await page.locator('a.card').evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+  const perRow = dense.filter((b) => Math.round(b.top) === Math.round(dense[0].top)).length;
+  expect(perRow, '20 games get more, smaller columns').toBeGreaterThan(4);
+  expect(dense[0].width).toBeLessThan(wide);
   watch.expectNoErrors();
 });

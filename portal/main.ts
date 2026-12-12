@@ -26,8 +26,7 @@ function thumbHtml(game: GameEntry): string {
   const hash = data.thumbs.get(game.slug);
   if (hash === undefined) return fallbackTile(game.slug, game.title, game.category);
   const src = `./assets/thumbs/${encodeURIComponent(game.slug)}.png${hash ? `?v=${encodeURIComponent(hash)}` : ''}`;
-  const img = (cls: string) => `<img class="${cls}" src="${src}" alt="" width="480" height="320" loading="lazy" decoding="async" />`;
-  return `${img('thumb-bg')}${img('thumb')}`;
+  return `<img class="thumb" src="${src}" alt="" width="480" height="320" loading="lazy" decoding="async" />`;
 }
 
 function sortGames(games: GameEntry[], sort: SortMode): GameEntry[] {
@@ -66,17 +65,17 @@ function renderHome(category: Category | null): void {
     grid = `<div class="empty" data-empty="all">
       <p class="empty-title">The cabinets are still being wired up.</p>
       <p>Games appear here as soon as each one lands. Check the <a href="#/about">About page</a> to see how they are being built.</p>
-      <ul class="grid ghost-grid" aria-hidden="true" style="--n: 8">${'<li class="ghost"><span></span></li>'.repeat(8)}</ul>
+      <ul class="grid ghost-grid" aria-hidden="true">${'<li class="ghost"><span></span></li>'.repeat(8)}</ul>
     </div>`;
   } else if (visible.length === 0) {
     grid = `<div class="empty" data-empty="category"><p class="empty-title">No ${esc(category)} games yet.</p><p><a href="#/">Browse all games</a></p></div>`;
   } else {
-    grid = `<ul class="grid" id="game-grid" style="--n: ${visible.length}">${visible.map((g, i) => cardHtml(g, i, sort)).join('')}</ul>`;
+    grid = `<ul class="grid" id="game-grid">${visible.map((g, i) => cardHtml(g, i, sort)).join('')}</ul>`;
   }
 
   const shown = category ? visible.length : data.games.length;
   app.innerHTML = `
-  <div class="home" style="--n: ${Math.max(data.games.length, 8)}">
+  <div class="home" style="--cols: ${Math.max(4, Math.ceil(data.games.length / 2))}">
     <div class="toolbar">
       <nav class="tabs" aria-label="Categories">${tabs}</nav>
       <label class="sort"><span>Sort</span>
