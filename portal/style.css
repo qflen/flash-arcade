@@ -397,7 +397,7 @@ body[data-page='home'] .empty-title { color: #fff; }
   .logo-flash, .logo-arcade { font-size: 28px; }
   .tagline { display: none; }
   .topnav { margin-left: auto; }
-  main { margin: 16px 10px 0; padding: 6px 14px 24px; }
+  main { width: auto; margin: 16px 10px 0; padding: 6px 14px 24px; }
   body[data-page='home'] main { padding: 12px 10px; }
   .toolbar { flex-direction: column; }
   .sort { padding: 4px 8px; }
