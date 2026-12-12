@@ -61,5 +61,14 @@
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/10"
+  },
+  {
+    "slug": "volt-and-moss",
+    "title": "Volt & Moss",
+    "prompt": "\"Volt & Moss\" (flagship): two-player co-op platformer on one keyboard (WASD and arrows). Volt is safe on electric floors and dies in thorn beds; Moss the reverse; both die in tar. Each collects gems of own color. Doors, levers, pressure plates, moving platforms, pushable crates. Level cleared when both stand at their own exit. 20 hand-built levels that ramp up and teach one new mechanic at a time, plus a timer and 3-star rating per level. Most effort here: tight jump physics (coyote time, jump buffering), juicy feedback, particles.",
+    "wallClockMinutes": 45,
+    "humanInterventions": 0,
+    "model": "anthropic/claude-opus-5-5",
+    "prUrl": "https://github.com/qflen/flash-arcade/pull/9"
   }
 ]
