@@ -40,5 +40,12 @@
     "category": "Strategy",
     "description": "Run a bao food truck down the coast for 12 days: steam, grill and top orders before your guests run out of patience, then spend your tips on truck upgrades.",
     "players": 1
+  },
+  {
+    "slug": "volt-and-moss",
+    "title": "Volt & Moss",
+    "category": "2 Player",
+    "description": "Two friends, one keyboard: steer battery-bot Volt over live wires and sprout Moss through thorn beds, flip levers, shove crates and reach both doors together across 20 levels.",
+    "players": 2
   }
 ]
