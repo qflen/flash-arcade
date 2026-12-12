@@ -33,5 +33,12 @@
     "category": "Strategy",
     "description": "Living ink is creeping toward the village's Great Lantern. Build six kinds of lantern-towers, upgrade them, and hold three maps through 20 waves until dawn.",
     "players": 1
+  },
+  {
+    "slug": "bun-voyage",
+    "title": "Bun Voyage",
+    "category": "Strategy",
+    "description": "Run a bao food truck down the coast for 12 days: steam, grill and top orders before your guests run out of patience, then spend your tips on truck upgrades.",
+    "players": 1
   }
 ]
