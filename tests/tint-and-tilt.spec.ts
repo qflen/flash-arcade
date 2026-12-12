@@ -46,6 +46,28 @@ test('all 30 levels are solvable and their par is the true optimum', () => {
   }
 });
 
+test('tilt rules: fusion, mud, pits and gates', () => {
+  const run = (map: string[], dirs: Dir[]) => {
+    const { board, state } = parseLevel(map);
+    return dirs.reduce((s, d) => tilt(board, s, d).state, state);
+  };
+  // red slides into blue and they fuse into one purple blob where blue rested
+  expect(run(['#####', '#r.b#', '#####'], [1]).blobs).toEqual([{ id: 1, color: 5, at: 8 }]);
+  // a primary hitting a blend that already contains it curdles into mud (7)
+  expect(run(['######', '#r.p.#', '######'], [1, 1]).blobs.map((b) => b.color)).toEqual([7]);
+  // stones never fuse
+  expect(run(['#####', '#r.s#', '#####'], [1]).blobs.map((b) => b.at)).toEqual([7, 8]);
+  // a pit swallows the first blob and then carries the next one across
+  const pit = run(['######', '#rsx.#', '######'], [1]);
+  expect(pit.filled).toEqual([9]);
+  expect(pit.blobs).toEqual([{ id: 0, color: 1, at: 10 }]);
+  // a gate stops other colours even when a blob of its own colour sits on it: no fusing through it
+  const gate = run(['#####', '###b#', '#r.4#', '#####'], [2, 1]);
+  expect(gate.blobs.map((b) => [b.color, b.at])).toEqual([[4, 13], [1, 12]]);
+  // a blob of the gate's colour passes
+  expect(run(['#####', '#b4.#', '#####'], [1]).blobs[0].at).toBe(8);
+});
+
 test('tint-and-tilt: title, level 1 cleared by keyboard, progress saved', async ({ page }) => {
   const game = await openGame(page, SLUG);
   expect((await game.state()).state).toBe('title');

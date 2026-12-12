@@ -162,6 +162,8 @@ export function tilt(board: Board, state: State, dir: Dir): TiltResult {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) break;
       const n = ny * w + nx;
+      const p = passable(board, filled, n, blob.color);
+      if (p === 'stop') break;
       const other = occupant.get(n);
       if (other) {
         const m = mix(blob.color, other.color);
@@ -175,8 +177,6 @@ export function tilt(board: Board, state: State, dir: Dir): TiltResult {
         }
         break;
       }
-      const p = passable(board, filled, n, blob.color);
-      if (p === 'stop') break;
       x = nx;
       y = ny;
       steps++;
