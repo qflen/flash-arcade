@@ -21,7 +21,7 @@
     "slug": "tint-and-tilt",
     "title": "Tint & Tilt",
     "prompt": "Match-3 or sliding-block puzzler with an original twist mechanic and 30 levels.",
-    "wallClockMinutes": 0,
+    "wallClockMinutes": 24,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/3"
