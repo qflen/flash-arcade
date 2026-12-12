@@ -39,7 +39,7 @@
     "slug": "kettle-rattle",
     "title": "Kettle Rattle",
     "prompt": "Stick-figure ragdoll obstacle game: original vehicle, procedurally built tracks, distance score.",
-    "wallClockMinutes": 25,
+    "wallClockMinutes": 35,
     "humanInterventions": 0,
     "model": "anthropic/claude-opus-5-5",
     "prUrl": "https://github.com/qflen/flash-arcade/pull/6"
