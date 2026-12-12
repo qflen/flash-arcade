@@ -16,7 +16,8 @@ ring's colour, all at the same time.
 | Space / Enter | Confirm, next level |
 | M | Sound on / off |
 
-On touch screens, swipe on the tray to tilt and tap the buttons under it.
+On touch screens, swipe on the tray to tilt and tap the buttons under it. H on the title screen
+(or the ? button) opens How to Play.
 
 ## The twist: blobs mix paint when they collide
 
@@ -46,6 +47,34 @@ The game watches your position with an incremental solver spread over frames: as
 sequence of tilts can finish the canvas any more, it tells you ("Smudged!") instead of letting
 you flail. The same solver powers the hint.
 
+## Look
+
+Flash-era cartoon restyle, drawn with the shared kit (`flash-art.ts`, a per-game copy) plus the
+game's own sprites in `art.ts`. Everything is canvas paths; no images or fonts.
+
+- **Colour:** ink `#1e1030`, studio wall `#8edcec` with lighter stripes, wood `#e0954a`, canvas
+  cream `#fff3cf`; paints red `#ff4f5e`, yellow `#ffd12e`, blue `#3d86ff` and their blends.
+- **Type:** bubble letters (`letters()`) for the logo and headings, `hudText()` for numbers and labels.
+- **World:** a painter's studio. The tray is a wooden frame with raised wooden walls on a cream
+  canvas floor; pits are holes punched in the canvas (filled ones get a cork plug); colour gates
+  are painted bars with a badge; rings are painted on the canvas.
+- **Colour-blind marks:** every paint has a shape as well as a hue. Red blobs wear a spike, yellow
+  a ball antenna, blue a drop. A blend wears both parents' marks (orange = spike + ball, green =
+  ball + drop, purple = spike + drop), so the blob itself spells out the recipe. Rings, gates and
+  the recipe card show the same marks. Mud is a melting blob in a puddle, stones are sleepy rocks.
+
+```
+title screen, 800 x 600; the portal crops the centre 600 x 600 square (x 100-700)
++--------+---------------------------+--------+
+| stars  |     TINT &                | sound  |
+|        |     TILT     (logo)       |        |
+|        |                           | (PLAY) |
+|        |     big purple blob       |  (?)   |
+| red    |     (hero, face centred)  |        |
+| blue   |                           |        |
++--------+---------------------------+--------+
+```
+
 ## Levels and stars
 
 30 levels in five chapters: tilting basics, mixing, mixing with mud risk, pits, gates, and a
@@ -64,5 +93,7 @@ is the true optimum, and plays the whole game through by keyboard in the browser
 - `logic.ts`: pure rules (tilt, mixing, pits, gates) and the solver, shared with the tests
 - `levels.ts`: the 30 level maps and pars
 - `game.ts`: rendering, input, sound, scenes and saves
+- `art.ts`: blobs, marks, rings, key caps, coins, signs (built on the kit)
+- `flash-art.ts`: copy of the crew's Flash-era drawing kit
 
 Inspired by the match-3 / sliding-block puzzle genre; all characters, levels and art are original.
