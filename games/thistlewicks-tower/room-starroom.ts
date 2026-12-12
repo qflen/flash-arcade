@@ -1,174 +1,113 @@
 import type { RoomDef, RoomState } from './types';
-import { SERIF, cached, caption, clock, closeupPanel, glow, planks, rng, rr } from './art';
+import { BRASS, CREAM, INK, boards, cached, caption, clock, closeupPanel, floorBoards, halo, rng } from './art';
+import { ball, ellipsePath, flat, inked, mix, poly, rod, shadowOf, slab, starPath, wobblyRect } from './flash-art';
+import { airship } from './scenery';
 
 /** The four little clocks on the wall, left to right; also the puzzle box combination. */
 export const WALL_HOURS = [2, 7, 4, 9];
 const ROPES = ['red', 'green', 'blue'] as const;
-const ROPE_COLORS: Record<(typeof ROPES)[number], string> = { red: '#b83a32', green: '#3f8a4a', blue: '#3a5fa8' };
+const ROPE_COLORS: Record<(typeof ROPES)[number], string> = { red: '#ff4d4d', green: '#5fd13a', blue: '#3f8cff' };
 const RIGHT_ROPE = 'green';
+const WALL = '#8a6bff';
+const NIGHT = '#3b2a8f';
+const IRON = '#7d8aa3';
 
 let bg: HTMLCanvasElement | null = null;
 
-function stars(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, n: number, seed: number, t = 0): void {
+function twinkles(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, n: number, seed: number, t = 0): void {
   const r = rng(seed);
   for (let i = 0; i < n; i++) {
-    const tw = 0.5 + 0.5 * Math.sin(t * (1 + r() * 2) + i);
-    g.fillStyle = `rgba(255,250,230,${0.35 + 0.65 * tw * r()})`;
-    const s = r() < 0.15 ? 2 : 1;
-    g.fillRect(x + r() * w, y + r() * h, s, s);
+    const px = x + r() * w, py = y + r() * h, sz = 2.5 + r() * 3.5, sp = 1 + r() * 2;
+    const k = t ? 0.6 + 0.4 * Math.sin(t * sp + i) : 1;
+    flat(g, starPath(px, py, sz * k, 0.45, 4, 0), '#fff3a0', 0);
   }
 }
 
 function background(): HTMLCanvasElement {
   bg ??= cached(960, 440, (g) => {
-    const wall = g.createLinearGradient(0, 0, 0, 300);
-    wall.addColorStop(0, '#141c38');
-    wall.addColorStop(1, '#25305a');
-    g.fillStyle = wall;
+    g.fillStyle = WALL;
     g.fillRect(0, 0, 960, 300);
-    // painted constellations on the walls
+    // painted constellations: fat yellow stars joined by dotted cream lines
     const r = rng(41);
-    g.strokeStyle = 'rgba(230,210,150,0.22)';
-    g.fillStyle = 'rgba(240,220,160,0.55)';
-    g.lineWidth = 1;
-    for (let c = 0; c < 6; c++) {
-      const cx = 40 + c * 160 + r() * 60;
-      const cy = 180 + r() * 90;
-      let px = cx;
-      let py = cy;
+    const groups: Array<Array<[number, number]>> = [
+      [[356, 186], [392, 158], [430, 172], [462, 136], [500, 150]],
+      [[420, 70], [462, 96], [506, 66], [548, 100]],
+      [[140, 196], [186, 178], [232, 204], [280, 182]],
+      [[744, 160], [762, 200], [746, 240]],
+    ];
+    for (const pts of groups) {
+      g.setLineDash([3, 8]);
+      g.lineCap = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = '#c9b8ff';
       g.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const nx = px + (r() - 0.3) * 50;
-        const ny = py + (r() - 0.5) * 40;
-        g.moveTo(px, py);
-        g.lineTo(nx, ny);
-        g.fillRect(nx - 1.5, ny - 1.5, 3, 3);
-        px = nx;
-        py = ny;
-      }
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.stroke();
+      g.setLineDash([]);
+      for (const [x, y] of pts) flat(g, starPath(x, y, 7 + r() * 4), BRASS, 2.5, mix(WALL, INK, 0.6));
     }
-    // vertical ribs of the dome
-    g.strokeStyle = 'rgba(0,0,0,0.25)';
-    g.lineWidth = 6;
-    for (const x of [60, 340, 620, 900]) {
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x, 300);
-      g.stroke();
-    }
-    planks(g, 0, 300, 960, 84, '#2c2a40', 51, true, 46);
-    g.fillStyle = '#121628';
-    g.fillRect(0, 294, 960, 10);
-    g.fillRect(0, 380, 960, 6);
-    planks(g, 0, 386, 960, 54, '#4a3a2c', 53, false, 18);
-    // ceiling with hatch
-    g.fillStyle = '#1a1424';
-    g.fillRect(0, 0, 960, 40);
-    g.fillStyle = '#4a2e1b';
-    g.fillRect(410, 4, 140, 34);
-    g.strokeStyle = '#2a190e';
-    g.lineWidth = 2;
-    for (let x = 430; x < 550; x += 22) {
-      g.beginPath();
-      g.moveTo(x, 4);
-      g.lineTo(x, 38);
-      g.stroke();
-    }
-    g.fillStyle = '#5b5e63';
-    g.fillRect(410, 14, 140, 5);
-    g.fillRect(410, 26, 140, 5);
-    // pulleys and cords from the hatch to the wall
-    g.fillStyle = '#8c8f95';
-    for (const x of [560, 790]) {
-      g.beginPath();
-      g.arc(x, 28, 7, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.strokeStyle = '#c9b48a';
-    g.lineWidth = 2;
+    // dome ribs
+    for (const x of [60, 340, 620, 900]) slab(g, x - 7, 30, 14, 270, shadowOf(WALL, 0.25), { r: 2, line: 3, shade: 0 });
+    boards(g, 0, 300, 960, 84, '#6a4fd8', true, 46, 51);
+    slab(g, -10, 292, 980, 14, '#4a35a8', { r: 3, line: 3, shade: 0.25 });
+    floorBoards(g, 384, 56, '#c98a4b');
+    // ceiling with the roof hatch
+    slab(g, -10, -4, 980, 44, '#4a35a8', { r: 0, line: 4, shade: 0.2 });
+    slab(g, 410, 4, 140, 34, '#c0603a', { r: 3, line: 3, shade: 0.16 });
+    g.lineWidth = 2.5;
+    g.strokeStyle = INK;
     g.beginPath();
-    g.moveTo(550, 30);
-    g.lineTo(790, 30);
+    for (let x = 432; x < 550; x += 22) { g.moveTo(x, 6); g.lineTo(x, 36); }
     g.stroke();
+    for (const y of [12, 26]) slab(g, 410, y, 140, 6, IRON, { r: 2, line: 2.5, shade: 0 });
+    // pulleys and the cord along the ceiling
+    rod(g, [550, 30, 900, 30], 2, CREAM);
+    for (const x of [560, 790]) ball(g, x, 28, 8, 8, '#c9d4e8', { line: 3, gloss: false });
 
-    // round window with night sky
-    g.fillStyle = '#3a2214';
-    g.beginPath();
-    g.arc(650, 112, 66, 0, Math.PI * 2);
-    g.fill();
+    // round window with the night sky
+    ball(g, 650, 112, 68, 68, '#c0603a', { line: 4, gloss: false, shade: 0.12 });
     g.save();
     g.beginPath();
     g.arc(650, 112, 56, 0, Math.PI * 2);
     g.clip();
-    const sky = g.createLinearGradient(0, 56, 0, 168);
-    sky.addColorStop(0, '#050a1c');
-    sky.addColorStop(1, '#1b2a55');
-    g.fillStyle = sky;
+    g.fillStyle = NIGHT;
     g.fillRect(590, 50, 120, 120);
-    stars(g, 590, 50, 120, 120, 40, 61);
+    ball(g, 676, 92, 14, 14, CREAM, { line: 2.5, gloss: false, shade: 0.1 });
+    flat(g, poly([594, 170, 594, 146, 612, 146, 622, 132, 632, 146, 650, 146, 650, 138, 668, 138, 668, 150, 710, 150, 710, 170]), '#2a1d6e', 0);
     g.restore();
-    g.strokeStyle = '#3a2214';
     g.lineWidth = 4;
+    g.strokeStyle = INK;
     g.beginPath();
-    g.moveTo(594, 112);
-    g.lineTo(706, 112);
-    g.moveTo(650, 56);
-    g.lineTo(650, 168);
+    g.arc(650, 112, 56, 0, Math.PI * 2);
     g.stroke();
+    rod(g, [594, 112, 706, 112], 5, '#c0603a');
+    rod(g, [650, 56, 650, 168], 5, '#c0603a');
 
     // wall clocks board
-    g.fillStyle = '#3a2214';
-    rr(g, 58, 66, 266, 92, 8);
-    g.fill();
-    g.fillStyle = '#2a170d';
-    rr(g, 64, 72, 254, 80, 6);
-    g.fill();
-    WALL_HOURS.forEach((h, i) => clock(g, 96 + i * 63, 112, 26, h, { rim: '#c9a25a' }));
+    slab(g, 58, 66, 266, 92, '#c0603a', { r: 10, line: 4, shade: 0.12, seed: 3 });
+    slab(g, 66, 74, 250, 76, '#ffe0b0', { r: 6, line: 3, shade: 0 });
+    WALL_HOURS.forEach((h, i) => clock(g, 96 + i * 63, 112, 27, h, { line: 3 }));
 
     // desk
-    g.fillStyle = '#4a2e1b';
-    g.fillRect(80, 306, 16, 80);
-    g.fillRect(304, 306, 16, 80);
-    g.fillRect(90, 296, 220, 30);
-    planks(g, 70, 280, 260, 18, '#6a4428', 57, false, 18);
-    // star chart on desk
-    g.fillStyle = '#d8cba5';
+    for (const x of [80, 304]) slab(g, x, 306, 16, 82, '#a85a2e', { r: 3, line: 3, shade: 0.25 });
+    slab(g, 90, 294, 220, 32, '#c98a4b', { r: 4, line: 3, shade: 0.2 });
+    slab(g, 70, 278, 260, 20, '#e0a060', { r: 5, line: 4, shade: 0.3, seed: 6 });
+    // rolled star chart
     g.save();
-    g.translate(282, 270);
+    g.translate(286, 268);
     g.rotate(0.1);
-    g.fillRect(-26, -8, 52, 16);
+    slab(g, -28, -8, 56, 16, '#c8efff', { r: 7, line: 3, shade: 0.2 });
+    flat(g, starPath(-8, 0, 5), BRASS, 1.5);
     g.restore();
 
     // chest of drawers
-    g.fillStyle = '#4e301c';
-    g.fillRect(616, 248, 130, 138);
+    slab(g, 616, 248, 130, 138, '#c0603a', { r: 6, line: 4, shade: 0.1, seed: 7 });
     for (let i = 0; i < 3; i++) {
-      g.fillStyle = '#5e3a22';
-      g.fillRect(624, 256 + i * 42, 114, 36);
-      g.fillStyle = '#b8862f';
-      g.beginPath();
-      g.arc(681, 274 + i * 42, 4, 0, Math.PI * 2);
-      g.fill();
+      slab(g, 626, 258 + i * 42, 110, 34, '#e07a4a', { r: 5, line: 3, shade: 0.16, seed: i + 8 });
+      ball(g, 681, 275 + i * 42, 6, 6, BRASS, { line: 2.5 });
     }
 
-    // plaque
-    g.fillStyle = '#9a7a3a';
-    rr(g, 772, 58, 140, 46, 6);
-    g.fill();
-    g.fillStyle = '#3a2a14';
-    g.font = `italic 11px ${SERIF}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('One cord opens the sky.', 842, 74);
-    g.fillText('Mind its colour.  O.T.', 842, 90);
-    // cords along the ceiling to the bell ropes
-    g.strokeStyle = '#c9b48a';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(790, 30);
-    g.lineTo(900, 30);
-    g.stroke();
+    rod(g, [790, 30, 900, 30], 2, CREAM);
   });
   return bg;
 }
@@ -177,50 +116,35 @@ function wheels(s: RoomState): number[] {
   return s.nums.box;
 }
 
+function drawPlaque(g: CanvasRenderingContext2D): void {
+    slab(g, 772, 58, 140, 46, BRASS, { r: 8, line: 4, shade: 0.16, seed: 2 });
+    for (const x of [782, 902]) ball(g, x, 81, 3.5, 3.5, '#ffe680', { line: 2, gloss: false, shade: 0 });
+    g.fillStyle = INK;
+    g.font = '900 14px "Arial Black", "Trebuchet MS", Verdana, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('MIND ITS', 842, 72);
+    g.fillText('COLOUR!', 842, 90);
+}
+
 function drawTelescope(g: CanvasRenderingContext2D, s: RoomState, t: number): void {
-  // tripod
-  g.strokeStyle = '#3a2214';
-  g.lineWidth = 7;
-  g.beginPath();
-  g.moveTo(500, 250);
-  g.lineTo(440, 390);
-  g.moveTo(500, 250);
-  g.lineTo(560, 390);
-  g.moveTo(500, 250);
-  g.lineTo(505, 392);
-  g.stroke();
+  for (const [x2, y2] of [[440, 390], [560, 390], [505, 392]]) rod(g, [500, 250, x2, y2], 6, '#a85a2e');
+  ball(g, 500, 250, 10, 10, BRASS, { line: 3, gloss: false });
   g.save();
   g.translate(500, 240);
   g.rotate(-0.62);
-  const grad = g.createLinearGradient(0, -22, 0, 22);
-  grad.addColorStop(0, '#e2bd62');
-  grad.addColorStop(0.5, '#b8862f');
-  grad.addColorStop(1, '#6e4f1a');
-  g.fillStyle = grad;
-  rr(g, -90, -16, 210, 32, 8);
-  g.fill();
-  rr(g, 110, -22, 36, 44, 6);
-  g.fill();
-  g.fillStyle = '#5a3a12';
-  g.fillRect(-40, -17, 8, 34);
-  g.fillRect(60, -17, 8, 34);
-  // eyepiece
-  g.fillStyle = '#6e4f1a';
-  rr(g, -118, -10, 30, 20, 4);
-  g.fill();
-  g.fillStyle = s.flags.lens ? '#9fd0ee' : '#120a05';
-  g.beginPath();
-  g.ellipse(-118, 0, 4, 8, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#1b2a55';
-  g.beginPath();
-  g.ellipse(146, 0, 5, 18, 0, 0, Math.PI * 2);
-  g.fill();
+  slab(g, -118, -11, 32, 22, '#c98a2a', { r: 5, line: 3, shade: 0.2 });
+  slab(g, -90, -17, 210, 34, BRASS, { r: 10, line: 4, shade: 0.18 });
+  slab(g, 110, -23, 38, 46, BRASS, { r: 8, line: 4, shade: 0.18 });
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  g.fillRect(-80, -11, 180, 5);
+  for (const x of [-40, 60]) slab(g, x, -18, 9, 36, '#c0603a', { r: 2, line: 2.5, shade: 0 });
+  flat(g, ellipsePath(-119, 0, 4, 8), s.flags.lens ? '#8fe0ff' : INK, 2);
+  flat(g, ellipsePath(148, 0, 6, 19), '#5b3fc4', 3);
   g.restore();
   if (s.flags.lens) {
-    const a = 0.4 + 0.6 * Math.max(0, Math.sin(t * 2));
-    g.fillStyle = `rgba(220,240,255,${a})`;
-    g.fillRect(398, 307, 3, 3);
+    const a = Math.max(0, Math.sin(t * 2));
+    if (a > 0.1) flat(g, starPath(398, 307, 8 * a, 0.3, 4, 0), '#ffffff', 2);
   }
 }
 
@@ -365,34 +289,24 @@ export const starroom: RoomDef = {
     g.beginPath();
     g.arc(650, 112, 56, 0, Math.PI * 2);
     g.clip();
-    stars(g, 594, 56, 112, 112, 14, 62, t);
+    twinkles(g, 596, 60, 70, 70, 7, 62, t);
     g.restore();
     // puzzle box
-    g.fillStyle = '#9a7a3a';
-    rr(g, 150, 244, 92, 40, 5);
-    g.fill();
-    g.fillStyle = s.flags.box ? '#2a1d12' : '#b8862f';
     if (s.flags.box) {
-      g.fillRect(150, 236, 92, 10);
-      g.fillStyle = '#b8862f';
-      g.beginPath();
-      g.moveTo(150, 238);
-      g.lineTo(242, 238);
-      g.lineTo(236, 214);
-      g.lineTo(156, 214);
-      g.closePath();
-      g.fill();
+      slab(g, 150, 244, 92, 40, BRASS, { r: 6, line: 3, shade: 0.16 });
+      flat(g, wobblyRect(156, 238, 80, 10, 2), INK, 0);
+      const lid = poly([150, 240, 242, 240, 234, 214, 158, 214]);
+      inked(g, lid, '#ffdd55', { b: { x: 150, y: 214, w: 92, h: 26 }, ink: INK, line: 3, shade: 0.16, gloss: false });
     } else {
-      rr(g, 146, 236, 100, 12, 4);
-      g.fill();
+      slab(g, 150, 244, 92, 40, BRASS, { r: 6, line: 3, shade: 0.16 });
+      slab(g, 146, 234, 100, 14, '#ffdd55', { r: 5, line: 3, shade: 0.2 });
       for (let i = 0; i < 4; i++) {
-        g.fillStyle = '#2a1d12';
-        g.fillRect(162 + i * 18, 256, 14, 18);
-        g.fillStyle = '#f1e4c4';
-        g.font = `bold 12px ${SERIF}`;
+        slab(g, 160 + i * 19, 254, 16, 22, CREAM, { r: 3, line: 2.5, shade: 0.2 });
+        g.fillStyle = INK;
+        g.font = '900 14px "Arial Black", "Trebuchet MS", Verdana, sans-serif';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(String(wheels(s)[i]), 169 + i * 18, 266);
+        g.fillText(String(wheels(s)[i]), 168 + i * 19, 266);
       }
     }
     drawTelescope(g, s, t);
@@ -402,133 +316,95 @@ export const starroom: RoomDef = {
       const x = 800 + i * 46;
       const sway = Math.sin(t * 1.3 + i) * 2;
       const tug = s.nums.pulled[0] === i ? Math.max(0, 1 - pulledAgo * 2) * 26 : 0;
-      g.strokeStyle = '#c9b48a';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(x, 30);
-      g.lineTo(x, 110);
-      g.stroke();
-      g.strokeStyle = ROPE_COLORS[c];
-      g.lineWidth = 6;
-      g.beginPath();
-      g.moveTo(x, 110);
-      g.quadraticCurveTo(x + sway, 220, x + sway * 2, 320 + tug);
-      g.stroke();
-      g.fillStyle = ROPE_COLORS[c];
-      rr(g, x + sway * 2 - 8, 316 + tug, 16, 34, 6);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.25)';
-      g.fillRect(x + sway * 2 - 5, 320 + tug, 3, 26);
+      rod(g, [x, 30, x, 112], 2, CREAM);
+      rod(g, [x, 110, x + sway, 220, x + sway * 2, 320 + tug], 7, ROPE_COLORS[c], INK, true);
+      const tx = x + sway * 2;
+      inked(g, wobblyRect(tx - 10, 314 + tug, 20, 38, 9), ROPE_COLORS[c], { b: { x: tx - 10, y: 314 + tug, w: 20, h: 38 }, ink: INK, line: 3, shade: 0.2, gloss: true });
+      slab(g, tx - 11, 310 + tug, 22, 8, BRASS, { r: 3, line: 2.5, shade: 0 });
     });
-    // lamp glow
-    g.globalCompositeOperation = 'lighter';
-    glow(g, 200, 220, 260, '255,190,110', 0.12 + 0.01 * Math.sin(t * 8));
-    glow(g, 650, 112, 130, '140,170,255', 0.08);
-    g.globalCompositeOperation = 'source-over';
+    drawPlaque(g);
     // desk lamp
-    g.fillStyle = '#2a1d12';
-    g.fillRect(104, 252, 6, 28);
-    g.fillStyle = '#3f6b4a';
-    g.beginPath();
-    g.moveTo(92, 256);
-    g.lineTo(122, 256);
-    g.lineTo(114, 240);
-    g.lineTo(100, 240);
-    g.closePath();
-    g.fill();
+    halo(g, 107, 250, 40, '#fff2a8', 0.22);
+    rod(g, [107, 252, 107, 278], 4, BRASS);
+    flat(g, ellipsePath(107, 256, 7, 5), '#fff3a0', 2);
+    inked(g, poly([90, 256, 124, 256, 116, 236, 98, 236]), '#7bd23a', { b: { x: 90, y: 236, w: 34, h: 20 }, ink: INK, line: 3, shade: 0.2, gloss: true });
   },
   drawCloseup(g, s, t) {
     if (s.view === 'clockwall') {
-      closeupPanel(g, '#1e2648');
+      closeupPanel(g, '#ffe0b0');
       WALL_HOURS.forEach((h, i) => {
-        clock(g, 250 + i * 153, 190, 62, h, { rim: '#c9a25a', roman: true });
-        caption(g, ['first', 'second', 'third', 'fourth'][i], 250 + i * 153, 278, 15);
+        clock(g, 250 + i * 153, 186, 62, h, { roman: true, line: 5 });
+        caption(g, ['FIRST', 'SECOND', 'THIRD', 'FOURTH'][i], 250 + i * 153, 274, 17, ['#ff5fa2', '#4fc3ff', '#ff9f1c', '#7bd23a'][i]);
       });
-      caption(g, 'Each stopped at a different hour.', 480, 350, 18);
+      caption(g, 'EACH STOPPED AT A DIFFERENT HOUR.', 480, 340, 19);
       return;
     }
     if (s.view === 'boxlock') {
-      closeupPanel(g, '#3a2a1a');
-      g.fillStyle = '#9a7a3a';
-      rr(g, 220, 64, 520, 270, 16);
-      g.fill();
-      g.font = `italic 17px ${SERIF}`;
-      g.textAlign = 'center';
-      g.fillStyle = '#3a2a14';
-      g.fillText('Ask the little clocks, left to right.', 480, 96);
+      closeupPanel(g, '#8a6bff');
+      slab(g, 220, 56, 520, 268, BRASS, { r: 20, line: 5, shade: 0.1, seed: 5 });
+      caption(g, 'ASK THE LITTLE CLOCKS, LEFT TO RIGHT.', 480, 92, 17);
       for (let i = 0; i < 4; i++) {
         const x = 300 + i * 120;
-        g.fillStyle = '#2a1d12';
-        rr(g, x - 38, 130, 76, 150, 10);
-        g.fill();
-        const grad = g.createLinearGradient(0, 140, 0, 270);
-        grad.addColorStop(0, '#8a8070');
-        grad.addColorStop(0.5, '#f1e4c4');
-        grad.addColorStop(1, '#8a8070');
-        g.fillStyle = grad;
-        g.fillRect(x - 30, 140, 60, 130);
-        g.fillStyle = 'rgba(42,29,18,0.45)';
-        g.font = `bold 22px ${SERIF}`;
+        slab(g, x - 40, 128, 80, 156, '#c0603a', { r: 12, line: 4, shade: 0.16 });
+        const drum = wobblyRect(x - 30, 140, 60, 132, 8, 1, i);
+        flat(g, drum, CREAM, 3.5);
+        g.save();
+        g.clip(drum);
+        g.fillStyle = shadowOf(CREAM, 0.12);
+        g.fillRect(x - 30, 140, 60, 26);
+        g.fillRect(x - 30, 246, 60, 26);
+        g.restore();
+        g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(String((wheels(s)[i] + 9) % 10), x, 162);
-        g.fillText(String((wheels(s)[i] + 1) % 10), x, 248);
-        g.fillStyle = '#2a1d12';
-        g.font = `bold 46px ${SERIF}`;
-        g.fillText(String(wheels(s)[i]), x, 207);
+        g.fillStyle = shadowOf(CREAM, 0.4);
+        g.font = '900 22px "Arial Black", "Trebuchet MS", Verdana, sans-serif';
+        g.fillText(String((wheels(s)[i] + 9) % 10), x, 160);
+        g.fillText(String((wheels(s)[i] + 1) % 10), x, 254);
+        g.fillStyle = INK;
+        g.font = '900 50px "Arial Black", "Trebuchet MS", Verdana, sans-serif';
+        g.fillText(String(wheels(s)[i]), x, 209);
+        flat(g, poly([x - 38, 194, x - 28, 206, x - 38, 218]), '#ff6b3d', 2.5);
       }
-      caption(g, s.flags.box ? 'Open!' : 'Click a wheel to turn it', 480, 372, 18);
+      caption(g, s.flags.box ? 'OPEN!' : 'CLICK A WHEEL TO TURN IT', 480, 352, 20, s.flags.box ? '#7bd23a' : '#ffffff');
       return;
     }
     if (s.view !== 'scope') return;
-    closeupPanel(g, '#0c1024');
+    closeupPanel(g, '#3f8cff');
     g.save();
     g.beginPath();
     g.arc(480, 210, 180, 0, Math.PI * 2);
     g.clip();
-    const sky = g.createLinearGradient(0, 30, 0, 390);
-    sky.addColorStop(0, '#040818');
-    sky.addColorStop(1, '#2a3a6a');
-    g.fillStyle = sky;
+    g.fillStyle = '#5b3fc4';
     g.fillRect(300, 30, 360, 360);
-    stars(g, 300, 30, 360, 220, 90, 71, t);
-    // airship drifting
-    const ax = 410 - ((t * 3) % 50);
-    g.fillStyle = '#c9b48a';
+    g.fillStyle = '#6a4fd8';
     g.beginPath();
-    g.ellipse(ax, 120, 22, 9, 0, 0, Math.PI * 2);
+    g.arc(480, 420, 260, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = '#5a3a22';
-    g.fillRect(ax - 6, 131, 12, 5);
-    if (Math.sin(t * 4) > 0) glow(g, ax, 138, 12, '255,210,120', 0.9);
-    // rooftops
-    g.fillStyle = '#0a0e1c';
-    g.beginPath();
-    g.moveTo(300, 390);
-    for (const [x, y] of [[300, 320], [340, 300], [380, 320], [410, 290], [470, 290], [470, 160], [500, 140], [530, 160], [530, 300], [570, 280], [610, 310], [660, 300], [660, 390]]) g.lineTo(x, y);
-    g.fill();
-    // town hall clock
-    clock(g, 500, 196, 16, 12, { rim: '#8c8f95', face: '#e9d9a0', minute: 58 });
-    // flagpole and green flag
-    g.strokeStyle = '#8c8f95';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(500, 140);
-    g.lineTo(500, 70);
-    g.stroke();
-    g.fillStyle = '#4fbf5f';
-    g.beginPath();
-    g.moveTo(500, 72);
-    for (let i = 0; i <= 10; i++) g.lineTo(500 + i * 5, 72 + Math.sin(t * 5 + i * 0.6) * 3);
-    for (let i = 10; i >= 0; i--) g.lineTo(500 + i * 5, 100 + Math.sin(t * 5 + i * 0.6) * 3);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#ffcf6b';
-    for (const [x, y] of [[330, 330], [356, 340], [420, 310], [440, 330], [585, 300], [630, 330]]) g.fillRect(x, y, 6, 8);
+    twinkles(g, 300, 30, 360, 200, 26, 71, t);
+    airship(g, 404 - ((t * 3) % 50), 104, 0.32, t);
+    // rooftops of Lowmarsh
+    const roofs = poly([300, 390, 300, 320, 340, 298, 380, 320, 410, 292, 470, 292, 470, 400, 530, 400, 530, 300, 570, 282, 610, 310, 660, 300, 660, 390]);
+    flat(g, roofs, '#2a1d6e', 4);
+    for (const [x, y] of [[330, 330], [356, 344], [420, 312], [440, 332], [585, 306], [630, 332]]) flat(g, wobblyRect(x, y, 10, 13, 2), '#ffe36b', 2.5);
+    // the town hall tower, its clock, and the flag that matters
+    slab(g, 466, 160, 68, 240, '#ffd08a', { r: 4, line: 4, shade: 0.14 });
+    flat(g, poly([458, 164, 500, 128, 542, 164]), '#ff6b3d', 4);
+    clock(g, 500, 200, 20, 12, { minute: 58, line: 3 });
+    rod(g, [500, 130, 500, 64], 4, '#c9d4e8');
+    const flag = new Path2D();
+    flag.moveTo(502, 68);
+    for (let i = 0; i <= 10; i++) flag.lineTo(502 + i * 6, 68 + Math.sin(t * 5 + i * 0.6) * 3);
+    for (let i = 10; i >= 0; i--) flag.lineTo(502 + i * 6, 102 + Math.sin(t * 5 + i * 0.6) * 3);
+    flag.closePath();
+    inked(g, flag, ROPE_COLORS.green, { b: { x: 502, y: 66, w: 60, h: 38 }, ink: INK, line: 4, shade: 0.12, gloss: false });
     g.restore();
-    g.strokeStyle = '#b8862f';
-    g.lineWidth = 10;
+    g.lineWidth = 12;
+    g.strokeStyle = INK;
     g.beginPath();
     g.arc(480, 210, 184, 0, Math.PI * 2);
+    g.stroke();
+    g.lineWidth = 7;
+    g.strokeStyle = BRASS;
     g.stroke();
   },
 };

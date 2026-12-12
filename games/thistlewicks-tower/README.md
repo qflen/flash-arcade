@@ -48,8 +48,36 @@ Inspired by the point-and-click escape genre; all characters, levels and art are
 
 `tests/thistlewicks-tower.spec.ts` plays all three rooms start to finish with real mouse clicks.
 
+## Look (Flash-era restyle)
+
+Drawn to the crew's Flash-era art guide with the shared kit (`flash-art.ts`, extended locally).
+
+- **Colour:** ink `#2b1508` (clockmaker brown-black, on every outline), brass `#ffcf2e`, tangerine `#ff9f1c`,
+  sky `#4fc3ff`, grape `#8a5cff` (Wren's smock), cream `#fff3cf` (paper, panels, clock faces).
+  Each room has one bright wall: mint workshop, coral parlour, grape star room.
+- **Type roles:** `letters()` for the logo and headings, `hudText()` for labels and numbers, a heavy
+  rounded sans (ink on cream) only for Wren's speech bubble and the story cards.
+- **Principles:** everything is made of the tower's own materials: brass cogs and clock faces, painted
+  wood, stone, parchment and chalk. Wren (goggles, pigtails, the big brass key) is on the title, in the
+  dialogue badge and on the roof at the end. Night only shows through windows and the telescope, as
+  saturated purple with a flat cartoon moon.
+
+```
+title screen 960x600; the portal icon is the centre square x 160-800
++-----------+-------------------------------+-----------+
+| clock     |      THISTLEWICK'S            |  (sound)  |
+| tower     |         TOWER                 |           |
+| with a    |                               |   (PLAY)  |
+| face      |        Wren + key             | NEW GAME  |
+|           |     (sunburst behind)         |  [1][2][3]|
++-----------+-------------------------------+-----------+
+```
+
 ## Files
 
-- `game.ts`: scenes, input, inventory, saves, UI and the title and ending art.
+- `game.ts`: scenes, input, inventory, saves, UI (speech bubble, inventory shelf, cards, title and ending).
 - `room-workshop.ts`, `room-parlour.ts`, `room-starroom.ts`: hotspots, puzzle logic, hints and art for each room.
-- `items.ts`: item icons and the combination table. `art.ts`: procedural drawing helpers.
+- `items.ts`: item icons and the combination table.
+- `flash-art.ts`: the crew's Flash-era drawing kit plus this game's additions (ink, slabs, coin buttons).
+- `art.ts`: room helpers (walls, boards, clocks, cogs, close-up frame). `wren.ts`: Wren, the hero.
+  `scenery.ts`: the title's town and tower, and the rooftop ending.

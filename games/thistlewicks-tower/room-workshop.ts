@@ -1,253 +1,172 @@
 import type { RoomDef, RoomState } from './types';
-import { SERIF, cached, caption, clock, closeupPanel, dust, glow, planks, rng, rr, shade, wallpaper } from './art';
+import { BRASS, CREAM, INK, cached, caption, clock, closeupPanel, door, floorBoards, gear, halo, rng, wall, boards, card } from './art';
+import { ball, ellipsePath, flat, inked, poly, rod, shadowOf, slab, starPath, wobblyRect } from './flash-art';
 
 const TARGET_HOUR = 4;
+const WALL = '#7ed3b6';
+const WOOD = '#d08a46';
+const IRON = '#7d8aa3';
 
 let bg: HTMLCanvasElement | null = null;
 
+/** The night outside the window: saturated purple with a flat cartoon moon and rooftops. */
+function windowView(g: CanvasRenderingContext2D): void {
+  g.fillStyle = '#6a4fd8';
+  g.fillRect(362, 62, 196, 148);
+  ball(g, 520, 92, 20, 20, CREAM, { line: 3, gloss: false, shade: 0.1 });
+  flat(g, ellipsePath(514, 86, 4, 3.5), shadowOf(CREAM, 0.18), 2);
+  flat(g, ellipsePath(526, 99, 3, 2.5), shadowOf(CREAM, 0.18), 2);
+  const roofs = poly([362, 212, 362, 160, 384, 160, 400, 138, 416, 160, 440, 160, 440, 146, 470, 118, 500, 146, 500, 166, 522, 166, 522, 136, 536, 136, 536, 166, 560, 166, 560, 212]);
+  flat(g, roofs, '#3b2a8f', 3);
+  for (const [x, y] of [[376, 174], [420, 178], [462, 154], [480, 154], [470, 182], [542, 180]]) flat(g, wobblyRect(x, y, 8, 10, 2), '#ffe36b', 2);
+}
+
 function background(): HTMLCanvasElement {
   bg ??= cached(960, 440, (g) => {
-    wallpaper(g, 0, 0, 960, 300, '#2c4234', '#345040', 7);
-    planks(g, 0, 300, 960, 84, '#4b2f1d', 11, true, 48);
-    g.fillStyle = '#26170d';
-    g.fillRect(0, 294, 960, 10);
-    g.fillRect(0, 380, 960, 6);
-    // floor
-    const fl = g.createLinearGradient(0, 384, 0, 440);
-    fl.addColorStop(0, '#3e2817');
-    fl.addColorStop(1, '#5c3c22');
-    g.fillStyle = fl;
-    g.fillRect(0, 384, 960, 56);
-    g.strokeStyle = 'rgba(0,0,0,0.3)';
-    g.lineWidth = 1;
-    for (const y of [398, 416, 438]) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(960, y);
-      g.stroke();
-    }
-    const r = rng(5);
-    for (let i = 0; i < 30; i++) {
-      const y = [384, 398, 416][i % 3];
-      const x = r() * 960;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + (x - 480) * 0.08, y + 16);
-      g.stroke();
-    }
-    // ceiling beam
-    g.fillStyle = '#22140b';
-    g.fillRect(0, 0, 960, 24);
-    g.fillStyle = '#331f12';
-    g.fillRect(0, 20, 960, 6);
+    wall(g, 0, 0, 960, 300, WALL, '#74cbad', 60, 26);
+    // little brass gear stencils on the wallpaper
+    const r = rng(12);
+    for (let i = 0; i < 22; i++) gear(g, r() * 960, 40 + r() * 240, 9, 8, r() * 3, '#9be3c9', 0);
+    boards(g, 0, 300, 960, 84, WOOD, true, 48, 11);
+    slab(g, -10, 292, 980, 14, '#a85a2e', { r: 3, line: 3, shade: 0.25 });
+    floorBoards(g, 384, 56, '#b8743a');
+    slab(g, -10, 0, 980, 26, '#8a4f2a', { r: 0, line: 4, shade: 0.3 });
 
     // window
-    g.fillStyle = '#2a190e';
-    g.fillRect(350, 50, 220, 172);
-    const sky = g.createLinearGradient(0, 60, 0, 210);
-    sky.addColorStop(0, '#0b1630');
-    sky.addColorStop(1, '#24395e');
-    g.fillStyle = sky;
-    g.fillRect(362, 62, 196, 148);
-    g.fillStyle = '#0a0f1c';
-    g.beginPath();
-    g.moveTo(362, 210);
-    for (const [x, y] of [[362, 150], [392, 150], [404, 128], [416, 150], [440, 150], [440, 136], [470, 112], [500, 136], [500, 160], [522, 160], [522, 130], [534, 130], [534, 160], [558, 160], [558, 210]]) g.lineTo(x, y);
-    g.fill();
-    g.fillStyle = '#ffcf6b';
-    for (const [x, y] of [[376, 168], [420, 172], [462, 150], [480, 150], [470, 178], [540, 176]]) g.fillRect(x, y, 6, 8);
-    g.strokeStyle = '#2a190e';
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(460, 62);
-    g.lineTo(460, 210);
-    g.moveTo(362, 136);
-    g.lineTo(558, 136);
-    g.stroke();
-    g.fillStyle = '#3c2416';
-    g.fillRect(342, 218, 236, 12);
+    slab(g, 350, 50, 220, 172, WOOD, { r: 6, line: 4, seed: 3 });
+    windowView(g);
+    g.lineWidth = 4;
+    g.strokeStyle = INK;
+    g.strokeRect(362, 62, 196, 148);
+    rod(g, [460, 62, 460, 210], 6, WOOD);
+    rod(g, [362, 136, 558, 136], 6, WOOD);
+    slab(g, 340, 216, 240, 14, '#a85a2e', { r: 4, line: 3, shade: 0.25 });
 
     // shop-hours board
-    g.strokeStyle = '#6d5236';
-    g.lineWidth = 1.5;
+    g.lineWidth = 3;
+    g.strokeStyle = INK;
     g.beginPath();
-    g.moveTo(258, 92);
-    g.lineTo(290, 66);
-    g.lineTo(322, 92);
+    g.moveTo(254, 92);
+    g.lineTo(290, 64);
+    g.lineTo(326, 92);
     g.stroke();
-    g.fillStyle = '#b8862f';
-    g.beginPath();
-    g.arc(290, 66, 3, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#5a3a22';
-    rr(g, 246, 88, 88, 86, 5);
-    g.fill();
-    g.fillStyle = '#1f2a25';
-    g.fillRect(253, 95, 74, 72);
-    g.fillStyle = '#e8e4d6';
+    ball(g, 290, 64, 5, 5, BRASS, { line: 2.5, gloss: false });
+    slab(g, 238, 86, 104, 92, WOOD, { r: 6, line: 4, seed: 7, wobble: 1 });
+    slab(g, 247, 95, 86, 74, '#3f8a5a', { r: 4, line: 3, seed: 8, shade: 0.08 });
+    clock(g, 290, 112, 11, 4, { line: 2.5 });
+    g.fillStyle = CREAM;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `bold 9px ${SERIF}`;
-    g.fillText('THISTLEWICK', 290, 106);
-    g.font = `italic 9px ${SERIF}`;
-    g.fillText('clocks mended', 290, 119);
-    g.font = `11px ${SERIF}`;
-    g.fillText('Open  9', 290, 138);
-    g.fillText('Closed  4', 290, 155);
+    g.font = '900 15px "Arial Black", "Trebuchet MS", Verdana, sans-serif';
+    g.fillText('OPEN 9', 290, 137);
+    g.fillText('CLOSED 4', 290, 157);
 
-    // shelf of little clocks
-    g.fillStyle = '#3c2416';
-    g.fillRect(596, 150, 180, 10);
-    g.fillRect(610, 160, 6, 16);
-    g.fillRect(756, 160, 6, 16);
+    // shelf of little clocks in bright cases
+    slab(g, 594, 150, 186, 12, '#a85a2e', { r: 3, line: 3, shade: 0.25 });
+    for (const x of [612, 756]) slab(g, x, 160, 8, 16, '#a85a2e', { r: 2, line: 2.5 });
     const hours = [10, 1, 7, 12, 3];
+    const cases = ['#ff5fa2', '#4fc3ff', '#ffcf2e', '#7bd23a'];
     [622, 660, 700, 738].forEach((x, i) => {
-      g.fillStyle = shade('#6b4226', 0.8 + i * 0.1);
-      rr(g, x - 15, 112, 30, 38, 6);
-      g.fill();
-      clock(g, x, 126, 11, hours[i], { rim: '#c9a25a', minute: i * 13 });
+      const top = poly([x - 16, 114, x, 102, x + 16, 114]);
+      flat(g, top, cases[i], 3);
+      slab(g, x - 16, 112, 32, 38, cases[i], { r: 6, line: 3, seed: i, shade: 0.16 });
+      clock(g, x, 128, 11, hours[i], { minute: i * 13, line: 2 });
     });
-    clock(g, 768, 136, 9, hours[4], { rim: '#8c8f95', minute: 40 });
+    clock(g, 768, 138, 10, hours[4], { rim: '#c9d4e8', minute: 40, line: 2 });
 
     // workbench
-    g.fillStyle = '#5e3b22';
-    g.fillRect(336, 318, 16, 72);
-    g.fillRect(590, 318, 16, 72);
-    g.fillStyle = '#4a2e1b';
-    g.fillRect(330, 286, 282, 34);
-    g.fillStyle = '#b8862f';
-    rr(g, 455, 298, 34, 8, 3);
-    g.fill();
-    planks(g, 318, 268, 306, 20, '#7a5030', 2, false, 20);
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(318, 286, 306, 3);
+    for (const x of [334, 590]) slab(g, x, 300, 18, 88, '#a85a2e', { r: 3, line: 3, shade: 0.25 });
+    slab(g, 328, 282, 286, 38, '#b8743a', { r: 4, line: 3, shade: 0.22 });
+    slab(g, 448, 296, 46, 12, BRASS, { r: 4, line: 3, shade: 0.2 });
+    slab(g, 316, 266, 310, 22, '#e0a060', { r: 5, line: 4, shade: 0.3, seed: 5 });
     // vise
-    g.fillStyle = '#4c5258';
-    g.fillRect(330, 246, 28, 22);
-    g.fillRect(352, 252, 20, 6);
+    slab(g, 326, 240, 30, 28, IRON, { r: 3, line: 3, shade: 0.2 });
+    rod(g, [356, 252, 376, 252], 4, IRON);
     // scattered gears
-    g.fillStyle = '#c9a25a';
-    for (const [x, y, rad] of [[470, 262, 7], [488, 264, 5], [512, 263, 6]]) {
-      g.beginPath();
-      g.arc(x, y, rad, 0, Math.PI * 2);
-      g.fill();
-    }
-    // note on bench
-    g.save();
-    g.translate(405, 260);
-    g.rotate(-0.08);
-    g.fillStyle = '#efe2c0';
-    g.fillRect(-30, -11, 60, 22);
-    g.strokeStyle = '#5b4a3a';
-    g.lineWidth = 1;
+    gear(g, 474, 258, 11, 8, 0.2, BRASS, 2.5);
+    gear(g, 498, 262, 7, 7, 0.6, '#c9d4e8', 2);
+    gear(g, 520, 259, 9, 8, 1.1, BRASS, 2.5);
+    // master's note
+    card(g, 376, 249, 60, 24, -0.08, CREAM, 4);
+    g.strokeStyle = '#ff6b3d';
+    g.lineWidth = 2;
+    g.beginPath();
     for (let i = 0; i < 3; i++) {
+      g.moveTo(386, 255 + i * 6);
+      g.lineTo(424 - i * 8, 253 + i * 6);
+    }
+    g.stroke();
+
+    // floor grate over the drain
+    const grate = poly([652, 392, 758, 392, 770, 428, 640, 428]);
+    flat(g, grate, '#3b2a8f', 0);
+    g.save();
+    g.clip(grate);
+    g.strokeStyle = '#5c46b8';
+    g.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
       g.beginPath();
-      g.moveTo(-24, -5 + i * 6);
-      g.lineTo(18 - i * 8, -5 + i * 6);
+      g.moveTo(640, 400 + i * 9);
+      g.lineTo(770, 400 + i * 9);
       g.stroke();
     }
     g.restore();
-
-    // grate
-    g.fillStyle = '#100b08';
-    g.beginPath();
-    g.moveTo(652, 392);
-    g.lineTo(758, 392);
-    g.lineTo(770, 428);
-    g.lineTo(640, 428);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = '#555a5f';
+    for (let i = 1; i < 7; i++) rod(g, [652 + i * 15, 392, 640 + i * 18.5, 428], 4, IRON);
+    g.lineWidth = 7;
+    g.strokeStyle = INK;
+    g.lineJoin = 'round';
+    g.stroke(grate);
     g.lineWidth = 4;
-    g.stroke();
-    for (let i = 1; i < 7; i++) {
-      g.beginPath();
-      g.moveTo(652 + i * 15, 392);
-      g.lineTo(640 + i * 18.5, 428);
-      g.stroke();
-    }
+    g.strokeStyle = IRON;
+    g.stroke(grate);
 
-    // stair door
-    g.fillStyle = '#26170d';
-    g.fillRect(794, 84, 132, 302);
-    g.fillStyle = '#6b4226';
-    g.fillRect(804, 94, 112, 292);
-    for (const [x, y, h] of [[814, 106, 110], [866, 106, 110], [814, 232, 140], [866, 232, 140]]) {
-      g.fillStyle = '#5a361f';
-      g.fillRect(x, y, 40, h);
-      g.strokeStyle = 'rgba(0,0,0,0.35)';
-      g.lineWidth = 2;
-      g.strokeRect(x + 4, y + 4, 32, h - 8);
-    }
-    g.fillStyle = '#b8862f';
-    rr(g, 816, 236, 18, 40, 4);
-    g.fill();
-    g.fillStyle = '#120a05';
-    g.beginPath();
-    g.arc(825, 250, 4, 0, Math.PI * 2);
-    g.fill();
-    g.fillRect(823, 252, 4, 12);
-    g.fillStyle = '#d6b25a';
-    g.beginPath();
-    g.arc(825, 290, 7, 0, Math.PI * 2);
-    g.fill();
+    // stair door with a big keyhole plate
+    door(g, 794, 84, 132, 302, '#c0603a', false, 3);
+    slab(g, 814, 234, 22, 44, BRASS, { r: 6, line: 3, shade: 0.2 });
+    flat(g, ellipsePath(825, 248, 5, 5), INK, 0);
+    flat(g, poly([822, 250, 828, 250, 830, 266, 820, 266]), INK, 0);
+    ball(g, 825, 292, 8, 8, BRASS, { line: 3 });
 
-    // grandfather clock body
-    const body = g.createLinearGradient(112, 0, 228, 0);
-    body.addColorStop(0, '#3a1d12');
-    body.addColorStop(0.5, '#62301c');
-    body.addColorStop(1, '#3a1d12');
-    g.fillStyle = body;
-    g.beginPath();
-    g.moveTo(108, 184);
-    g.lineTo(108, 84);
-    g.quadraticCurveTo(170, 46, 232, 84);
-    g.lineTo(232, 184);
-    g.closePath();
-    g.fill();
-    g.fillRect(126, 184, 88, 178);
-    g.fillRect(114, 360, 112, 48);
-    g.fillStyle = '#26130b';
-    g.fillRect(108, 180, 124, 8);
-    g.fillRect(112, 356, 116, 8);
-    g.fillStyle = '#c9a25a';
-    g.beginPath();
-    g.arc(170, 62, 5, 0, Math.PI * 2);
-    g.fill();
-    // pendulum window
-    g.fillStyle = '#120906';
-    rr(g, 145, 200, 50, 144, 20);
-    g.fill();
-    g.strokeStyle = '#c9a25a';
-    g.lineWidth = 2;
-    g.stroke();
+    // grandfather clock body (the face, cuckoo and pendulum are animated on top)
+    const hood = new Path2D();
+    hood.moveTo(106, 186);
+    hood.lineTo(106, 86);
+    hood.quadraticCurveTo(170, 40, 234, 86);
+    hood.lineTo(234, 186);
+    hood.closePath();
+    const trunk = wobblyRect(124, 182, 92, 182, 4, 1, 2);
+    const plinth = wobblyRect(112, 358, 116, 50, 6, 1, 3);
+    for (const [p, b] of [[plinth, { x: 112, y: 358, w: 116, h: 50 }], [trunk, { x: 124, y: 182, w: 92, h: 182 }], [hood, { x: 106, y: 44, w: 128, h: 142 }]] as const) {
+      inked(g, p, '#c0603a', { b, ink: INK, line: 4, shade: 0.14, gloss: false });
+    }
+    slab(g, 100, 178, 140, 12, '#8a3f22', { r: 4, line: 3, shade: 0.2 });
+    slab(g, 108, 352, 124, 12, '#8a3f22', { r: 4, line: 3, shade: 0.2 });
+    ball(g, 170, 56, 7, 7, BRASS, { line: 3 });
+    slab(g, 143, 198, 54, 148, '#3b2a8f', { r: 22, line: 3, shade: 0 });
+    g.lineWidth = 3;
+    g.strokeStyle = BRASS;
+    g.stroke(wobblyRect(147, 202, 46, 140, 19));
   });
   return bg;
 }
 
-function drawCuckoo(g: CanvasRenderingContext2D, x: number, y: number, out: number, s: number): void {
+function drawCuckoo(g: CanvasRenderingContext2D, x: number, y: number, out: number, s: number, t: number): void {
   g.save();
   g.translate(x, y);
   g.scale(s, s);
-  g.fillStyle = '#120906';
-  g.fillRect(-9, -8, 18, 16);
-  g.fillStyle = '#8a5a2b';
-  g.fillRect(-9 - out * 12, -8, 9, 16);
+  flat(g, wobblyRect(-10, -9, 20, 18, 3), '#3b2a8f', 2.5);
   if (out > 0) {
-    g.translate(0, 0);
-    g.fillStyle = '#d97b3a';
-    g.beginPath();
-    g.ellipse(out * 10, 0, 10 * out + 2, 6, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#f2c14e';
-    g.beginPath();
-    g.moveTo(out * 20 + 1, -2);
-    g.lineTo(out * 20 + 8, 0);
-    g.lineTo(out * 20 + 1, 2);
-    g.fill();
-    g.fillStyle = '#111';
-    g.fillRect(out * 16, -3, 2, 2);
+    g.save();
+    g.translate(out * 12, 0);
+    g.rotate(Math.sin(t * 10) * 0.15 * out);
+    const bird = ellipsePath(0, 0, 11, 9);
+    inked(g, bird, '#ff9f1c', { b: { x: -11, y: -9, w: 22, h: 18 }, ink: INK, line: 2.5, shade: 0.16, gloss: true });
+    flat(g, poly([9, -3, 18, 0, 9, 3]), BRASS, 2);
+    flat(g, ellipsePath(4, -3, 2.6, 3), '#ffffff', 1.5);
+    flat(g, ellipsePath(4.6, -2.6, 1.3, 1.6), INK, 0);
+    g.restore();
   }
+  inked(g, wobblyRect(-10 - out * 12, -9, 10, 18, 2), '#e0a060', { b: { x: -10 - out * 12, y: -9, w: 10, h: 18 }, ink: INK, line: 2.5, shade: 0.2, gloss: false });
   g.restore();
 }
 
@@ -385,116 +304,74 @@ export const workshop: RoomDef = {
     g.beginPath();
     g.rect(362, 62, 196, 148);
     g.clip();
-    g.strokeStyle = 'rgba(170,200,255,0.35)';
-    g.lineWidth = 1;
+    g.strokeStyle = '#c9b8ff';
+    g.lineWidth = 2;
+    g.lineCap = 'round';
     const r = rng(9);
-    for (let i = 0; i < 40; i++) {
+    g.beginPath();
+    for (let i = 0; i < 26; i++) {
       const x = 362 + r() * 196;
-      const y = 62 + ((r() * 148 + t * (180 + r() * 80)) % 160) - 6;
-      g.beginPath();
+      const y = 62 + ((r() * 148 + t * (160 + r() * 60)) % 160) - 6;
       g.moveTo(x, y);
-      g.lineTo(x - 2, y + 9);
-      g.stroke();
+      g.lineTo(x - 3, y + 10);
     }
+    g.stroke();
     g.restore();
     // grandfather clock face, cuckoo and pendulum
-    drawCuckoo(g, 170, 84, s.flags.cuckoo ? Math.min(1, (t - (s.since.cuckoo ?? t)) * 3) * (0.8 + 0.2 * Math.sin(t * 3)) : 0, 0.9);
-    clock(g, 170, 132, 34, hourOf(s), { rim: '#c9a25a', roman: false });
+    const out = s.flags.cuckoo ? Math.min(1, (t - (s.since.cuckoo ?? t)) * 3) * (0.8 + 0.2 * Math.sin(t * 3)) : 0;
+    drawCuckoo(g, 170, 84, out, 0.9, t);
+    clock(g, 170, 134, 36, hourOf(s), { line: 4 });
     const swing = s.flags.cuckoo ? Math.sin(t * 2.6) * 0.22 : 0.04;
     g.save();
-    g.translate(170, 206);
+    g.translate(170, 208);
     g.rotate(swing);
-    g.strokeStyle = '#c9a25a';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(0, 104);
-    g.stroke();
-    g.fillStyle = '#d9b250';
-    g.beginPath();
-    g.arc(0, 112, 14, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.3)';
-    g.beginPath();
-    g.arc(-4, 108, 5, 0, Math.PI * 2);
-    g.fill();
+    rod(g, [0, 0, 0, 100], 4, BRASS);
+    ball(g, 0, 112, 15, 15, BRASS, { line: 3 });
     g.restore();
     // spool
     if (!s.flags.spool) {
       g.save();
       g.translate(577, 252);
-      g.scale(0.8, 0.8);
-      g.fillStyle = '#e9dcc0';
-      g.fillRect(-12, -14, 24, 28);
-      g.fillStyle = '#8a5a2b';
-      rr(g, -17, -20, 34, 7, 3);
-      g.fill();
-      rr(g, -17, 13, 34, 7, 3);
-      g.fill();
+      g.scale(0.9, 0.9);
+      slab(g, -12, -14, 24, 28, '#ff5fa2', { r: 2, line: 3, shade: 0.2 });
+      slab(g, -17, -21, 34, 9, '#c98a4b', { r: 4, line: 3 });
+      slab(g, -17, 12, 34, 9, '#c98a4b', { r: 4, line: 3 });
       g.restore();
     }
     // glint in the drain
     if (!s.flags.key) {
-      const a = 0.4 + 0.6 * Math.max(0, Math.sin(t * 2.2));
-      g.fillStyle = `rgba(220,230,255,${a})`;
-      g.save();
-      g.translate(712, 414);
-      g.rotate(t * 0.8);
-      g.fillRect(-5, -0.8, 10, 1.6);
-      g.fillRect(-0.8, -5, 1.6, 10);
-      g.restore();
+      const a = Math.max(0, Math.sin(t * 2.2));
+      if (a > 0.05) {
+        g.save();
+        g.translate(712, 414);
+        g.rotate(t * 0.8);
+        g.scale(a, a);
+        flat(g, starPath(0, 0, 9, 0.3, 4, 0), '#ffffff', 2);
+        g.restore();
+      }
     }
     // hanging lamp
-    g.strokeStyle = '#2a1d12';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(690, 24);
-    g.lineTo(690, 56);
-    g.stroke();
-    g.fillStyle = '#3d2c1c';
-    g.beginPath();
-    g.moveTo(676, 56);
-    g.lineTo(704, 56);
-    g.lineTo(698, 74);
-    g.lineTo(682, 74);
-    g.closePath();
-    g.fill();
-    const flick = 0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 2.3);
-    g.fillStyle = '#ffd27a';
-    g.fillRect(684, 66, 12, 8);
-    g.globalCompositeOperation = 'lighter';
-    glow(g, 690, 90, 320 * flick, '255,190,100', 0.16);
-    glow(g, 170, 132, 60, '255,190,100', 0.06);
-    g.globalCompositeOperation = 'source-over';
-    dust(g, t, 600, 220, 260, 4);
+    rod(g, [690, 24, 690, 56], 3, '#8a4f2a');
+    halo(g, 690, 74, 44, '#fff2a8', 0.2);
+    flat(g, ellipsePath(690, 74, 9, 8), '#fff3a0', 2.5);
+    flat(g, poly([672, 58, 708, 58, 700, 74, 680, 74]), '#7bd23a', 3);
   },
   drawCloseup(g, s, t) {
     if (s.view !== 'clockface') return;
-    closeupPanel(g, '#3a1d12');
+    closeupPanel(g, '#7ed3b6');
     const out = s.flags.cuckoo ? Math.min(1, (t - (s.since.cuckoo ?? t)) * 3) : 0;
-    g.fillStyle = '#5a2d1a';
-    rr(g, 446, 40, 68, 52, 8);
-    g.fill();
-    drawCuckoo(g, 480, 66, out, 1.8);
-    clock(g, 480, 212, 118, hourOf(s), { rim: '#c9a25a', roman: true });
+    const house = poly([438, 92, 480, 44, 522, 92]);
+    flat(g, house, '#c0603a', 4);
+    drawCuckoo(g, 480, 74, out, 1.8, t);
+    clock(g, 480, 212, 118, hourOf(s), { roman: true, line: 6 });
     for (const [x, dir] of [[284, -1], [676, 1]] as const) {
-      g.fillStyle = '#4a2a1a';
-      g.beginPath();
-      g.arc(x, 214, 40, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = '#c9a25a';
-      g.lineWidth = 3;
-      g.stroke();
-      g.fillStyle = '#f1d38a';
-      g.beginPath();
-      g.moveTo(x + dir * 16, 214);
-      g.lineTo(x - dir * 10, 198);
-      g.lineTo(x - dir * 10, 230);
-      g.closePath();
-      g.fill();
+      ball(g, x, 220, 42, 42, shadowOf(BRASS, 0.45), { line: 4, gloss: false, shade: 0 });
+      ball(g, x, 214, 42, 42, BRASS, { line: 4, shade: 0.12 });
+      const arrow = poly([x + dir * 20, 214, x - dir * 8, 194, x - dir * 8, 206, x - dir * 18, 206, x - dir * 18, 222, x - dir * 8, 222, x - dir * 8, 234]);
+      flat(g, arrow, '#ffffff', 4);
     }
-    caption(g, 'back', 284, 274, 14);
-    caption(g, 'forward', 676, 274, 14);
-    caption(g, s.flags.cuckoo ? 'Four o\'clock. Cuckoo!' : 'Set the hour', 480, 362, 18);
+    caption(g, 'BACK', 284, 280, 17);
+    caption(g, 'FORWARD', 676, 280, 17);
+    caption(g, s.flags.cuckoo ? 'FOUR O\'CLOCK. CUCKOO!' : 'SET THE HOUR', 480, 354, 22, s.flags.cuckoo ? BRASS : '#ffffff');
   },
 };
