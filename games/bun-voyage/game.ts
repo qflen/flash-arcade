@@ -505,6 +505,10 @@ export function mount(el: HTMLElement): void {
         break;
       }
       case 'paused':
+        if (Math.hypot(x - (W / 2 + 200), y - (H / 2 - 105)) < 28) {
+          say(sfx.toggleMuted() ? 'Sound off' : 'Sound on');
+          break;
+        }
         setScene('playing');
         break;
       case 'results':
@@ -1395,7 +1399,7 @@ export function mount(el: HTMLElement): void {
     if (!reduceMotion) sunburst(ctx, W / 2, 150, 600, 18, passed ? '#fff3cf' : '#ffd0c0', t * 0.15, passed ? 0.22 : 0.1);
     const s = shift!;
     const pw = 560;
-    const ph = 400;
+    const ph = passed ? 400 : 432;
     const px = W / 2 - pw / 2;
     const py = H / 2 - ph / 2;
     const pop = reduceMotion ? 1 : easeOutBack(clamp01(sceneT / 0.3), 2);
@@ -1423,7 +1427,7 @@ export function mount(el: HTMLElement): void {
       print(ctx, k, px + 70, ry, 18, INK, 'left');
       label(ctx, v, px + pw - 70, ry, 20, i === 3 ? PAL.sun : '#ffffff', 'right');
     });
-    if (!passed) print(ctx, 'You keep your tips. Buy an upgrade and try again.', W / 2, py + ph - 100, 16, '#8a3a1a', 'center');
+    if (!passed) print(ctx, 'You keep your tips. Buy an upgrade and try again.', W / 2, py + 334, 16, '#8a3a1a', 'center');
     if (sceneT > 0.8) {
       const bp = reduceMotion ? 1 : easeOutElastic(clamp01((sceneT - 0.8) / 0.45));
       const b = bx(W / 2 - 120, py + ph - 80, 240, 58);
@@ -1601,6 +1605,7 @@ export function mount(el: HTMLElement): void {
     const pw = 520, ph = 330;
     const px = W / 2 - pw / 2, py = H / 2 - ph / 2;
     card(ctx, bx(px, py, pw, ph), { tilt: 0.01, seed: 15 });
+    if (toast) drawToast(W / 2, py + ph + 24);
     letters(ctx, 'PAUSED', W / 2, py + 58, { size: 50, fill: PAL.sky, ink: INK, seed: 2, tracking: -4, depth: 10 });
     const rows: [string[], string][] = [[['left', 'right'], 'walk'], [['SPACE'], 'use the station'], [['up'], 'serve the guest above'], [['M'], 'sound on or off'], [['Q'], 'quit to the title']];
     rows.forEach(([ks, txt], i) => {
