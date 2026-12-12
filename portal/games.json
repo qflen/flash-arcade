@@ -47,5 +47,12 @@
     "category": "2 Player",
     "description": "Two friends, one keyboard: steer battery-bot Volt over live wires and sprout Moss through thorn beds, flip levers, shove crates and reach both doors together across 20 levels.",
     "players": 2
+  },
+  {
+    "slug": "ember-errand",
+    "title": "Ember Errand",
+    "category": "Puzzle",
+    "description": "Cut cords and shatter ice to steer the last warm ember through the snowy Frostwood into 25 cold braziers, with springy fungus, steam vents and meltwater in the way.",
+    "players": 1
   }
 ]
