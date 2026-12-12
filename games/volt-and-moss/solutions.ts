@@ -98,7 +98,7 @@ export const SOLUTIONS: Cmd[][] = [
     until((w) => w.platforms[0].pos === 1), go('m', 11),
     go('v', 4), jump('v', 8.5), until((w) => w.platforms[0].pos === 0), go('v', 13),
     go('m', 1.8), until((w) => w.platforms[0].pos === 1),
-    go('v', 24), go('m', 26),
+    jump('v', 17.5), go('v', 24), go('m', 15), jump('m', 17.5), go('m', 26),
   ],
   // 14 Flip Side
   [
@@ -162,4 +162,23 @@ export const SOLUTIONS: Cmd[][] = [
     jump('m', 14.3), go('m', 12), jump('m'), go('m', 9.8), go('m', 11), use('m'),
     until((w) => w.doors[1].open === 1), jump('v', 9.5), go('v', 8), jump('v'), go('v', 2), go('m', 4),
   ],
+];
+
+/**
+ * Recovery routes: scripts that make a classic mistake and must still finish the level,
+ * so a level can never trap its players.
+ */
+export const RECOVERIES: { level: number; what: string; script: Cmd[] }[] = [
+  {
+    level: 13,
+    what: 'Moss follows the crate down the chute, then climbs the service ladder once the plate opens it',
+    script: [
+      go('m', 15), go('v', 1),
+      until((w) => w.platforms[0].pos === 1), go('m', 11),
+      go('v', 4), jump('v', 8.5), until((w) => w.platforms[0].pos === 0), go('v', 13),
+      go('m', 1), until((w) => w.platforms[0].pos === 1 && w.doors[0].open === 1),
+      jump('v', 17.5), go('v', 24),
+      go('m', 12), jump('m', 16.5), go('m', 18), jump('m', 22.5), go('m', 27.8), jump('m'), jump('m'), jump('m'), jump('m'), jump('m', 26), go('m', 26),
+    ],
+  },
 ];

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openGame, type GameHandle } from './helpers';
 import { LEVELS } from '../games/volt-and-moss/levels';
-import { SOLUTIONS } from '../games/volt-and-moss/solutions';
+import { RECOVERIES, SOLUTIONS } from '../games/volt-and-moss/solutions';
 import { solve } from '../games/volt-and-moss/solver';
 
 const SLUG = 'volt-and-moss';
@@ -26,6 +26,17 @@ test.describe('every level is finishable', () => {
       expect(r.cleared).toBe(true);
       expect(r.gems).toBe(r.gemTotal);
       expect(r.seconds).toBeLessThanOrEqual(def.par);
+    });
+  }
+});
+
+test.describe('levels cannot trap their players', () => {
+  for (const r of RECOVERIES) {
+    test(`level ${r.level}: ${r.what}`, () => {
+      const res = solve(LEVELS[r.level - 1], r.script);
+      expect(res.error, res.error).toBeUndefined();
+      expect(res.died, res.died).toBeUndefined();
+      expect(res.cleared).toBe(true);
     });
   }
 });
