@@ -1,7 +1,7 @@
 /**
- * Generates portal/logo.svg: the hand-lettered multicolour "Flash Arcade" wordmark.
- * Same centre-line bubble letterforms as the games' art kit (specs/flash-art-kit.ts), stroked fat,
- * with a solid extrusion, an ink outline, a two-tone face and a shine streak, each letter wobbled.
+ * Generates portal/logo.svg: the Flash Arcade sign, a lopsided hand-cut card with paper-cut letters.
+ * Every letter is a centre-line path whose points are nudged by a seeded jitter, stroked with square
+ * corners so it reads as cut with scissors, then backed by a white paper edge.
  *
  *   node portal/make-logo.mjs   # rewrites portal/logo.svg
  */
@@ -10,55 +10,64 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GLYPHS = {
-  F: [52, 'M50 0 L8 0 L8 100 M8 48 L40 48'],
-  L: [50, 'M8 0 L8 100 L48 100'],
-  A: [60, 'M5 100 L30 0 L55 100 M16 62 L44 62'],
-  S: [56, 'M50 14 Q42 0 28 0 Q6 0 6 24 Q6 44 28 50 Q52 56 52 76 Q52 100 28 100 Q10 100 3 84'],
-  H: [60, 'M8 0 L8 100 M52 0 L52 100 M8 50 L52 50'],
-  R: [58, 'M8 100 L8 0 L28 0 Q54 0 54 27 Q54 54 28 54 L8 54 M28 54 L54 100'],
-  C: [58, 'M54 16 Q46 0 30 0 Q4 0 4 50 Q4 100 30 100 Q46 100 54 84'],
-  D: [60, 'M8 0 L8 100 L24 100 Q56 100 56 50 Q56 0 24 0 Z'],
-  E: [54, 'M50 0 L8 0 L8 100 L50 100 M8 48 L40 48'],
+  F: [50, 'M48 0 L6 0 L6 100 M6 46 L38 46'],
+  L: [46, 'M6 0 L6 100 L44 100'],
+  A: [58, 'M4 100 L29 0 L54 100 M14 64 L44 64'],
+  S: [52, 'M48 10 L36 0 L14 0 L4 12 L4 36 L14 46 L38 50 L48 60 L48 88 L36 100 L12 100 L2 88'],
+  H: [56, 'M6 0 L6 100 M50 0 L50 100 M6 50 L50 50'],
+  R: [54, 'M6 100 L6 0 L36 0 L50 12 L50 42 L36 54 L6 54 M30 54 L52 100'],
+  C: [52, 'M50 10 L38 0 L14 0 L2 14 L2 86 L14 100 L38 100 L50 90'],
+  D: [54, 'M6 0 L6 100 L34 100 L52 80 L52 20 L34 0 Z'],
+  E: [50, 'M46 0 L6 0 L6 100 L46 100 M6 48 L36 48'],
 };
-const INK = '#1e1030';
-const COLORS = ['#ffcf2e', '#ff6b3d', '#ff5fa2', '#4fc3ff', '#7bd23a', '#a774ff'];
-const mix = (a, b, t) => {
-  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [x, y] = [p(a), p(b)];
-  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
-};
-let seed = 11;
-const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-const WEIGHT = 27, OUTLINE = 9, TRACK = -5;
-const words = ['FLASH', 'ARCADE'];
+let seed = 2010;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const jitterPath = (d, amt) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) =>
+  (Number(x) + (rnd() - 0.5) * amt).toFixed(1) + ' ' + (Number(y) + (rnd() - 0.5) * amt).toFixed(1));
+
+const WEIGHT = 21;
+const lines = [['FLASH', 0.62], ['ARCADE', 0.5]];
 const letters = [];
-let x = 34, k = 0;
-for (const [wi, word] of words.entries()) {
-  if (wi) x += 34;
+let maxW = 0;
+const rows = [];
+for (const [word, scale] of lines) {
+  let x = 0;
+  const row = [];
   for (const ch of word) {
     const [w, d] = GLYPHS[ch];
-    const big = wi === 0 ? 1.08 : 1;
-    letters.push({ d, w, x: x + WEIGHT / 2, rot: (rnd() - 0.5) * 14, dy: (rnd() - 0.5) * 14, sc: (0.94 + rnd() * 0.12) * big, fill: COLORS[k++ % COLORS.length] });
-    x += w * big + WEIGHT + TRACK;
+    row.push({ d: jitterPath(d, 9), w, x, rot: (rnd() - 0.5) * 12, dy: (rnd() - 0.5) * 10, s: scale * (0.94 + rnd() * 0.12) });
+    x += (w + WEIGHT + 6) * scale;
   }
+  rows.push({ row, width: x - 6 * scale, scale });
+  maxW = Math.max(maxW, x);
 }
-const width = Math.ceil(x + 30);
-const height = 184;
-const tf = (l, dx = 0, dy = 0) => 'translate(' + (l.x + l.w / 2 + dx).toFixed(1) + ' ' + (92 + l.dy + dy).toFixed(1) + ') rotate(' + l.rot.toFixed(2) + ') scale(' + l.sc.toFixed(3) + ') translate(' + (-l.w / 2) + ' -50)';
-const layer = (fn) => letters.map(fn).join('');
+const W = 380, H = 230;
+let y = 64;
+for (const { row, width, scale } of rows) {
+  const x0 = (W - width) / 2 + 8;
+  for (const l of row) letters.push({ ...l, tx: x0 + l.x + (l.w * scale) / 2, ty: y + l.dy * scale });
+  y += 100 * scale + 34;
+}
+const tf = (l) => 'translate(' + l.tx.toFixed(1) + ' ' + l.ty.toFixed(1) + ') rotate(' + l.rot.toFixed(1) + ') scale(' + l.s.toFixed(3) + ') translate(' + (-l.w / 2) + ' -50)';
+
+// lopsided hand-cut card
+const card = [[22, 30], [120, 14], [262, 22], [356, 8], [370, 92], [362, 196], [250, 214], [118, 206], [16, 218], [8, 118]]
+  .map(([x, yy]) => [x + (rnd() - 0.5) * 6, yy + (rnd() - 0.5) * 6]);
+const poly = (pts, dx = 0, dy = 0) => 'M' + pts.map(([x, yy]) => (x + dx).toFixed(1) + ' ' + (yy + dy).toFixed(1)).join(' L') + ' Z';
+const shine = [[34, 40], [140, 26], [300, 32], [292, 46], [140, 42], [44, 58]];
+
 const svg = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" role="img" aria-label="Flash Arcade">',
-  '<g fill="none" stroke-linecap="round" stroke-linejoin="round">',
-  '<g stroke="' + INK + '" stroke-width="' + (WEIGHT + OUTLINE * 2) + '">',
-  ...[12, 9, 6, 3].map((d) => layer((l) => '<path transform="' + tf(l, d * 0.3, d) + '" d="' + l.d + '"/>')),
-  layer((l) => '<path transform="' + tf(l) + '" d="' + l.d + '"/>'),
-  '</g>',
-  layer((l) => '<path transform="' + tf(l) + '" d="' + l.d + '" stroke="' + mix(l.fill, '#2a1660', 0.38) + '" stroke-width="' + WEIGHT + '"/>'),
-  layer((l) => '<path transform="' + tf(l, -WEIGHT * 0.06, -WEIGHT * 0.12) + '" d="' + l.d + '" stroke="' + l.fill + '" stroke-width="' + (WEIGHT * 0.84).toFixed(1) + '"/>'),
-  layer((l) => '<path transform="' + tf(l, -WEIGHT * 0.2, -WEIGHT * 0.3) + '" d="' + l.d + '" stroke="' + mix(l.fill, '#fffbe6', 0.6) + '" stroke-width="' + (WEIGHT * 0.16).toFixed(1) + '"/>'),
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (W + 12) + ' ' + (H + 12) + '" width="' + (W + 12) + '" height="' + (H + 12) + '" role="img" aria-label="Flash Arcade">',
+  '<path d="' + poly(card, 7, 9) + '" fill="#2a0045" fill-opacity=".55"/>',
+  '<path d="' + poly(card) + '" fill="#9ccf1d" stroke="#3f6b00" stroke-width="3" stroke-linejoin="round"/>',
+  '<path d="' + poly(shine) + '" fill="#c9ef5e"/>',
+  '<g fill="none" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="3">',
+  '<g transform="translate(3 4)">' + letters.map((l) => '<path transform="' + tf(l) + '" d="' + l.d + '" stroke="#2f5200" stroke-opacity=".45" stroke-width="' + (WEIGHT + 10) + '"/>').join('') + '</g>',
+  letters.map((l) => '<path transform="' + tf(l) + '" d="' + l.d + '" stroke="#fffdf0" stroke-width="' + (WEIGHT + 10) + '"/>').join(''),
+  letters.map((l, i) => '<path transform="' + tf(l) + '" d="' + l.d + '" stroke="' + (i < 5 ? '#d4231c' : '#16306e') + '" stroke-width="' + WEIGHT + '"/>').join(''),
   '</g>',
   '</svg>',
 ].join('\n');
 writeFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'logo.svg'), svg + '\n');
-console.log('logo.svg', width + 'x' + height);
+console.log('logo.svg', W + 12 + 'x' + (H + 12));

@@ -2,6 +2,7 @@ import { CATEGORIES, type BuildLogEntry, type GameEntry } from '@shared/types';
 import { CATEGORY_IDS, categoryFromId, loadData, type Category, type PortalData } from './data';
 import { SORT_MODES, playCount, recordPlay, saveSort, savedSort, type SortMode } from './plays';
 import { CATEGORY_COLORS, fallbackTile, iconSvg } from './tile';
+import logoUrl from './logo.svg';
 import './style.css';
 
 const data: PortalData = loadData();
@@ -15,6 +16,8 @@ function parseRoute(hash: string): Route {
   if (parts[0] === 'category' && parts[1]) return { page: 'home', category: categoryFromId(parts[1]) };
   return { page: 'home', category: null };
 }
+
+const signHtml = (cls = 'sign') => `<a class="${cls}" href="#/" aria-label="Flash Arcade home"><img src="${logoUrl}" alt="Flash Arcade" width="392" height="242" /></a>`;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -53,10 +56,10 @@ function cardHtml(game: GameEntry, rank: number, sort: SortMode): string {
  * centred block of big icons, and the wall gets denser (smaller icons, more columns) as games land.
  */
 export function wallSize(count: number): { tile: string; cols: number } {
-  if (count <= 8) return { tile: 'clamp(132px, 14.5vw, 280px)', cols: 4 };
-  if (count <= 18) return { tile: 'clamp(112px, 10vw, 190px)', cols: 6 };
-  if (count <= 40) return { tile: 'clamp(96px, 7.4vw, 144px)', cols: 10 };
-  return { tile: 'clamp(80px, 5.4vw, 112px)', cols: 99 };
+  if (count <= 8) return { tile: 'clamp(96px, 9.5vw, 184px)', cols: 4 };
+  if (count <= 18) return { tile: 'clamp(80px, 7vw, 136px)', cols: 6 };
+  if (count <= 40) return { tile: 'clamp(66px, 5.4vw, 104px)', cols: 10 };
+  return { tile: 'clamp(52px, 3.9vw, 80px)', cols: 99 };
 }
 
 function renderHome(category: Category | null): void {
@@ -93,10 +96,13 @@ function renderHome(category: Category | null): void {
         <select id="sort">${SORT_MODES.map((m) => `<option value="${m.id}"${m.id === sort ? ' selected' : ''}>${m.label}</option>`).join('')}</select>
       </label>
     </div>
-    <section class="hero home-hero">
-      <h1 class="visually-hidden">${category ? `${esc(category)} games` : 'Free games'}</h1>
+    <section class="hero home-hero visually-hidden">
+      <h1>${category ? `${esc(category)} games` : 'Free games'}</h1>
     </section>
-    ${grid}
+    <div class="stage">
+      ${grid}
+      ${signHtml()}
+    </div>
   </div>`;
 
   app.querySelector<HTMLSelectElement>('#sort')!.addEventListener('change', (e) => {
@@ -155,6 +161,9 @@ function renderAbout(): void {
   const pending = data.games.filter((g) => !log.some((e) => e.slug === g.slug));
 
   app.innerHTML = `
+  <div class="about">
+  <div class="about-head">${signHtml()}</div>
+  <div class="panel">
   <section class="hero about-hero">
     <h1>About Flash Arcade</h1>
     <p>
@@ -189,7 +198,9 @@ function renderAbout(): void {
       <li><strong>Human interventions</strong>: messages a person sent into that thread; the coordinating agent does not count.</li>
       <li><strong>Plays</strong> on the front page are counted in this browser's local storage only. Nothing is sent anywhere.</li>
     </ul>
-  </section>`;
+  </section>
+  </div>
+  </div>`;
 }
 
 function render(): void {
@@ -226,3 +237,5 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) render();
 });
 render();
+
+

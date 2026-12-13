@@ -28,13 +28,15 @@ test('grid shows every game as a square, thumbnail-only icon with a relative lin
     expect(Math.abs(b.width - boxes[0].width), 'tiles share one size').toBeLessThan(1);
   }
   const rows = [...new Set(boxes.map((b) => Math.round(b.top)))];
-  expect(rows, 'six games at 1280 sit in a centred block, two rows of up to four').toHaveLength(2);
+  expect(rows, 'six games at 1280 sit in a block of two rows of up to four').toHaveLength(2);
   const cols = (top: number) => boxes.filter((b) => Math.round(b.top) === top).map((b) => Math.round(b.left));
   expect(cols(rows[0])).toHaveLength(4);
   expect(cols(rows[1]), 'second row lines up with the first').toEqual(cols(rows[0]).slice(0, 2));
-  expect(boxes[0].width, 'with few games the icons are big').toBeGreaterThan(150);
-  const blockMid = (boxes[0].left + Math.max(...boxes.map((b) => b.right))) / 2;
-  expect(Math.abs(blockMid - 640), 'the block is centred').toBeLessThan(2);
+  expect(boxes[0].width, 'with few games the icons are big').toBeGreaterThan(100);
+  const sign = (await page.locator('.stage .sign').boundingBox())!;
+  const blockMid = (boxes[0].left + sign.x + sign.width) / 2;
+  expect(Math.abs(blockMid - 640), 'the wall and the sign beside it are centred together').toBeLessThan(2);
+  expect(sign.x, 'the sign sits to the right of the wall').toBeGreaterThan(Math.max(...boxes.map((b) => b.right)));
   await expect(page.locator('a.card img.thumb-bg')).toHaveCount(0);
   watch.expectNoErrors();
 });
@@ -150,21 +152,21 @@ test('a tile shows its title on hover and on keyboard focus, and Enter opens the
   watch.expectNoErrors();
 });
 
-test('a few games make a centred block of big icons, and the wall gets denser as games are added', async ({ page }) => {
+test('a few games make a block of big icons beside the sign, and the wall gets denser as games are added', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const watch = watchPage(page);
   await page.goto('./');
   const boxes = await page.locator('a.card').evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
   const firstRow = boxes.filter((b) => Math.round(b.top) === Math.round(boxes[0].top));
   expect(firstRow, 'four columns for up to 8 games').toHaveLength(4);
-  expect(Math.abs((firstRow[0].left + firstRow[3].right) / 2 - 960), 'block is centred').toBeLessThan(2);
+  const sign = (await page.locator('.stage .sign').boundingBox())!;
+  expect(Math.abs((firstRow[0].left + sign.x + sign.width) / 2 - 960), 'wall and sign are centred').toBeLessThan(2);
   const big = boxes[0].width;
-  expect(big).toBeGreaterThan(200);
+  expect(big).toBeGreaterThan(150);
 
   await page.goto('./#/category/puzzle');
   const one = (await page.locator('a.card').boundingBox())!;
   expect(Math.abs(one.width - big), 'a filtered icon keeps the same size').toBeLessThan(1);
-  expect(Math.abs(one.x + one.width / 2 - 960), 'and stays centred').toBeLessThan(2);
 
   for (const [count, minPerRow] of [[20, 6], [60, 12]] as const) {
     const many = Array.from({ length: count }, (_, i) => ({ ...FIXTURE_GAMES[i % FIXTURE_GAMES.length], slug: `sample-many-${i}`, title: `Game ${i}` }));
@@ -178,3 +180,4 @@ test('a few games make a centred block of big icons, and the wall gets denser as
   }
   watch.expectNoErrors();
 });
+

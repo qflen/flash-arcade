@@ -36,55 +36,21 @@ function rng(seed: number): () => number {
   };
 }
 
-const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-function wrapTitle(title: string, max = 9): string[] {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of title.split(/\s+/)) {
-    if (line && (line + ' ' + word).length > max) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = line ? `${line} ${word}` : word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines.length > 3 ? [...lines.slice(0, 2), lines.slice(2).join(' ').slice(0, max - 1) + '…'] : lines;
-}
 
 /**
- * A generated stand-in icon for a game without a rendered thumbnail: a square sticker with a
- * sunburst in the category colour and the title in fat outlined lettering, seeded by the slug.
+ * A generated stand-in icon for a game without a rendered thumbnail: the category colour with a
+ * darker diagonal band and the category's glyph, seeded by the slug. Icons carry no text; the name
+ * shows on hover like every other icon.
  */
-export function fallbackTile(slug: string, title: string, category: Category): string {
-  const S = 320;
+export function fallbackTile(slug: string, _title: string, category: Category): string {
+  const S = 96;
   const colors = CATEGORY_COLORS[category] ?? CATEGORY_COLORS.Action;
   const rand = rng(hashString(slug));
-  const cx = S * (0.4 + rand() * 0.2);
-  const cy = S * (0.4 + rand() * 0.2);
-  const rays: string[] = [];
-  const count = 14 + Math.floor(rand() * 6);
-  const turn = rand() * Math.PI;
-  for (let i = 0; i < count; i++) {
-    const a0 = turn + (i / count) * Math.PI * 2;
-    const a1 = a0 + Math.PI / count;
-    const R = 500;
-    rays.push(`M${cx.toFixed(1)} ${cy.toFixed(1)}L${(cx + Math.cos(a0) * R).toFixed(1)} ${(cy + Math.sin(a0) * R).toFixed(1)}L${(cx + Math.cos(a1) * R).toFixed(1)} ${(cy + Math.sin(a1) * R).toFixed(1)}Z`);
-  }
-  const lines = wrapTitle(title || slug);
-  const size = lines.some((l) => l.length > 7) ? 44 : 56;
-  const lineH = size * 1.08;
-  const top = S / 2 - ((lines.length - 1) * lineH) / 2 + size * 0.36;
-  const text = lines
-    .map((l, i) => `<text x="${S / 2}" y="${(top + i * lineH).toFixed(1)}" transform="rotate(${((rand() - 0.5) * 8).toFixed(1)} ${S / 2} ${(top + i * lineH).toFixed(1)})">${escapeXml(l)}</text>`)
-    .join('');
-  return `<svg class="thumb fallback" viewBox="0 0 ${S} ${S}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  const tilt = Math.round((rand() - 0.5) * 30);
+  const icon = CATEGORY_ICONS[category] ?? CATEGORY_ICONS.Action;
+  return `<svg class="thumb fallback" viewBox="0 0 ${S} ${S}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <rect width="${S}" height="${S}" fill="${colors.hi}"/>
-<path d="${rays.join('')}" fill="#fff" fill-opacity=".28"/>
-<g font-family="'Arial Black', 'Arial Rounded MT Bold', 'Trebuchet MS', Verdana, 'DejaVu Sans', sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" stroke-linejoin="round" paint-order="stroke">
-<g transform="translate(3 6)" fill="#1e1030" stroke="#1e1030" stroke-width="14">${text}</g>
-<g fill="#fff" stroke="#1e1030" stroke-width="14">${text}</g>
-</g>
+<rect x="-20" y="58" width="140" height="60" fill="${colors.lo}" fill-opacity=".45" transform="rotate(${tilt} 48 48)"/>
+<g transform="translate(18 18) scale(2.5)" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${icon}</g>
 </svg>`;
 }
