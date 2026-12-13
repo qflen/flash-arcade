@@ -180,7 +180,7 @@ export function mount(el: HTMLElement): void {
     if (d) {
       const g = layers.base.getContext('2d')!;
       g.save();
-      g.scale(dpr, dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (const [x, y] of d.values()) mossDecal(g, x, y, x * 7 + y);
       g.restore();
     }
@@ -683,7 +683,7 @@ export function mount(el: HTMLElement): void {
     if (layers) {
       const g = layers.base.getContext('2d')!;
       g.save();
-      g.scale(dpr, dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
       mossDecal(g, x, y, x * 7 + y);
       g.restore();
     }
