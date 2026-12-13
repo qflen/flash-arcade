@@ -23,26 +23,62 @@ import {
 import { STEP, World, type Point, type Tower } from './sim';
 import { Bot, STRATEGIES } from './bot';
 import {
+  HALO,
+  LANTERN,
+  MURK,
+  drawCat,
   drawEnemy,
   drawEnemyShape,
-  drawGlow,
   drawGreatLantern,
+  drawScarecrowHead,
   drawTower,
+  drawTowerGlow,
   drawWater,
-  glow,
   paintBackground,
-  rng,
   towerGlowColor,
+  type MapArt,
 } from './render';
+import { INK, blobPts, chain, ink, light, makeCanvas, mix, pathOf, rng } from './paint';
+import {
+  BRASS,
+  PARCH,
+  SERIF,
+  bellIcon,
+  bolt,
+  brassCorner,
+  brassDisc,
+  brassFrame,
+  carve,
+  carvedWidth,
+  chisel,
+  coinPile,
+  hornIcon,
+  hourglass,
+  inkText,
+  padlock,
+  parchment,
+  plaque,
+  scroll,
+  shield,
+  stamp,
+  star,
+  stoneSlab,
+  waxSeal,
+  woodBoard,
+  wrapLines,
+} from './ui';
+import { FLAVOUR, SPOTS, drawTitleLive, paintRegionMap, paintTitle, paintTowerBook, sealMark, type TitleArt } from './screens';
 
 const SLUG = 'lantern-watch';
 const W = 960;
 const H = 600;
 const PX = MAP_W;
 const PW = W - MAP_W;
-const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+/** Night tint: #2a2850 at about 40% multiply. */
+const TINT = '#aba9c0';
+const MURK_P = '#120d1e';
 
-type Scene = 'title' | 'select' | 'playing' | 'paused' | 'won' | 'lost';
+type Scene = 'title' | 'select' | 'towers' | 'playing' | 'paused' | 'won' | 'lost';
 
 interface Save {
   unlocked: number;
@@ -119,7 +155,7 @@ export function mount(el: HTMLElement): void {
   let time = 0;
   let mapChoice = Math.min(save.unlocked, MAPS.length) - 1;
   let world: World | null = null;
-  let bg: HTMLCanvasElement | null = null;
+  let bg: MapArt | null = null;
   let bot: Bot | null = null;
   let cursor: [number, number] = [9, 5];
   let buildKind: TowerKind | null = null;
@@ -138,7 +174,18 @@ export function mount(el: HTMLElement): void {
   let hint = '';
   let hintTime = 0;
   let frameMs = 0;
-  let mapPreviews: HTMLCanvasElement[] = [];
+  let titleArt: TitleArt | null = null;
+  let titlePost: HTMLCanvasElement | null = null;
+  let regionArt: HTMLCanvasElement | null = null;
+  let bookArt: HTMLCanvasElement | null = null;
+  let panelArt: HTMLCanvasElement | null = null;
+  let hoverId = '';
+  const swings = new Map<string, number>();
+  let footprints: { x: number; y: number; a: number; t: number }[] = [];
+  let stains: { x: number; y: number; r: number; seed: number; t: number }[] = [];
+  let footTimer = 0;
+  let shutter = 0;
+  let scareTurn = 0;
   let botTicks = 0;
   const repeat = { dir: '', held: 0 };
   const lastSound = new Map<string, number>();
@@ -147,6 +194,40 @@ export function mount(el: HTMLElement): void {
   dark.width = MAP_W;
   dark.height = MAP_H;
   const dctx = dark.getContext('2d')!;
+  const whiteTex = (() => {
+    const c = makeCanvas(128, 128);
+    const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+    return c;
+  })();
+  const stainSprites: HTMLCanvasElement[] = [];
+  const stainSprite = (i: number) => {
+    if (!stainSprites[i]) {
+      const c = makeCanvas(64, 64);
+      const g = c.getContext('2d')!;
+      const r = rng(900 + i);
+      g.fillStyle = MURK_P;
+      g.fill(pathOf(blobPts(32, 32, 14, 11, 910 + i, 0.3, 18)));
+      for (let k = 0; k < 9; k++) {
+        const a = r() * Math.PI * 2;
+        const d = 16 + r() * 13;
+        g.beginPath();
+        g.arc(32 + Math.cos(a) * d, 32 + Math.sin(a) * d * 0.8, 1.2 + r() * 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = 'rgba(58,47,106,0.8)';
+      g.beginPath();
+      g.ellipse(27, 28, 5, 2, -0.4, 0, Math.PI * 2);
+      g.fill();
+      stainSprites[i] = c;
+    }
+    return stainSprites[i];
+  };
 
   // ---------- audio ----------
   const play = (name: string, gap = 0.05): boolean => {
@@ -196,32 +277,57 @@ export function mount(el: HTMLElement): void {
       if (play('leak', 0.12)) sfx.tone({ freq: 180, slideTo: 55, duration: 0.45, type: 'sawtooth', volume: 0.14 });
     },
     build() {
-      sfx.tone({ freq: 196, duration: 0.07, type: 'triangle', volume: 0.12 });
-      sfx.tone({ freq: 294, duration: 0.09, type: 'triangle', volume: 0.1, delay: 0.06 });
+      sfx.noise({ duration: 0.09, filterFreq: 500, filterTo: 120, volume: 0.22 });
+      sfx.tone({ freq: 110, slideTo: 70, duration: 0.12, type: 'triangle', volume: 0.16 });
+      sfx.noise({ duration: 0.06, filterFreq: 700, filterTo: 160, volume: 0.15, delay: 0.11 });
     },
     upgrade() {
-      sfx.sequence([523, 659, 784, 1046], 0.05, { type: 'triangle', volume: 0.08 });
+      for (let i = 0; i < 3; i++) {
+        sfx.tone({ freq: 1760 + i * 220, duration: 0.18, type: 'sine', volume: 0.05, release: 0.16, delay: i * 0.09 });
+        sfx.tone({ freq: 4800 + i * 300, duration: 0.05, type: 'triangle', volume: 0.02, delay: i * 0.09 });
+        sfx.noise({ duration: 0.03, filterFreq: 4000, volume: 0.06, delay: i * 0.09 });
+      }
     },
     sell() {
-      sfx.sequence([988, 659], 0.06, { type: 'square', volume: 0.05 });
+      [0, 0.05, 0.11, 0.15].forEach((d, i) => sfx.tone({ freq: 2400 + i * 330, duration: 0.07, type: 'sine', volume: 0.04, delay: d }));
     },
     error() {
       if (play('err', 0.15)) sfx.tone({ freq: 140, duration: 0.12, type: 'square', volume: 0.06 });
     },
     click() {
-      sfx.tone({ freq: 660, duration: 0.04, type: 'triangle', volume: 0.06 });
+      sfx.noise({ duration: 0.035, filterFreq: 1800, filterTo: 600, volume: 0.12 });
+      sfx.tone({ freq: 240, duration: 0.04, type: 'triangle', volume: 0.07 });
+    },
+    creak() {
+      if (play('creak', 0.25)) sfx.tone({ freq: 150, slideTo: 210, duration: 0.18, type: 'sawtooth', volume: 0.015 });
+    },
+    /** A small hand bell: a few inharmonic partials with a long ring. */
+    handBell() {
+      const f = 880;
+      for (const [m, v, d] of [[1, 0.09, 0.9], [2.76, 0.04, 0.6], [5.4, 0.02, 0.35], [8.93, 0.01, 0.2]] as [number, number, number][]) {
+        sfx.tone({ freq: f * m, duration: d, type: 'sine', volume: v, release: d * 0.95 });
+        sfx.tone({ freq: f * m * 1.003, duration: d, type: 'sine', volume: v * 0.6, release: d * 0.95, delay: 0.16 });
+      }
+    },
+    clank(i: number) {
+      sfx.noise({ duration: 0.05, filterFreq: 3000, filterTo: 800, volume: 0.2 });
+      sfx.tone({ freq: 1320 + i * 180, duration: 0.4, type: 'sine', volume: 0.07, release: 0.38 });
+      sfx.tone({ freq: (1320 + i * 180) * 2.4, duration: 0.2, type: 'sine', volume: 0.025, release: 0.18 });
     },
     waveStart() {
-      sfx.sequence([294, 392, 294, 440], 0.11, { type: 'sawtooth', volume: 0.05 });
+      sfx.tone({ freq: 147, duration: 0.5, type: 'sawtooth', volume: 0.05, attack: 0.08 });
+      sfx.tone({ freq: 220, duration: 0.7, type: 'triangle', volume: 0.08, attack: 0.08, delay: 0.35 });
+      sfx.tone({ freq: 221.5, duration: 0.7, type: 'sawtooth', volume: 0.025, attack: 0.1, delay: 0.35 });
     },
     waveClear() {
-      sfx.sequence([523, 659, 784], 0.09, { type: 'triangle', volume: 0.08 });
+      sfx.sequence([659, 784, 988], 0.11, { type: 'sine', volume: 0.07 });
     },
     win() {
-      sfx.sequence([523, 659, 784, 1046, 0, 784, 1046, 1318], 0.12, { type: 'triangle', volume: 0.1 });
+      sfx.sequence([523, 659, 784, 1046, 0, 784, 1046, 1318], 0.13, { type: 'triangle', volume: 0.09 });
     },
     lose() {
-      sfx.sequence([392, 330, 262, 196], 0.22, { type: 'sawtooth', volume: 0.07 });
+      for (const [m, v] of [[1, 0.12], [2.4, 0.05], [3.9, 0.025]] as [number, number][]) sfx.tone({ freq: 98 * m, duration: 2.2, type: 'sine', volume: v, release: 2.1 });
+      sfx.sequence([392, 330, 262, 196], 0.32, { type: 'triangle', volume: 0.05 });
     },
   };
 
@@ -246,42 +352,21 @@ export function mount(el: HTMLElement): void {
     particles = [];
     effects = [];
     banners = [];
+    footprints = [];
+    stains = [];
+    shutter = 0;
+    scareTurn = 0;
     endTimer = 0;
     newBest = false;
     lastBest = save.best[index] ?? 0;
     setScene('playing');
-    banners.push({ text: MAPS[index].name, sub: 'Build with 1-6, then press N to send the first wave', t: 3.2, color: '#ffd98a' });
+    banners.push({ text: MAPS[index].name, sub: 'Build with 1-6, then blow the horn (N) for the first wave', t: 3.2, color: '#3a2414' });
   };
 
   const defaultCursor = (w: World): [number, number] => {
     for (const [c, r] of [[9, 5], [8, 5], [9, 9], [6, 5], [10, 5]] as [number, number][]) if (w.canBuild(c, r)) return [c, r];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (w.canBuild(c, r)) return [c, r];
     return [0, 0];
-  };
-
-  const ensurePreviews = () => {
-    if (mapPreviews.length) return;
-    mapPreviews = MAPS.map((_, i) => {
-      const w = new World(i);
-      const c = document.createElement('canvas');
-      c.width = 266;
-      c.height = 210;
-      const g = c.getContext('2d')!;
-      g.drawImage(paintBackground(w), 0, 0, c.width, c.height);
-      g.save();
-      g.scale(c.width / MAP_W, c.height / MAP_H);
-      drawGreatLantern(g, w.lantern.x, w.lantern.y, 0, 1, 1.4);
-      g.restore();
-      return c;
-    });
-  };
-
-  const towerStats = (kind: TowerKind, level: number): string[] => {
-    const lv = TOWERS[kind].levels[level];
-    const out = [`Damage ${lv.damage}${kind === 'prism' ? ` x${lv.chains}` : ''}`, `Range ${lv.range}`, `Reload ${lv.cooldown.toFixed(2)}s`];
-    if (lv.splash) out.push(`Splash ${lv.splash}`);
-    if (lv.slow) out.push(`Slow ${Math.round(lv.slow * 100)}%`);
-    return out;
   };
 
   // ---------- actions ----------
@@ -328,7 +413,7 @@ export function mount(el: HTMLElement): void {
       return;
     }
     sound.upgrade();
-    burst(t.x, t.y - 10, TOWERS[t.kind].color, 22, 110);
+    burst(t.x, t.y - 10, '#ffcf5a', 22, 110);
   };
 
   const trySell = (t: Tower | null) => {
@@ -336,7 +421,7 @@ export function mount(el: HTMLElement): void {
     const value = world.sell(t);
     if (selected === t) selected = null;
     sound.sell();
-    floatText(t.x, t.y - 20, `+${value}`, '#ffd54a');
+    floatText(t.x, t.y - 20, `+${value}`, '#f6d880');
     burst(t.x, t.y, '#a89a80', 14, 80);
   };
 
@@ -410,10 +495,10 @@ export function mount(el: HTMLElement): void {
     }
   };
   const floatText = (x: number, y: number, text: string, color: string) => {
-    particles.push({ x, y, vx: 0, vy: -28, life: 0, max: 0.9, color, size: 12, text, gravity: 0 });
+    particles.push({ x, y, vx: 0, vy: -28, life: 0, max: 0.9, color, size: 14, text, gravity: 0 });
   };
   const fireworks = (x: number, y: number) => {
-    const colors = ['#ffd98a', '#ff9a6b', '#c88cff', '#8fd8ff', '#c8ff6a'];
+    const colors = ['#ffcf5a', '#ffe9a8', '#ff9a5a', '#fff4d0'];
     const color = colors[Math.floor(Math.random() * colors.length)];
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
@@ -446,12 +531,13 @@ export function mount(el: HTMLElement): void {
           break;
         case 'kill': {
           const boss = !!ENEMIES[e.kind].boss;
-          burst(e.x, e.y, '#2a1640', boss ? 60 : 10, boss ? 200 : 90);
-          burst(e.x, e.y, '#9a7ad8', boss ? 30 : 5, boss ? 160 : 70);
-          floatText(e.x, e.y - 10, `+${e.bounty}`, '#ffd54a');
+          burst(e.x, e.y, MURK_P, boss ? 60 : 10, boss ? 200 : 90);
+          burst(e.x, e.y, '#8a7ad8', boss ? 30 : 4, boss ? 160 : 70);
+          floatText(e.x, e.y - 10, `+${e.bounty}`, '#f6d880');
+          if (stains.length < 80) stains.push({ x: e.x, y: e.y + 4, r: ENEMIES[e.kind].radius * (boss ? 1.6 : 1.2), seed: Math.floor(Math.random() * 6), t: 10 });
           if (boss) {
             shake = 0.5;
-            banners.push({ text: `${ENEMIES[e.kind].name} dispelled!`, sub: `+${e.bounty} gold`, t: 2.2, color: '#ffd98a' });
+            banners.push({ text: `${ENEMIES[e.kind].name} dispelled!`, sub: `+${e.bounty} gold`, t: 2.2, color: '#8a1a10' });
           }
           sound.kill(boss);
           break;
@@ -460,20 +546,20 @@ export function mount(el: HTMLElement): void {
           shake = Math.min(0.6, shake + 0.25 + e.lives * 0.03);
           sound.leak();
           if (world) {
-            burst(world.lantern.x, world.lantern.y - 10, '#2a1640', 16, 110);
-            floatText(world.lantern.x, world.lantern.y - 40, `-${e.lives}`, '#ff6b6b');
+            burst(world.lantern.x, world.lantern.y - 10, MURK_P, 16, 110);
+            floatText(world.lantern.x, world.lantern.y - 50, `-${e.lives}`, '#ff8a6a');
           }
           break;
         case 'waveStart': {
           sound.waveStart();
           const boss = WAVES[e.wave - 1].some((g) => ENEMIES[g.kind].boss);
-          banners.push({ text: `Wave ${e.wave}`, sub: boss ? 'Something big stirs in the dark...' : waveSummary(e.wave - 1), t: 2, color: boss ? '#ff8aa0' : '#ffd98a' });
+          banners.push({ text: `Wave ${e.wave}`, sub: boss ? 'Something big stirs in the dark...' : waveSummary(e.wave - 1), t: 2, color: boss ? '#8a1a10' : '#3a2414' });
           break;
         }
         case 'waveClear':
           if (e.wave < TOTAL_WAVES) {
             sound.waveClear();
-            banners.push({ text: `Wave ${e.wave} cleared`, sub: `+${e.bonus} gold  ·  press N for wave ${e.wave + 1}`, t: 2.4, color: '#a8f0a0' });
+            banners.push({ text: `Wave ${e.wave} cleared`, sub: `+${e.bonus} gold  ·  blow the horn (N) for wave ${e.wave + 1}`, t: 2.4, color: '#2a5a1a' });
           }
           break;
         case 'spawn':
@@ -562,6 +648,14 @@ export function mount(el: HTMLElement): void {
   const onMouseMove = (ev: MouseEvent) => {
     const [x, y] = toCanvas(ev);
     hoverShop = null;
+    const over = hitButton(x, y)?.id ?? '';
+    if (over !== hoverId) {
+      hoverId = over;
+      if (over && (scene === 'title' || scene === 'select' || scene === 'towers' || scene === 'won' || scene === 'paused')) {
+        swings.set(over, time);
+        if (scene === 'title') sound.creak();
+      }
+    }
     if (scene === 'playing' && x < MAP_W && y >= 0 && y < MAP_H) {
       cursor = [Math.max(0, Math.min(COLS - 1, Math.floor(x / TILE))), Math.max(0, Math.min(ROWS - 1, Math.floor(y / TILE)))];
       mouseOnMap = true;
@@ -603,17 +697,17 @@ export function mount(el: HTMLElement): void {
 
   const handleButton = (id: string) => {
     if (id.startsWith('shop:')) return chooseKind(id.slice(5) as TowerKind);
+    if (scene === 'title' || scene === 'select' || scene === 'towers') swings.set(id, time);
     if (id.startsWith('map:')) {
       const i = Number(id.slice(4));
-      if (i < save.unlocked) {
-        if (mapChoice === i) {
-          sound.click();
-          startMap(i);
-        } else {
-          mapChoice = i;
-          sound.click();
-        }
-      } else sound.error();
+      if (mapChoice === i && i < save.unlocked) {
+        sound.click();
+        startMap(i);
+      } else {
+        mapChoice = i;
+        if (i < save.unlocked) sound.click();
+        else sound.error();
+      }
       return;
     }
     switch (id) {
@@ -644,8 +738,24 @@ export function mount(el: HTMLElement): void {
         world = null;
         return setScene('select');
       case 'start':
-        sound.click();
+      case 'maps':
+        sound.handBell();
         return setScene('select');
+      case 'towers':
+        sound.handBell();
+        return setScene('towers');
+      case 'back':
+        sound.click();
+        return setScene('title');
+      case 'go':
+        if (mapChoice < save.unlocked) {
+          sound.handBell();
+          startMap(mapChoice);
+        } else sound.error();
+        return;
+      case 'more':
+        location.href = '../';
+        return;
     }
   };
 
@@ -664,12 +774,20 @@ export function mount(el: HTMLElement): void {
       case 'title':
         if (autoplay) startMap(Math.max(0, Math.min(MAPS.length - 1, Number(autoplayParam) || 0)));
         else if (confirm()) {
-          sound.click();
+          sound.handBell();
           setScene('select');
+        } else if (pressed('KeyT')) {
+          sound.handBell();
+          setScene('towers');
+        } else if (pressed('KeyM')) sfx.toggleMuted();
+        break;
+      case 'towers':
+        if (pressed('Escape', 'Space', 'Enter', 'Backspace')) {
+          sound.click();
+          setScene('title');
         }
         break;
       case 'select':
-        ensurePreviews();
         if (pressed('ArrowLeft', 'KeyA')) mapChoice = Math.max(0, mapChoice - 1);
         if (pressed('ArrowRight', 'KeyD')) mapChoice = Math.min(MAPS.length - 1, mapChoice + 1);
         if (pressed('Escape')) setScene('title');
@@ -696,6 +814,17 @@ export function mount(el: HTMLElement): void {
           consumeEvents();
         }
         if (selected && !world.towers.includes(selected)) selected = null;
+        footTimer += dt * speed;
+        if (footTimer > 0.14) {
+          footTimer = 0;
+          for (const e of world.enemies) {
+            if (ENEMIES[e.kind].flying || footprints.length > 260) continue;
+            const side = (Math.floor(e.wobble * 2) % 2) * 2 - 1;
+            footprints.push({ x: e.x - Math.sin(e.angle) * side * 3, y: e.y + 4 + Math.cos(e.angle) * side * 2, a: e.angle, t: 1.2 });
+          }
+        }
+        shutter = Math.max(0, Math.min(1.8, shutter + (world.phase === 'wave' ? dt : -dt)));
+        scareTurn += ((world.phase === 'wave' ? -1 : 0.25) - scareTurn) * Math.min(1, dt * 3);
         if (world.phase === 'won' || world.phase === 'lost') {
           endTimer += dt;
           if (endTimer > (world.phase === 'won' ? 1.2 : 1.6)) finishMap(world.phase === 'won');
@@ -718,7 +847,14 @@ export function mount(el: HTMLElement): void {
             setScene('select');
           }
         }
-        if (scene === 'won' && Math.random() < dt * 2.5) fireworks(80 + Math.random() * 800, 60 + Math.random() * 260);
+        if (scene === 'won' && world) {
+          const stars = world.stars();
+          for (let k = 0; k < stars; k++) {
+            const t0 = 0.5 + k * 0.45;
+            if (sceneTime - dt < t0 && sceneTime >= t0) sound.clank(k);
+          }
+          if (Math.random() < dt * 1.5) fireworks(80 + Math.random() * 800, 40 + Math.random() * 160);
+        }
         break;
     }
 
@@ -732,6 +868,10 @@ export function mount(el: HTMLElement): void {
     particles = particles.filter((p) => p.life < p.max);
     for (const e of effects) e.life += dt;
     effects = effects.filter((e) => e.life < e.max);
+    for (const f of footprints) f.t -= dt;
+    footprints = footprints.filter((f) => f.t > 0);
+    for (const st of stains) st.t -= dt;
+    stains = stains.filter((st) => st.t > 0);
     for (const b of banners) b.t -= dt;
     while (banners.length > 1 && banners[0].t < 1.6) banners.shift();
     banners = banners.filter((b) => b.t > 0);
@@ -740,363 +880,294 @@ export function mount(el: HTMLElement): void {
   };
 
   // ---------- render ----------
-  const text = (s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', weight = 'bold') => {
-    ctx.font = `${weight} ${size}px ${FONT}`;
-    ctx.textAlign = align;
-    ctx.fillStyle = color;
-    ctx.fillText(s, x, y);
+  const spriteCache = new Map<string, HTMLCanvasElement>();
+  /** Caches a static UI piece (plaques, parchment scraps, slabs) as a canvas drawn once. */
+  const cached = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement => {
+    let c = spriteCache.get(key);
+    if (!c) {
+      c = makeCanvas(w + 24, h + 24);
+      const g = c.getContext('2d')!;
+      g.translate(12, 12);
+      draw(g);
+      spriteCache.set(key, c);
+    }
+    return c;
   };
-  const shadowText = (s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center') => {
-    ctx.font = `bold ${size}px ${FONT}`;
-    ctx.textAlign = align;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillText(s, x + 2, y + 2);
-    ctx.fillStyle = color;
-    ctx.fillText(s, x, y);
+  const blit = (c: HTMLCanvasElement, x: number, y: number) => ctx.drawImage(c, x - 12, y - 12);
+
+  const isHot = (id: string) => hoverId === id;
+  const swingOf = (id: string) => {
+    const s = swings.get(id);
+    if (s === undefined) return 0;
+    const t = time - s;
+    return Math.sin(t * 9) * 0.075 * Math.exp(-t * 2.4);
   };
-  const panelBox = (x: number, y: number, w: number, h: number, fill = 'rgba(30,22,48,0.92)', stroke = 'rgba(255,217,138,0.25)') => {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 7);
-    ctx.fill();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  };
-  const button = (id: string, x: number, y: number, w: number, h: number, label: string, enabled = true, accent = '#ffd98a', size = 13) => {
+
+  /** A plaque button hanging from a ring at its top centre; it swings when hovered. */
+  const hangingPlaque = (id: string, x: number, y: number, w: number, h: number, label: string, o: { size?: number; hang?: number; disabled?: boolean; dark?: boolean } = {}) => {
     buttons.push({ id, x, y, w, h });
-    const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, enabled ? '#4a3a6a' : '#2c2638');
-    g.addColorStop(1, enabled ? '#2f2448' : '#221d2c');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 7);
-    ctx.fill();
-    ctx.strokeStyle = enabled ? accent : 'rgba(255,255,255,0.12)';
-    ctx.stroke();
-    text(label, x + w / 2, y + h / 2 + size * 0.36, size, enabled ? '#fff4dc' : '#7d7590', 'center');
-  };
-
-  const drawSky = (horizon: number) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#0b0820');
-    sky.addColorStop(0.55, '#26184a');
-    sky.addColorStop(1, '#3b2156');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
-    const rand = rng(7);
-    for (let i = 0; i < 120; i++) {
-      const x = rand() * W;
-      const y = rand() * horizon;
-      const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * (0.6 + rand()) + i));
-      ctx.fillStyle = `rgba(255,250,230,${0.25 + 0.6 * tw * rand()})`;
-      ctx.fillRect(x, y, 1.6, 1.6);
-    }
-    ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, 790, 96, 120, 'rgba(255,240,200,0.5)', 0.6);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#f6eed2';
-    ctx.beginPath();
-    ctx.arc(790, 96, 42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(200,190,160,0.5)';
-    for (const [x, y, r] of [[772, 84, 8], [805, 110, 6], [800, 80, 4]]) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-
-  const drawVillage = (base: number) => {
-    const rand = rng(21);
-    ctx.fillStyle = '#140e26';
-    let x = -20;
-    const roofs: [number, number, number][] = [];
-    while (x < W + 40) {
-      const w = 60 + rand() * 70;
-      const h = 50 + rand() * 70;
-      ctx.fillRect(x, base - h, w, h + 200);
-      ctx.beginPath();
-      ctx.moveTo(x - 10, base - h);
-      ctx.lineTo(x + w / 2, base - h - 30 - rand() * 20);
-      ctx.lineTo(x + w + 10, base - h);
-      ctx.closePath();
-      ctx.fill();
-      roofs.push([x, w, base - h]);
-      x += w + 8 + rand() * 20;
-    }
-    for (const [rx, w, top] of roofs) {
-      for (let i = 0; i < 2; i++) {
-        if (rand() < 0.4) continue;
-        const wx = rx + 12 + rand() * (w - 30);
-        const wy = top + 14 + rand() * 30;
-        ctx.fillStyle = `rgba(255,${180 + rand() * 50},100,${0.55 + 0.3 * Math.sin(time * 2 + wx)})`;
-        ctx.fillRect(wx, wy, 9, 11);
-      }
-    }
-  };
-
-  const drawLanternString = (y0: number, phase: number) => {
-    ctx.strokeStyle = 'rgba(30,20,20,0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    const sag = (x: number) => y0 + Math.sin((x / W) * Math.PI) * 50;
-    for (let x = 0; x <= W; x += 20) {
-      if (x === 0) ctx.moveTo(x, sag(x));
-      else ctx.lineTo(x, sag(x));
-    }
-    ctx.stroke();
-    const colors = ['#ff7a4d', '#ffc861', '#e49bff', '#8fd8ff', '#c8ff6a'];
-    for (let i = 1; i < 12; i++) {
-      const x = (i / 12) * W;
-      const y = sag(x);
-      const sway = Math.sin(time * 1.5 + i + phase) * 0.12;
-      const color = colors[i % colors.length];
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(sway);
-      ctx.globalCompositeOperation = 'lighter';
-      drawGlow(ctx, 0, 18, 44, 'rgba(255,190,110,0.8)', 0.5);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#2a1d12';
-      ctx.fillRect(-0.75, 0, 1.5, 6);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.ellipse(0, 17, 9, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,230,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(-2, 15, 3, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#2a1d12';
-      ctx.fillRect(-4, 5, 8, 2.5);
-      ctx.fillRect(-4, 27, 8, 2.5);
-      ctx.restore();
-    }
-  };
-
-  const renderTitle = () => {
-    drawSky(380);
-    drawVillage(430);
-    const ground = ctx.createLinearGradient(0, 420, 0, H);
-    ground.addColorStop(0, '#1b2a33');
-    ground.addColorStop(1, '#0d151c');
-    ctx.fillStyle = ground;
-    ctx.fillRect(0, 420, W, H - 420);
-    ctx.fillStyle = '#3d3326';
-    ctx.beginPath();
-    ctx.moveTo(0, 500);
-    ctx.bezierCurveTo(300, 470, 600, 540, W, 495);
-    ctx.lineTo(W, 545);
-    ctx.bezierCurveTo(600, 590, 300, 520, 0, 550);
-    ctx.closePath();
-    ctx.fill();
-    drawLanternString(-10, 0);
-
-    // towers guarding the road
-    drawTower(ctx, 'wick', 2, 150, 470, time, 0, 0);
-    drawTower(ctx, 'bell', 1, 300, 468, time);
-    drawTower(ctx, 'sunstone', 2, 660, 470, time);
-    drawTower(ctx, 'prism', 1, 820, 462, time);
-    ctx.globalCompositeOperation = 'lighter';
-    for (const [x, c] of [[150, 'wick'], [300, 'bell'], [660, 'sunstone'], [820, 'prism']] as [number, TowerKind][]) {
-      drawGlow(ctx, x, 445, 60, towerGlowColor(c), 0.35);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    drawGreatLantern(ctx, 480, 450, time, 1, 1.6);
-
-    // the Murk creeping in along the road
-    const kinds: EnemyKind[] = ['smudge', 'skitter', 'hulk', 'moth', 'smudge', 'blotch'];
-    kinds.forEach((k, i) => {
-      const x = ((time * 26 + i * 150) % (W + 200)) - 100;
-      const t = x / W;
-      const y = 520 + Math.sin(t * Math.PI * 2) * -8 + (k === 'moth' ? -22 : 0);
-      ctx.save();
-      ctx.translate(x, y);
-      drawEnemyShape(ctx, k, time * 6 + i, 0);
-      ctx.restore();
-    });
-
-    // title
-    const ty = 196;
+    const hot = isHot(id) && !o.disabled;
+    const img = cached('plq:' + label + w + 'x' + h + (hot ? 'h' : '') + (o.disabled ? 'd' : '') + (o.dark ? 'k' : ''), w, h, (g) => plaque(g, 0, 0, w, h, label, { size: o.size, hot, disabled: o.disabled, dark: o.dark, seed: label.length * 7 + w }));
+    const hang = o.hang ?? 0;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, W / 2, ty - 20, 300, 'rgba(255,170,80,0.55)', 0.55 + Math.sin(time * 2) * 0.05);
+    ctx.translate(x + w / 2, y - hang);
+    ctx.rotate(swingOf(id));
+    if (hang > 0) {
+      chain(ctx, -w * 0.28, 0, -w * 0.28 - 2, hang + 4, 7);
+      chain(ctx, w * 0.28, 0, w * 0.28 + 1, hang + 4, 7);
+    }
+    ctx.drawImage(img, -w / 2 - 12, hang - 12);
     ctx.restore();
-    ctx.font = `900 86px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 12;
-    ctx.strokeStyle = '#2a1030';
-    ctx.strokeText('LANTERN WATCH', W / 2, ty);
-    const tg = ctx.createLinearGradient(0, ty - 70, 0, ty + 5);
-    tg.addColorStop(0, '#fff6cf');
-    tg.addColorStop(0.5, '#ffcf6a');
-    tg.addColorStop(1, '#ff7a3d');
-    ctx.fillStyle = tg;
-    ctx.fillText('LANTERN WATCH', W / 2, ty);
-    shadowText('Keep the lights burning until dawn', W / 2, ty + 42, 22, '#e9dcff');
-
-    buttons.push({ id: 'start', x: 160, y: 90, w: W - 320, h: 270 });
-    const pulse = 0.6 + 0.4 * Math.sin(time * 4);
-    ctx.globalAlpha = pulse;
-    shadowText('Press SPACE or click to begin', W / 2, 330, 24, '#ffffff');
-    ctx.globalAlpha = 1;
-    text('Arrows / WASD move  ·  1-6 build  ·  U upgrade  ·  X sell  ·  N next wave  ·  F speed', W / 2, 590, 13, 'rgba(233,220,255,0.75)', 'center', 'normal');
-    const totalStars = save.stars.reduce((a, b) => a + b, 0);
-    if (totalStars > 0) text(`★ ${totalStars} / 9`, W - 16, 26, 18, '#ffd54a', 'right');
   };
 
+  const discButton = (id: string, x: number, y: number, r: number, icon: () => void, disabled = false) => {
+    buttons.push({ id, x: x - r, y: y - r, w: r * 2, h: r * 2 });
+    brassDisc(ctx, x, y, r, isHot(id), disabled);
+    icon();
+  };
+
+  // ----- title
+  const renderTitle = () => {
+    if (!titleArt) titleArt = paintTitle();
+    drawTitleLive(ctx, titleArt, time);
+    const px = 778;
+    // the signpost the plaques hang from
+    if (!titlePost) {
+      titlePost = cached('post', 190, 420, (g) => {
+        ink(g, [[160, 410], [158, 0]], { w: 12, taper: 0.01, wob: 0.6, color: INK, seed: 4 });
+        ink(g, [[159, 410], [157, 0]], { w: 8, taper: 0.01, wob: 0.6, color: '#6a4426', seed: 5 });
+        ink(g, [[156, 410], [154, 0]], { w: 2, taper: 0.05, color: 'rgba(255,220,170,0.3)', seed: 6 });
+        for (let i = 0; i < 4; i++) {
+          const yy = 12 + i * 70;
+          ink(g, [[6, yy + 2], [160, yy - 2]], { w: 6, taper: 0.02, color: INK, seed: 10 + i });
+          ink(g, [[8, yy + 1], [158, yy - 2]], { w: 3, taper: 0.02, color: '#4a4440', seed: 20 + i });
+        }
+      });
+    }
+    blit(titlePost, px - 4, 196);
+    const items: [string, string][] = [
+      ['start', 'Defend the village'],
+      ['maps', 'Maps'],
+      ['towers', 'Towers'],
+      ['more', 'More games'],
+    ];
+    items.forEach(([id, label], i) => hangingPlaque(id, px - 16, 230 + i * 70, 170, 42, label, { size: i === 0 ? 15 : 18, hang: 20 }));
+    stamp(ctx, 'Space to defend  ·  T for towers', px + 68, 528, 11, 'rgba(232,213,168,0.75)', 'center', 'normal', true);
+    discButton('mute', 926, 34, 18, () => bellIcon(ctx, 926, 34, 0.9, sfx.isMuted));
+    const totalStars = save.stars.reduce((a, b) => a + b, 0);
+    if (totalStars > 0) {
+      star(ctx, 846, 34, 11, true, 0.1);
+      stamp(ctx, totalStars + ' / 9', 862, 40, 17);
+    }
+  };
+
+  // ----- map select: the parchment region map with wax seals
   const renderSelect = () => {
-    drawSky(600);
-    ctx.fillStyle = 'rgba(10,6,24,0.35)';
-    ctx.fillRect(0, 0, W, H);
-    shadowText('Choose a map', W / 2, 70, 40, '#ffd98a');
-    text('Each map plays all 20 waves. Win one to unlock the next.', W / 2, 100, 15, '#d6c8f0', 'center', 'normal');
+    if (!regionArt) regionArt = paintRegionMap();
+    ctx.drawImage(regionArt, 0, 0);
     MAPS.forEach((m, i) => {
-      const x = 40 + i * 300;
-      const y = 140;
-      const w = 280;
-      const h = 360;
+      const [x, y] = SPOTS[i];
       const locked = i >= save.unlocked;
       const active = i === mapChoice;
-      buttons.push({ id: `map:${i}`, x, y, w, h });
+      buttons.push({ id: 'map:' + i, x: x - 70, y: y - 60, w: 140, h: 130 });
       if (active) {
-        ctx.globalCompositeOperation = 'lighter';
-        drawGlow(ctx, x + w / 2, y + h / 2, 230, 'rgba(255,200,110,0.5)', 0.45);
-        ctx.globalCompositeOperation = 'source-over';
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ink(ctx, Array.from({ length: 26 }, (_, k) => {
+          const a = (k / 24) * Math.PI * 2 - 0.6;
+          return [x + Math.cos(a) * (58 + (k % 3)), y + 8 + Math.sin(a) * (46 + (k % 2) * 2)] as [number, number];
+        }), { w: 3, taper: 0.15, wob: 1.5, seed: 33 + i, color: '#8a1a10' });
+        ctx.restore();
       }
-      panelBox(x, y, w, h, 'rgba(26,18,44,0.95)', active ? '#ffd98a' : 'rgba(255,255,255,0.15)');
-      if (mapPreviews[i]) ctx.drawImage(mapPreviews[i], x + 7, y + 7);
-      if (locked) {
-        ctx.fillStyle = 'rgba(8,6,16,0.72)';
-        ctx.fillRect(x + 7, y + 7, 266, 210);
-        ctx.fillStyle = '#b8a9d6';
-        ctx.fillRect(x + w / 2 - 16, y + 108, 32, 26);
-        ctx.strokeStyle = '#b8a9d6';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(x + w / 2, y + 108, 11, Math.PI, 0);
-        ctx.stroke();
-      }
-      text(`${i + 1}. ${m.name}`, x + 14, y + 246, 21, locked ? '#8f84a8' : '#fff0d0');
-      ctx.font = `14px ${FONT}`;
-      ctx.fillStyle = '#c7b9e6';
-      ctx.textAlign = 'left';
-      wrap(m.subtitle, x + 14, y + 270, w - 28, 18);
-      const diff = ['Gentle', 'Tricky', 'Fierce'][i];
-      text(`Difficulty: ${diff}`, x + 14, y + 318, 13, ['#a8f0a0', '#ffd98a', '#ff9a8a'][i]);
-      for (let s = 0; s < 3; s++) {
-        text('★', x + w - 70 + s * 20, y + 320, 20, s < (save.stars[i] ?? 0) ? '#ffd54a' : 'rgba(255,255,255,0.18)', 'center');
-      }
-      if (save.best[i]) text(`Best ${save.best[i].toLocaleString('en-US')}`, x + 14, y + 344, 13, '#e9dcff', 'left', 'normal');
+      const bob = active ? Math.sin(time * 3) * 1.5 : 0;
+      waxSeal(ctx, x, y + bob, 24, !locked, 50 + i, sealMark);
+      if (locked) padlock(ctx, x + 14, y + 16, 1.05);
+      for (let s = 0; s < 3; s++) star(ctx, x + 38 + s * 19, y - 14 + s * 3, 8, s < (save.stars[i] ?? 0), 0.15 * s);
+      void m;
     });
-    const pulse = 0.6 + 0.4 * Math.sin(time * 4);
-    ctx.globalAlpha = pulse;
-    shadowText(mapChoice < save.unlocked ? '← → choose  ·  SPACE to play' : 'Locked: win the previous map first', W / 2, 550, 20, '#ffffff');
-    ctx.globalAlpha = 1;
-    text('Esc: back', 16, 588, 12, 'rgba(233,220,255,0.6)', 'left', 'normal');
+    // the note card for the chosen place
+    const m = MAPS[mapChoice];
+    const locked = mapChoice >= save.unlocked;
+    const card = cached('card' + mapChoice, 340, 112, (g) => parchment(g, 0, 0, 340, 112, 90 + mapChoice, { ruff: 2.5 }));
+    blit(card, 300, 470);
+    inkText(ctx, m.name, 316, 498, 20, '#3a2414', 'left', 'bold');
+    inkText(ctx, ['Gentle', 'Tricky', 'Fierce'][mapChoice], 624, 498, 14, ['#3a6a2a', '#8a5a10', '#8a1a10'][mapChoice], 'right', 'bold', true);
+    ctx.font = 'italic 13px ' + SERIF;
+    wrapLines(ctx, m.subtitle, 300).forEach((l, k) => inkText(ctx, l, 316, 520 + k * 16, 13, '#5a3a1a', 'left', 'normal', true));
+    inkText(ctx, locked ? 'Sealed: hold ' + MAPS[mapChoice - 1].name + ' first.' : save.best[mapChoice] ? 'Best ' + save.best[mapChoice].toLocaleString('en-US') : 'Not yet defended.', 316, 568, 13, locked ? '#8a1a10' : '#3a2414', 'left', 'bold');
+    hangingPlaque('back', 44, 520, 120, 40, 'Back', { size: 16 });
+    hangingPlaque('go', 690, 512, 200, 48, locked ? 'Sealed' : 'Defend it!', { size: 19, disabled: locked });
+    stamp(ctx, 'Space', 790, 578, 11, 'rgba(232,213,168,0.8)', 'center', 'normal', true);
   };
 
-  const wrap = (s: string, x: number, y: number, maxW: number, lh: number) => {
-    let line = '';
-    let yy = y;
-    for (const word of s.split(' ')) {
-      const test = line ? line + ' ' + word : word;
-      if (ctx.measureText(test).width > maxW && line) {
-        ctx.fillText(line, x, yy);
-        line = word;
-        yy += lh;
-      } else line = test;
-    }
-    if (line) ctx.fillText(line, x, yy);
+  // ----- tower book
+  const renderTowers = () => {
+    if (!bookArt) bookArt = paintTowerBook();
+    ctx.drawImage(bookArt, 0, 0);
+    hangingPlaque('back', 400, 540, 160, 42, 'Back', { size: 17 });
   };
 
-  const renderLighting = (w: World) => {
+  // ----- the map
+  const lightLayer = (w: World) => {
     dctx.globalCompositeOperation = 'source-over';
-    dctx.clearRect(0, 0, MAP_W, MAP_H);
-    dctx.fillStyle = 'rgba(6,4,22,0.4)';
+    dctx.fillStyle = TINT;
     dctx.fillRect(0, 0, MAP_W, MAP_H);
-    dctx.globalCompositeOperation = 'destination-out';
-    const white = glow('rgba(255,255,255,1)');
     const hole = (x: number, y: number, r: number, a = 1) => {
       dctx.globalAlpha = a;
-      dctx.drawImage(white, x - r, y - r, r * 2, r * 2);
+      dctx.drawImage(whiteTex, x - r, y - r, r * 2, r * 2);
     };
-    hole(w.lantern.x, w.lantern.y, 90 + 70 * (w.lives / START_LIVES), 0.9);
-    for (const t of w.towers) hole(t.x, t.y - 10, 80 + t.level * 10, 0.85);
-    for (const s of w.shots) hole(s.x, s.y, 34, 0.6);
-    for (const e of effects) if (e.kind === 'splash' || e.kind === 'pulse') hole(e.points[0].x, e.points[0].y, e.r * 1.4, 1 - e.life / e.max);
+    hole(w.lantern.x, w.lantern.y - 20, 70 + 70 * (w.lives / START_LIVES), 1);
+    for (const t of w.towers) hole(t.x, t.y - 18, 62 + t.level * 10 + t.flash * 60, 0.95);
+    for (const s of w.shots) hole(s.x, s.y, 26, 0.6);
+    if (bg) for (const win of bg.windows) hole(win.x + win.w / 2, win.y + win.h, 26 * (1 - shutterOf(win.delay)), 0.8);
+    for (const e of effects) if (e.kind === 'splash' || e.kind === 'pulse') hole(e.points[0].x, e.points[0].y, e.r * 1.3, 1 - e.life / e.max);
     dctx.globalAlpha = 1;
-    dctx.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(dark, 0, 0);
+    ctx.restore();
+  };
+
+  const shutterOf = (delay: number) => Math.max(0, Math.min(1, (shutter - delay) * 3));
+
+  const chalkRing = (x: number, y: number, r: number, color = 'rgba(240,236,220,0.75)') => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,240,200,0.06)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    const n = Math.max(24, Math.floor(r / 3.2));
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2 + time * 0.05;
+      const a1 = a0 + (Math.PI * 2) / n * 0.45;
+      ctx.lineWidth = 1.6 + ((i * 7) % 3) * 0.4;
+      ctx.beginPath();
+      ctx.arc(x, y, r + ((i * 13) % 3) * 0.6 - 0.6, a0, a1);
+      ctx.stroke();
+    }
+    ctx.restore();
   };
 
   const renderMap = () => {
     const w = world!;
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, MAP_W, MAP_H);
+    ctx.clip();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 10, (Math.random() - 0.5) * shake * 10);
-    ctx.drawImage(bg!, 0, 0);
+    ctx.drawImage(bg!.canvas, 0, 0);
     drawWater(ctx, w, time);
-    renderLighting(w);
+
+    // ink stains and footprints on the road
+    for (const f of footprints) {
+      ctx.globalAlpha = Math.min(1, f.t / 0.6) * 0.55;
+      ctx.fillStyle = MURK;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y, 1.8, 1.2, f.a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const s of stains) {
+      ctx.globalAlpha = Math.min(1, s.t / 2) * 0.85;
+      const img = stainSprite(s.seed % 6);
+      const sz = s.r * 2.6;
+      ctx.drawImage(img, s.x - sz / 2, s.y - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
+
+    // shutters and lit windows
+    for (const win of bg!.windows) {
+      const k = shutterOf(win.delay);
+      ctx.fillStyle = '#ffcf5a';
+      ctx.fillRect(win.x, win.y, win.w, win.h);
+      ctx.fillStyle = 'rgba(255,240,200,0.8)';
+      ctx.fillRect(win.x + 1, win.y + 1, 2, 2);
+      if (k > 0) {
+        const sw = (win.w / 2) * k;
+        ctx.fillStyle = '#5a3a20';
+        ctx.fillRect(win.x, win.y, sw, win.h);
+        ctx.fillRect(win.x + win.w - sw, win.y, sw, win.h);
+        ctx.strokeStyle = '#2a1a0e';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(win.x, win.y, sw, win.h);
+        ctx.strokeRect(win.x + win.w - sw, win.y, sw, win.h);
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(win.x, win.y, win.w, win.h);
+    }
+    for (const c of bg!.cats) drawCat(ctx, c.x, c.y, c.flip, time, c.seed);
 
     // cursor, ghost and ranges
     const [cc, cr] = cursor;
     const showCursor = scene === 'playing' && (mouseOnMap || !hoverShop);
     const under = w.towerAt(cc, cr);
     const rangeOf = (t: Tower) => TOWERS[t.kind].levels[t.level].range;
-    const ring = (x: number, y: number, r: number, fill: string, stroke: string) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    if (selected) ring(selected.x, selected.y, rangeOf(selected), 'rgba(255,230,160,0.08)', 'rgba(255,230,160,0.6)');
     if (showCursor) {
       const x = cc * TILE;
       const y = cr * TILE;
       if (buildKind && !under) {
         const ok = w.canBuild(cc, cr) && w.gold >= TOWERS[buildKind].levels[0].cost;
-        ring(x + TILE / 2, y + TILE / 2, TOWERS[buildKind].levels[0].range, ok ? 'rgba(140,255,160,0.08)' : 'rgba(255,100,100,0.08)', ok ? 'rgba(160,255,170,0.7)' : 'rgba(255,120,120,0.7)');
-      } else if (under && under !== selected) {
-        ring(under.x, under.y, rangeOf(under), 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.35)');
-      }
-      const pulse = 0.6 + 0.4 * Math.sin(time * 6);
-      ctx.strokeStyle = buildKind && !w.canBuild(cc, cr) && !under ? `rgba(255,110,110,${pulse})` : `rgba(255,236,170,${pulse})`;
+        chalkRing(x + TILE / 2, y + TILE / 2, TOWERS[buildKind].levels[0].range, ok ? 'rgba(240,236,220,0.8)' : 'rgba(255,140,120,0.85)');
+      } else if (under && under !== selected) chalkRing(under.x, under.y, rangeOf(under), 'rgba(240,236,220,0.45)');
+      const bad = buildKind && !w.canBuild(cc, cr) && !under;
+      const pulse = 0.65 + 0.35 * Math.sin(time * 6);
+      ctx.strokeStyle = bad ? 'rgba(255,130,110,' + pulse + ')' : 'rgba(255,233,168,' + pulse + ')';
       ctx.lineWidth = 2;
-      ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+      ctx.lineCap = 'round';
+      for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const px = x + 3 + sx * (TILE - 6);
+        const py = y + 3 + sy * (TILE - 6);
+        ctx.beginPath();
+        ctx.moveTo(px + (sx ? -8 : 8), py);
+        ctx.lineTo(px, py);
+        ctx.lineTo(px, py + (sy ? -8 : 8));
+        ctx.stroke();
+      }
     }
+    if (selected) chalkRing(selected.x, selected.y, rangeOf(selected));
 
     // world objects sorted by depth
     const items: { y: number; draw: () => void }[] = [];
     for (const t of w.towers) items.push({ y: t.y, draw: () => drawTower(ctx, t.kind, t.level, t.x, t.y, time, t.aim, t.flash) });
     items.push({ y: w.lantern.y, draw: () => drawGreatLantern(ctx, w.lantern.x, w.lantern.y, time, w.lives / START_LIVES) });
+    if (bg!.scarecrow) {
+      const sc = bg!.scarecrow;
+      items.push({ y: sc.y, draw: () => drawScarecrowHead(ctx, sc.x, sc.y, scareTurn) });
+    }
     for (const e of w.enemies) if (!ENEMIES[e.kind].flying) items.push({ y: e.y, draw: () => drawEnemy(ctx, e) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     if (showCursor && buildKind && !under && w.canBuild(cc, cr)) {
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.6;
       drawTower(ctx, buildKind, 0, cc * TILE + TILE / 2, cr * TILE + TILE / 2, time);
       ctx.globalAlpha = 1;
     }
     for (const e of w.enemies) if (ENEMIES[e.kind].flying) drawEnemy(ctx, e);
 
-    // tower glows
+    // night falls over everything; the lights cut through it
+    lightLayer(w);
     ctx.globalCompositeOperation = 'lighter';
+    light(ctx, w.lantern.x, w.lantern.y - 30, 60 + 50 * (w.lives / START_LIVES) + Math.sin(time * 3) * 3, LANTERN, 0.35);
     for (const t of w.towers) {
-      const top = t.kind === 'sunstone' ? 34 : t.kind === 'prism' ? 26 : 24;
-      drawGlow(ctx, t.x, t.y - top, 22 + t.flash * 60, towerGlowColor(t.kind), 0.5 + t.flash * 2);
+      light(ctx, t.x, t.y - 10, 58 + t.level * 8, towerGlowColor(t.kind), 0.12);
+      drawTowerGlow(ctx, t.kind, t.level, t.x, t.y, time, t.flash);
     }
+    for (const win of bg!.windows) light(ctx, win.x + win.w / 2, win.y + win.h / 2, 14, LANTERN, 0.5 * (1 - shutterOf(win.delay)));
 
     // shots
     for (const s of w.shots) {
       if (s.kind === 'bolt') {
-        drawGlow(ctx, s.x, s.y, 14, 'rgba(255,210,120,1)', 0.9);
+        ctx.globalCompositeOperation = 'lighter';
+        const dx = s.tx - s.sx;
+        const dy = s.ty - s.sy;
+        const d = Math.hypot(dx, dy) || 1;
+        for (let k = 0; k < 4; k++) light(ctx, s.x - (dx / d) * k * 4, s.y - (dy / d) * k * 4, 9 - k * 1.6, LANTERN, 0.9 - k * 0.18);
+        ctx.fillStyle = HALO;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const k = s.t / s.dur;
         const lift = Math.sin(k * Math.PI) * 50;
@@ -1104,7 +1175,7 @@ export function mount(el: HTMLElement): void {
         ctx.save();
         ctx.translate(s.x, s.y - lift);
         ctx.rotate(k * 6);
-        ctx.fillStyle = '#ff6a3a';
+        ctx.fillStyle = '#e8603c';
         ctx.beginPath();
         ctx.moveTo(0, -7);
         ctx.lineTo(5, 0);
@@ -1112,9 +1183,12 @@ export function mount(el: HTMLElement): void {
         ctx.lineTo(-5, 0);
         ctx.closePath();
         ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
         ctx.restore();
         ctx.globalCompositeOperation = 'lighter';
-        drawGlow(ctx, s.x, s.y - lift, 18, 'rgba(255,140,60,1)', 0.8);
+        light(ctx, s.x, s.y - lift, 16, '#ff8a3a', 0.8);
       }
     }
 
@@ -1123,284 +1197,634 @@ export function mount(el: HTMLElement): void {
       const k = 1 - e.life / e.max;
       if (e.kind === 'pulse' || e.kind === 'splash') {
         const p = e.points[0];
-        const rr = e.r * (e.kind === 'pulse' ? 0.3 + 0.7 * (1 - k) : 0.5 + 0.5 * (1 - k));
-        ctx.strokeStyle = e.kind === 'pulse' ? `rgba(150,220,255,${k * 0.8})` : `rgba(255,150,80,${k})`;
-        ctx.lineWidth = e.kind === 'pulse' ? 3 : 4;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
-        ctx.stroke();
-        if (e.kind === 'splash') drawGlow(ctx, p.x, p.y, e.r * 1.3, 'rgba(255,120,50,1)', k * 0.7);
+        if (e.kind === 'pulse') {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = 'rgba(240,236,220,' + k * 0.7 + ')';
+          ctx.lineWidth = 1.5;
+          for (const f of [0.35, 0.65, 1]) {
+            const rr = e.r * f * (0.4 + 0.6 * (1 - k));
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, rr, rr * 0.7, 0, Math.PI * 0.05, Math.PI * 0.95);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, rr, rr * 0.7, 0, Math.PI * 1.05, Math.PI * 1.95);
+            ctx.stroke();
+          }
+        } else {
+          ctx.globalCompositeOperation = 'lighter';
+          light(ctx, p.x, p.y, e.r * 1.3, '#ff7a3a', k * 0.8);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = 'rgba(40,30,40,' + (1 - k) * 0.35 + ')';
+          for (let i = 0; i < 5; i++) {
+            const a = i * 1.26;
+            ctx.beginPath();
+            ctx.arc(p.x + Math.cos(a) * e.r * 0.4 * (1 - k * 0.5), p.y + Math.sin(a) * e.r * 0.3 - (1 - k) * 12, 5 + (1 - k) * 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         continue;
       }
-      const color = e.kind === 'prism' ? `rgba(230,160,255,${k})` : e.kind === 'sunstone' ? `rgba(255,245,180,${k})` : `rgba(210,255,120,${k})`;
-      ctx.strokeStyle = color;
+      ctx.globalCompositeOperation = 'lighter';
+      const color = e.kind === 'prism' ? '#f4ecff' : e.kind === 'sunstone' ? '#ffe070' : '#e8ff8a';
       ctx.lineCap = 'round';
-      for (const [width, alpha] of e.kind === 'firefly' ? [[1.5, 1]] : [[e.kind === 'sunstone' ? 9 : 6, 0.35], [2.5, 1]]) {
-        ctx.globalAlpha = alpha;
-        ctx.lineWidth = width * (e.kind === 'sunstone' ? 0.6 + k : 1);
+      ctx.lineJoin = 'round';
+      const passes: [number, number][] = e.kind === 'firefly' ? [[1.4, 1]] : e.kind === 'sunstone' ? [[12 * (0.4 + k), 0.25], [5 * (0.4 + k), 0.6], [2, 1]] : [[6, 0.3], [2, 1]];
+      for (const [width, alpha] of passes) {
+        ctx.globalAlpha = alpha * k;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
         ctx.beginPath();
         e.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
         ctx.stroke();
       }
+      if (e.kind === 'prism') {
+        const hues = ['#ff7a7a', '#ffe07a', '#7aff9a', '#7ad8ff'];
+        ctx.lineWidth = 1;
+        hues.forEach((h, j) => {
+          ctx.globalAlpha = 0.5 * k;
+          ctx.strokeStyle = h;
+          ctx.beginPath();
+          e.points.forEach((p, i) => (i ? ctx.lineTo(p.x + j - 1.5, p.y + j - 1.5) : ctx.moveTo(p.x, p.y)));
+          ctx.stroke();
+        });
+      }
       ctx.globalAlpha = 1;
-      if (e.kind !== 'firefly') for (const p of e.points.slice(1)) drawGlow(ctx, p.x, p.y, 16, e.kind === 'prism' ? 'rgba(230,150,255,1)' : 'rgba(255,240,170,1)', k);
+      if (e.kind !== 'firefly') for (const p of e.points.slice(1)) light(ctx, p.x, p.y, 16, color, k);
     }
 
     // particles
     for (const p of particles) {
-      const a = 1 - p.life / p.max;
       if (p.text) continue;
-      ctx.globalCompositeOperation = p.color === '#2a1640' ? 'source-over' : 'lighter';
+      const a = 1 - p.life / p.max;
+      const inky = p.color === MURK_P;
+      ctx.globalCompositeOperation = inky ? 'source-over' : 'lighter';
       ctx.globalAlpha = a;
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (inky) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+
+    // moths fluttering round every tower light
+    for (const t of w.towers) {
+      for (let i = 0; i < 2; i++) {
+        const a = time * (2.2 + i * 0.7) + t.id * 1.7 + i * 3;
+        const mx = t.x + Math.cos(a) * (12 + i * 5);
+        const my = t.y - 30 + Math.sin(a * 1.3) * 7;
+        const f = Math.abs(Math.sin(time * 22 + i + t.id));
+        ctx.fillStyle = 'rgba(240,230,210,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(mx - 1.4, my, 1.6 * f + 0.3, 1.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(mx + 1.4, my, 1.6 * f + 0.3, 1.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     for (const p of particles) {
       if (!p.text) continue;
       ctx.globalAlpha = Math.min(1, 2 * (1 - p.life / p.max));
-      shadowText(p.text, p.x, p.y, p.size, p.color);
+      stamp(ctx, p.text, p.x, p.y, p.size, p.color, 'center');
     }
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // banner
+    // selected tower: a ring of brass buttons around it
+    if (selected && scene === 'playing') radialMenu(selected);
+
+    // banner: a parchment ribbon pinned across the top of the map
     const b = banners[0];
     if (b && scene === 'playing') {
-      const a = Math.min(1, b.t * 2, (2.6 - Math.min(2.6, b.t)) * 4 + 0.2);
-      ctx.globalAlpha = Math.max(0, Math.min(1, a));
-      ctx.fillStyle = 'rgba(10,6,24,0.6)';
-      ctx.fillRect(0, 230, MAP_W, 84);
-      shadowText(b.text, MAP_W / 2, 270, 34, b.color);
-      text(b.sub, MAP_W / 2, 298, 15, '#eadff8', 'center', 'normal');
-      ctx.globalAlpha = 1;
+      const a = Math.max(0, Math.min(1, b.t * 2, (2.6 - Math.min(2.6, b.t)) * 4 + 0.2));
+      const drop = (1 - Math.min(1, (2.6 - Math.min(2.6, b.t)) * 5)) * -30;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(0, drop);
+      const rib = cached('ribbon', 440, 70, (g) => {
+        const r: [number, number][] = [[0, 10], [26, 4], [26, 62], [0, 66], [12, 36]];
+        g.fillStyle = '#9a7a48';
+        g.fill(pathFromPts(r));
+        g.fill(pathFromPts(r.map(([x, y]) => [440 - x, y] as [number, number])));
+        parchment(g, 18, 0, 404, 62, 61, { ruff: 2 });
+      });
+      blit(rib, MAP_W / 2 - 220, 14);
+      inkText(ctx, b.text, MAP_W / 2, 46, 26, b.color, 'center', 'bold');
+      inkText(ctx, b.sub, MAP_W / 2, 66, 13, '#5a3a1a', 'center', 'normal', true);
+      ctx.restore();
     }
     if (hintTime > 0 && scene === 'playing') {
+      ctx.save();
       ctx.globalAlpha = Math.min(1, hintTime * 2);
-      ctx.font = `bold 15px ${FONT}`;
-      const tw = ctx.measureText(hint).width + 30;
-      panelBox(MAP_W / 2 - tw / 2, MAP_H - 52, tw, 32, 'rgba(40,16,30,0.9)', 'rgba(255,140,140,0.6)');
-      text(hint, MAP_W / 2, MAP_H - 31, 15, '#ffd0d0', 'center');
-      ctx.globalAlpha = 1;
+      ctx.font = 'italic bold 15px ' + SERIF;
+      const tw = Math.max(200, ctx.measureText(hint).width + 40);
+      const scrap = cached('hint' + Math.round(tw), tw, 34, (g) => parchment(g, 0, 0, tw, 34, 63, { ruff: 2 }));
+      blit(scrap, MAP_W / 2 - tw / 2, MAP_H - 54);
+      inkText(ctx, hint, MAP_W / 2, MAP_H - 32, 15, '#7a1a10', 'center', 'bold', true);
+      ctx.restore();
     }
-    if (autoplay) text('AUTOPLAY', 10, 20, 13, 'rgba(255,255,255,0.6)');
+    if (autoplay) stamp(ctx, 'AUTOPLAY', 10, 20, 12);
   };
 
-  const statRow = (icon: () => void, label: string, value: string, y: number, color: string) => {
-    icon();
-    text(label, PX + 42, y + 5, 12, '#b8a9d6', 'left', 'normal');
-    text(value, PX + PW - 14, y + 6, 18, color, 'right');
+  const pathFromPts = (pts: [number, number][]) => {
+    const p = new Path2D();
+    pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+    p.closePath();
+    return p;
+  };
+
+  const radialMenu = (t: Tower) => {
+    const w = world!;
+    const cost = w.upgradeCost(t);
+    const cx = Math.max(52, Math.min(MAP_W - 52, t.x));
+    const cy = Math.max(64, Math.min(MAP_H - 40, t.y - 6));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(30,20,12,0.55)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = BRASS;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+    const up: [number, number] = [cx, cy - 40];
+    discButton('upgrade', up[0], up[1], 15, () => {
+      ctx.fillStyle = cost !== null && w.gold >= cost ? '#2a5a1a' : '#4a3a2a';
+      ctx.beginPath();
+      ctx.moveTo(up[0], up[1] - 8);
+      ctx.lineTo(up[0] + 7, up[1]);
+      ctx.lineTo(up[0] + 3, up[1]);
+      ctx.lineTo(up[0] + 3, up[1] + 7);
+      ctx.lineTo(up[0] - 3, up[1] + 7);
+      ctx.lineTo(up[0] - 3, up[1]);
+      ctx.lineTo(up[0] - 7, up[1]);
+      ctx.closePath();
+      ctx.fill();
+    }, cost === null || w.gold < cost);
+    priceTag(up[0], 15, up[1] - 8, cost === null ? 'max' : String(cost), cost !== null && w.gold >= cost);
+    const sl: [number, number] = [cx + 36, cy + 18];
+    discButton('sell', sl[0], sl[1], 13, () => coinPile(ctx, sl[0], sl[1] + 2, 0.55));
+    priceTag(sl[0], 13, sl[1] + 4, '+' + w.sellValue(t), true);
+    if (t.kind !== 'bell') {
+      const tg: [number, number] = [cx - 36, cy + 18];
+      discButton('target', tg[0], tg[1], 13, () => {
+        ctx.strokeStyle = '#3a2412';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(tg[0], tg[1], 7, 4.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#3a2412';
+        ctx.beginPath();
+        ctx.arc(tg[0], tg[1], 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      inkTag(tg[0], tg[1] + 22, { first: 'first', strong: 'strongest', last: 'last' }[t.targeting]);
+    }
+  };
+
+  /** A parchment price tag tied to a radial button; it hangs inward when it would slide under the HUD. */
+  const priceTag = (discX: number, discR: number, y: number, label: string, ok: boolean) => {
+    ctx.font = 'bold 12px ' + SERIF;
+    const tw = ctx.measureText(label).width + 12;
+    const dir = discX + discR + 2 + tw + 4 > MAP_W ? -1 : 1;
+    ctx.save();
+    ctx.translate(discX + dir * (discR + 2), y);
+    ctx.rotate(0.08 * dir);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-4 * dir, -4);
+    ctx.lineTo(2 * dir, 0);
+    ctx.stroke();
+    const p = pathFromPts([[2 * dir, -7], [tw * dir, -8], [(tw + 1) * dir, 7], [2 * dir, 8], [-3 * dir, 0]]);
+    ctx.fillStyle = PARCH;
+    ctx.fill(p);
+    ctx.strokeStyle = 'rgba(60,36,16,0.9)';
+    ctx.lineWidth = 1;
+    ctx.stroke(p);
+    inkText(ctx, label, dir * (2 + tw / 2), 4.5, 12, ok ? '#3a2414' : '#8a1a10', 'center', 'bold');
+    ctx.restore();
+  };
+  const inkTag = (x: number, y: number, label: string) => {
+    ctx.font = 'italic bold 11px ' + SERIF;
+    const tw = ctx.measureText(label).width + 10;
+    ctx.fillStyle = PARCH;
+    ctx.fillRect(x - tw / 2, y - 9, tw, 13);
+    ctx.strokeStyle = 'rgba(60,36,16,0.9)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - tw / 2, y - 9, tw, 13);
+    inkText(ctx, label, x, y + 1, 11, '#3a2414', 'center', 'bold', true);
+  };
+
+  // ----- the right-hand column: dark wood with brass corners
+  const TILE_BACK: Record<TowerKind, string> = {
+    wick: '#7a5a2a',
+    firefly: '#4a5a2a',
+    bell: '#3a4a5a',
+    kite: '#6a3422',
+    prism: '#4a3a5a',
+    sunstone: '#6a5a36',
   };
 
   const renderPanel = () => {
     const w = world!;
-    const bgp = ctx.createLinearGradient(PX, 0, W, 0);
-    bgp.addColorStop(0, '#1c1430');
-    bgp.addColorStop(1, '#251a3c');
-    ctx.fillStyle = bgp;
-    ctx.fillRect(PX, 0, PW, H);
-    ctx.fillStyle = 'rgba(255,217,138,0.3)';
-    ctx.fillRect(PX, 0, 2, H);
+    if (!panelArt) {
+      panelArt = makeCanvas(PW, H);
+      const g = panelArt.getContext('2d')!;
+      woodBoard(g, 0, 0, PW, H, { dark: true, seed: 8, planks: 4, vertical: true, ruff: 0, line: 0 });
+      g.fillStyle = INK;
+      g.fillRect(0, 0, 4, H);
+      g.fillStyle = 'rgba(255,220,170,0.25)';
+      g.fillRect(5, 0, 1.5, H);
+      brassCorner(g, 6, 2, 1, 1, 26);
+      brassCorner(g, PW - 2, 2, -1, 1, 26);
+      brassCorner(g, 6, H - 2, 1, -1, 26);
+      brassCorner(g, PW - 2, H - 2, -1, -1, 26);
+      // recessed wells for lives and gold
+      for (const x of [12, 104]) {
+        g.fillStyle = 'rgba(10,4,0,0.55)';
+        g.beginPath();
+        g.roundRect(x, 52, 84, 50, 5);
+        g.fill();
+        g.strokeStyle = 'rgba(255,220,170,0.22)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x + 2, 102);
+        g.lineTo(x + 84, 102);
+        g.lineTo(x + 84, 54);
+        g.stroke();
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.roundRect(x, 52, 84, 50, 5);
+        g.stroke();
+      }
+      scroll(g, 10, 10, PW - 20, 34, 3);
+    }
+    ctx.drawImage(panelArt, PX, 0);
+    inkText(ctx, w.wave === 0 ? TOTAL_WAVES + ' waves till dawn' : 'Wave ' + w.wave + ' of ' + TOTAL_WAVES, PX + PW / 2, 32, w.wave === 0 ? 13 : 17, '#3a2414', 'center', 'bold', true);
 
-    text('LANTERN WATCH', PX + PW / 2, 22, 15, '#ffcf6a', 'center');
-    text(`${w.map.name}  ·  ${w.score.toLocaleString('en-US')} pts`, PX + PW / 2, 40, 12, '#c7b9e6', 'center', 'normal');
+    // lives: the Great Lantern's flame; gold: a coin pile
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PX + 12, 52, 84, 50);
+    ctx.clip();
+    const k = w.lives / START_LIVES;
+    ctx.globalCompositeOperation = 'lighter';
+    light(ctx, PX + 32, 70, 22 + 14 * k, LANTERN, 0.2 + 0.5 * k);
+    ctx.globalCompositeOperation = 'source-over';
+    drawGreatLantern(ctx, PX + 32, 112, time, k, 0.62);
+    ctx.restore();
+    stamp(ctx, String(w.lives), PX + 88, 86, 22, w.lives <= 5 ? '#ff9a7a' : PARCH, 'right');
+    coinPile(ctx, PX + 126, 82, 1.05);
+    stamp(ctx, String(w.gold), PX + 182, 86, 22, '#f6d880', 'right');
+    stamp(ctx, w.map.name, PX + 14, 120, 12, 'rgba(232,213,168,0.8)', 'left', 'normal', true);
+    stamp(ctx, w.score.toLocaleString('en-US'), PX + PW - 14, 120, 13, PARCH, 'right');
 
-    panelBox(PX + 8, 50, PW - 16, 86);
-    statRow(() => {
-      ctx.save();
-      ctx.translate(PX + 24, 66);
-      ctx.fillStyle = '#ff9a4d';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }, 'Lanterns', `${w.lives}`, 64, w.lives <= 5 ? '#ff8080' : '#ffd0a0');
-    statRow(() => {
-      ctx.fillStyle = '#ffd54a';
-      ctx.beginPath();
-      ctx.arc(PX + 24, 92, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#c99a1e';
-      ctx.fillRect(PX + 22, 88, 4, 8);
-    }, 'Gold', `${w.gold}`, 90, '#ffe08a');
-    statRow(() => {
-      ctx.strokeStyle = '#c88cff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(PX + 17, 122);
-      ctx.lineTo(PX + 21, 112);
-      ctx.lineTo(PX + 25, 120);
-      ctx.lineTo(PX + 31, 110);
-      ctx.stroke();
-    }, 'Wave', `${w.wave}/${TOTAL_WAVES}`, 116, '#e6c8ff');
-
-    // shop
+    // the six tower tiles
     TOWER_ORDER.forEach((kind, i) => {
       const def = TOWERS[kind];
-      const bx = PX + 8 + (i % 2) * 94;
-      const by = 144 + Math.floor(i / 2) * 70;
+      const bx = PX + 12 + (i % 2) * 92;
+      const by = 128 + Math.floor(i / 2) * 80;
       const afford = w.gold >= def.levels[0].cost;
       const active = buildKind === kind;
-      buttons.push({ id: `shop:${kind}`, x: bx, y: by, w: 90, h: 64 });
-      panelBox(bx, by, 90, 64, active ? 'rgba(90,64,40,0.95)' : hoverShop === kind ? 'rgba(52,40,78,0.95)' : 'rgba(34,26,54,0.95)', active ? '#ffd98a' : afford ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.06)');
+      buttons.push({ id: 'shop:' + kind, x: bx, y: by, w: 84, h: 74 });
+      const tile = cached('tile:' + kind, 84, 74, (g) => {
+        const back = g.createRadialGradient(42, 30, 6, 42, 37, 52);
+        back.addColorStop(0, mix(TILE_BACK[kind], '#ffffff', 0.25));
+        back.addColorStop(1, mix(TILE_BACK[kind], '#000000', 0.45));
+        g.fillStyle = back;
+        g.fillRect(0, 0, 84, 74);
+        g.strokeStyle = 'rgba(255,255,255,0.08)';
+        g.lineWidth = 1;
+        for (let k2 = -74; k2 < 84; k2 += 7) {
+          g.beginPath();
+          g.moveTo(k2, 74);
+          g.lineTo(k2 + 74, 0);
+          g.stroke();
+        }
+        g.save();
+        g.translate(38, 60);
+        g.scale(0.82, 0.82);
+        drawTower(g, kind, 0, 0, 0, 0);
+        g.restore();
+        brassFrame(g, 0, 0, 84, 74, 4);
+        bolt(g, 4, 4, 2.2, i);
+        bolt(g, 80, 4, 2.2, i + 3);
+        bolt(g, 4, 70, 2.2, i + 5);
+        bolt(g, 80, 70, 2.2, i + 7);
+      });
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(bx, by, 90, 64);
-      ctx.clip();
-      ctx.globalAlpha = afford ? 1 : 0.4;
-      drawTower(ctx, kind, 0, bx + 26, by + 40, time);
+      if (active) {
+        ctx.globalCompositeOperation = 'lighter';
+        light(ctx, bx + 42, by + 37, 70, LANTERN, 0.35 + 0.1 * Math.sin(time * 6));
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      blit(tile, bx, by);
+      if (hoverShop === kind && !active) {
+        ctx.fillStyle = 'rgba(255,233,168,0.12)';
+        ctx.fillRect(bx + 4, by + 4, 76, 66);
+      }
+      if (!afford) {
+        ctx.fillStyle = 'rgba(20,14,24,0.55)';
+        ctx.fillRect(bx + 4, by + 4, 76, 66);
+      }
+      if (active) {
+        ctx.strokeStyle = '#ffe9a8';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(bx + 1, by + 1, 82, 72);
+      }
+      stamp(ctx, def.key, bx + 10, by + 21, 13, afford ? PARCH : 'rgba(232,213,168,0.5)');
       ctx.restore();
-      text(def.key, bx + 8, by + 15, 12, '#8f84a8');
-      text(`${def.levels[0].cost}`, bx + 84, by + 56, 14, afford ? '#ffe08a' : '#8a6a6a', 'right');
-      ctx.font = `bold 10px ${FONT}`;
-      ctx.fillStyle = afford ? '#e9dcff' : '#7d7590';
-      ctx.textAlign = 'right';
-      ctx.fillText(def.name.split(' ')[0], bx + 84, by + 16);
-      ctx.fillText(def.name.split(' ')[1] ?? '', bx + 84, by + 28);
+      // price tag hanging off the frame
+      ctx.save();
+      ctx.translate(bx + 58, by + 54);
+      ctx.rotate(-0.12 + 0.02 * i);
+      const tag = pathFromPts([[-2, 0], [22, -1], [23, 14], [-1, 15], [-6, 7]]);
+      ctx.fillStyle = PARCH;
+      ctx.fill(tag);
+      ctx.strokeStyle = 'rgba(50,30,14,0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke(tag);
+      inkText(ctx, String(def.levels[0].cost), 10.5, 11.5, 12, afford ? '#3a2414' : '#8a1a10', 'center', 'bold');
+      ctx.restore();
     });
 
-    // info box
-    const iy = 356;
-    panelBox(PX + 8, iy, PW - 16, 150);
+    // the parchment tooltip
+    const iy = 372;
+    blit(cached('info', 176, 98, (g) => parchment(g, 0, 0, 176, 98, 17, { ruff: 2.2 })), PX + 12, iy);
     const infoKind = hoverShop ?? buildKind;
+    const tx = PX + 22;
     if (infoKind) {
       const def = TOWERS[infoKind];
-      text(def.name, PX + 18, iy + 22, 15, def.color);
-      ctx.font = `12px ${FONT}`;
-      ctx.fillStyle = '#d6c8f0';
-      ctx.textAlign = 'left';
-      wrap(def.blurb, PX + 18, iy + 42, PW - 36, 15);
-      towerStats(infoKind, 0).forEach((s, i) => text(s, PX + 18 + (i % 2) * 88, iy + 84 + Math.floor(i / 2) * 16, 11, '#b8a9d6', 'left', 'normal'));
-      text(def.hitsAir ? 'Hits fliers' : 'Ground only', PX + 18, iy + 138, 11, def.hitsAir ? '#a8f0a0' : '#ffb08a', 'left', 'normal');
-      text(`${def.levels[0].cost} gold`, PX + PW - 18, iy + 138, 12, '#ffe08a', 'right');
+      inkText(ctx, def.name, tx, iy + 20, 15, '#3a2414', 'left', 'bold');
+      ctx.font = 'italic 12px ' + SERIF;
+      wrapLines(ctx, FLAVOUR[infoKind], 156).slice(0, 2).forEach((l, k) => inkText(ctx, l, tx, iy + 37 + k * 14, 12, '#6a3a1a', 'left', 'normal', true));
+      const lv = def.levels[0];
+      inkText(ctx, 'Dmg ' + lv.damage + (lv.chains ? ' x' + lv.chains : '') + '  ·  Range ' + lv.range, tx, iy + 74, 11, '#3a2414', 'left', 'bold');
+      inkText(ctx, (def.hitsAir ? 'hits fliers' : 'ground only') + (def.piercesArmor ? ', pierces armor' : ''), tx, iy + 89, 11, def.hitsAir ? '#3a5a2a' : '#8a3a10', 'left', 'normal', true);
     } else if (selected) {
       const t = selected;
       const def = TOWERS[t.kind];
-      text(`${def.name}`, PX + 18, iy + 22, 15, def.color);
-      text(`Lv ${t.level + 1}`, PX + PW - 18, iy + 22, 13, '#ffe08a', 'right');
-      towerStats(t.kind, t.level).forEach((s, i) => text(s, PX + 18 + (i % 2) * 88, iy + 42 + Math.floor(i / 2) * 15, 11, '#d6c8f0', 'left', 'normal'));
-      text(`Dispelled ${t.kills}`, PX + 18, iy + 88, 11, '#b8a9d6', 'left', 'normal');
-      const cost = w.upgradeCost(t);
-      button('upgrade', PX + 14, iy + 96, 112, 24, cost === null ? 'Max level' : `U  Upgrade ${cost}`, cost !== null && w.gold >= cost, '#a8f0a0', 12);
-      button('sell', PX + 130, iy + 96, 54, 24, `X  ${w.sellValue(t)}`, true, '#ffb08a', 12);
-      if (t.kind !== 'bell') button('target', PX + 14, iy + 124, PW - 28, 20, `T  Target: ${t.targeting === 'strong' ? 'strongest' : t.targeting}`, true, '#8fd8ff', 11);
+      inkText(ctx, def.name, tx, iy + 20, 15, '#3a2414', 'left', 'bold');
+      for (let s = 0; s < 3; s++) star(ctx, PX + 150 + s * 12, iy + 15, 5, s <= t.level);
+      const lv = def.levels[t.level];
+      inkText(ctx, 'Damage ' + lv.damage + (lv.chains ? ' x' + lv.chains : '') + '  ·  Range ' + lv.range, tx, iy + 38, 12, '#3a2414');
+      inkText(ctx, 'Reloads in ' + lv.cooldown.toFixed(2) + 's', tx, iy + 53, 12, '#3a2414');
+      if (lv.splash || lv.slow) inkText(ctx, lv.splash ? 'Splash ' + lv.splash : 'Slows ' + Math.round((lv.slow ?? 0) * 100) + '%', tx, iy + 68, 12, '#3a2414');
+      inkText(ctx, 'Dispelled ' + t.kills + (t.kind !== 'bell' ? '  ·  aims ' + (t.targeting === 'strong' ? 'strongest' : t.targeting) : ''), tx, iy + 87, 11, '#6a3a1a', 'left', 'normal', true);
     } else {
       const next = w.wave < TOTAL_WAVES ? w.wave : -1;
-      text(next >= 0 ? `Next: wave ${next + 1}` : 'Final wave!', PX + 18, iy + 22, 14, '#ffd98a');
+      inkText(ctx, next >= 0 ? 'Coming: wave ' + (next + 1) : 'The last wave!', tx, iy + 20, 14, '#3a2414', 'left', 'bold', true);
       if (next >= 0) {
         const counts = new Map<EnemyKind, number>();
-        for (const g of WAVES[next]) counts.set(g.kind, (counts.get(g.kind) ?? 0) + g.count);
-        [...counts].forEach(([k, n], i) => {
-          const ex = PX + 34 + (i % 2) * 88;
-          const ey = iy + 52 + Math.floor(i / 2) * 34;
+        for (const gr of WAVES[next]) counts.set(gr.kind, (counts.get(gr.kind) ?? 0) + gr.count);
+        [...counts].forEach(([kk, n], i) => {
+          const ex = PX + 34 + (i % 2) * 84;
+          const ey = iy + 44 + Math.floor(i / 2) * 28;
           ctx.save();
           ctx.translate(ex, ey);
-          const sc = ENEMIES[k].boss ? 0.6 : 1;
+          const sc = ENEMIES[kk].boss ? 0.5 : 0.85;
           ctx.scale(sc, sc);
-          drawEnemyShape(ctx, k, time * 4, 0);
+          drawEnemyShape(ctx, kk, time * 4, 0);
           ctx.restore();
-          text(`×${n}`, ex + 18, ey + 5, 13, ENEMIES[k].boss ? '#ff8aa0' : '#eadff8');
+          inkText(ctx, '×' + n, ex + 16, ey + 5, 13, ENEMIES[kk].boss ? '#8a1a10' : '#3a2414', 'left', 'bold');
         });
       }
-      text('Space: select tower · Esc: pause', PX + 18, iy + 140, 10, '#8f84a8', 'left', 'normal');
     }
 
-    // controls
+    // the horn: send the next wave
     const canCall = w.canCallWave();
-    const label = w.phase === 'build' ? `N  Send wave ${w.wave + 1}` : canCall ? 'N  Call early (+gold)' : w.wave >= TOTAL_WAVES ? 'Final wave' : 'Wave incoming...';
-    button('wave', PX + 8, 514, PW - 16, 38, label, canCall, w.phase === 'build' ? '#ffd98a' : '#a8f0a0', 14);
-    button('speed', PX + 8, 558, 60, 32, `F ${speed}x`, true, '#8fd8ff', 13);
-    button('pause', PX + 72, 558, 56, 32, 'P ❚❚', true, '#c88cff', 12);
-    button('mute', PX + 132, 558, 60, 32, sfx.isMuted ? 'M off' : 'M ♪', true, '#c88cff', 12);
+    const label = w.phase === 'build' ? 'Send wave ' + (w.wave + 1) : canCall ? 'Call early' : w.wave >= TOTAL_WAVES ? 'Last wave' : 'Incoming...';
+    buttons.push({ id: 'wave', x: PX + 12, y: 478, w: 176, h: 48 });
+    const hornImg = cached('horn' + label + (canCall ? 1 : 0) + (isHot('wave') ? 'h' : ''), 176, 48, (g) => {
+      plaque(g, 0, 0, 176, 48, '', { hot: isHot('wave') && canCall, seed: 77 });
+      hornIcon(g, 30, 25, 1.05);
+      g.save();
+      if (!canCall) g.globalAlpha = 0.5;
+      stampOn(g, label, 104, 31, 16);
+      g.restore();
+    });
+    blit(hornImg, PX + 12, 478);
+    if (canCall && w.phase === 'build') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      light(ctx, PX + 42, 503, 30, LANTERN, 0.25 + 0.15 * Math.sin(time * 5));
+      ctx.restore();
+    }
+    if (canCall && w.phase !== 'build') inkTagSmall(PX + 140, 476, '+gold');
+
+    // speed, pause, sound
+    discButton('speed', PX + 42, 562, 20, () => {
+      for (let i = 0; i < 3; i++) hourglass(ctx, PX + 32 + i * 10, 562, 0.75, i < speed);
+    });
+    discButton('pause', PX + 100, 562, 20, () => {
+      ctx.fillStyle = '#3a2412';
+      ctx.fillRect(PX + 93, 553, 5, 18);
+      ctx.fillRect(PX + 102, 553, 5, 18);
+    });
+    discButton('mute', PX + 158, 562, 20, () => bellIcon(ctx, PX + 158, 562, 0.95, sfx.isMuted));
+    for (const [x, k] of [[42, speed + 'x  F'], [100, 'P'], [158, 'M']] as [number, string][]) stamp(ctx, k, PX + x, 595, 10, 'rgba(232,213,168,0.6)', 'center', 'normal', true);
   };
 
+  const stampOn = (g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number) => {
+    g.font = 'bold ' + size + 'px ' + SERIF;
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(15,8,4,0.9)';
+    g.fillText(s, x, y);
+    g.fillStyle = PARCH;
+    g.fillText(s, x, y + 1);
+  };
+  const inkTagSmall = (x: number, y: number, s: string) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(0.1);
+    ctx.fillStyle = '#a82a22';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = 'bold italic 11px ' + SERIF;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PARCH;
+    ctx.fillText(s, 0, 4);
+    ctx.restore();
+  };
+
+  // ----- victory: a wooden shield with brass stars hammered in; defeat: a grey stone slab
   const renderEnd = () => {
     const w = world!;
     const won = scene === 'won';
-    ctx.fillStyle = won ? 'rgba(14,10,30,0.72)' : 'rgba(20,4,14,0.78)';
-    ctx.fillRect(0, 0, W, H);
-    for (const p of particles) {
-      if (p.text) continue;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 1 - p.life / p.max;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    panelBox(W / 2 - 250, 110, 500, 370, 'rgba(30,22,48,0.96)', won ? '#ffd98a' : '#ff8aa0');
-    drawGreatLantern(ctx, W / 2, 190, time, won ? 1 : 0.05, 1.3);
     const final = won && w.mapIndex === MAPS.length - 1;
-    shadowText(won ? (final ? 'Dawn at last!' : 'The lights held!') : 'The lantern went dark', W / 2, 262, 34, won ? '#ffd98a' : '#ff9aaa');
-    text(
-      won
-        ? final
-          ? 'All three maps are safe. The Murk sinks back into the ink.'
-          : `${w.map.name} is safe until tomorrow night.`
-        : `The Murk reached the lantern on wave ${w.wave}.`,
-      W / 2,
-      290,
-      15,
-      '#e1d6f5',
-      'center',
-      'normal',
-    );
     if (won) {
+      const dawn = ctx.createLinearGradient(0, 0, 0, H);
+      dawn.addColorStop(0, 'rgba(255,190,120,' + Math.min(0.5, sceneTime * 0.5) + ')');
+      dawn.addColorStop(1, 'rgba(40,30,60,0.55)');
+      ctx.fillStyle = dawn;
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(1, sceneTime) * 0.12;
+      ctx.translate(W / 2, 200);
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate((Math.PI * 2) / 12);
+        ctx.fillStyle = '#ffe9a8';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(600, -40 - (i % 3) * 20);
+        ctx.lineTo(600, 40 + (i % 2) * 20);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (const p of particles) {
+        if (p.text) continue;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 1 - p.life / p.max;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      const drop = Math.max(0, 1 - sceneTime * 3);
+      ctx.save();
+      ctx.translate(0, -drop * 300);
+      chain(ctx, W / 2 - 90, -10, W / 2 - 100, 66, 8);
+      chain(ctx, W / 2 + 92, -10, W / 2 + 104, 64, 8);
+      blit(cached('shield', 320, 300, (g) => {
+        shield(g, 160, 10, 300, 290, 51);
+        carve(g, 'DAWN!', 160 - carvedWidth('DAWN!', 62, 6) / 2, 52, 62, { seed: 21, tilt: 7, rim: false, wood: ['#d8a868', '#7a4e2a', '#4a2a10'] });
+        for (let s = 0; s < 3; s++) {
+          const sx = 160 + (s - 1) * 62;
+          const sy = 176 + (s === 1 ? -10 : 0);
+          g.fillStyle = 'rgba(20,10,4,0.5)';
+          g.beginPath();
+          g.arc(sx, sy, 23, 0, Math.PI * 2);
+          g.fill();
+          star(g, sx, sy, 22, false);
+        }
+      }), W / 2 - 160, 40);
       const stars = w.stars();
       for (let s = 0; s < 3; s++) {
-        const pop = Math.min(1, Math.max(0, (sceneTime - 0.3 - s * 0.25) * 4));
-        ctx.save();
-        ctx.translate(W / 2 - 50 + s * 50, 330);
-        ctx.scale(0.5 + pop * 0.5, 0.5 + pop * 0.5);
-        text('★', 0, 14, 44, s < stars ? '#ffd54a' : 'rgba(255,255,255,0.15)', 'center');
-        ctx.restore();
+        const t0 = 0.5 + s * 0.45;
+        if (s >= stars || sceneTime < t0) continue;
+        const k = Math.min(1, (sceneTime - t0) * 6);
+        const sc = 1 + (1 - k) * 0.9;
+        const sx = W / 2 + (s - 1) * 62;
+        const sy = 40 + 176 + (s === 1 ? -10 : 0);
+        star(ctx, sx, sy, 22 * sc, true, (1 - k) * 0.6);
+        if (k < 1) {
+          ctx.fillStyle = 'rgba(232,213,168,' + (1 - k) + ')';
+          for (let d = 0; d < 6; d++) {
+            const a = (d / 6) * Math.PI * 2;
+            ctx.fillRect(sx + Math.cos(a) * 30 * (2 - k), sy + Math.sin(a) * 30 * (2 - k), 3, 3);
+          }
+        }
       }
-    }
-    text(`Score ${w.score.toLocaleString('en-US')}`, W / 2, won ? 388 : 340, 22, '#fff0d0', 'center');
-    text(
-      newBest ? 'New best!' : `Best ${Math.max(save.best[w.mapIndex] ?? 0, w.score).toLocaleString('en-US')}  ·  ${w.kills} Murk dispelled`,
-      W / 2,
-      won ? 412 : 366,
-      14,
-      newBest ? '#a8f0a0' : '#b8a9d6',
-      'center',
-      'normal',
-    );
-    if (sceneTime > 0.6) {
-      button('retry', W / 2 - 200, 430, 190, 36, 'R  Play again', true, '#ffd98a', 14);
-      button('next', W / 2 + 10, 430, 190, 36, won && !final ? 'SPACE  Next map' : 'SPACE  Map select', true, '#a8f0a0', 14);
+      ctx.restore();
+      const note = cached('wonnote', 380, 100, (g) => parchment(g, 0, 0, 380, 100, 55, { ruff: 2.5 }));
+      blit(note, W / 2 - 190, 352);
+      inkText(ctx, final ? 'All three maps are safe. The Murk sinks back into the ink.' : w.map.name + ' is safe until tomorrow night.', W / 2, 378, 14, '#5a3a1a', 'center', 'normal', true);
+      inkText(ctx, 'Score ' + w.score.toLocaleString('en-US'), W / 2, 408, 24, '#3a2414', 'center', 'bold');
+      inkText(ctx, newBest ? 'A new best!' : 'Best ' + Math.max(save.best[w.mapIndex] ?? 0, w.score).toLocaleString('en-US') + '  ·  ' + w.kills + ' Murk dispelled', W / 2, 432, 13, newBest ? '#2a6a1a' : '#6a3a1a', 'center', 'bold', true);
+      if (sceneTime > 0.6) {
+        hangingPlaque('retry', W / 2 - 200, 470, 190, 42, 'Play again (R)', { size: 16 });
+        hangingPlaque('next', W / 2 + 10, 470, 190, 42, final ? 'The map (Space)' : 'Next map (Space)', { size: 16 });
+      }
+    } else {
+      // GemCraft-sombre: the colour drains out of the scene, then a stone slab
+      ctx.save();
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = 'rgba(128,128,128,' + Math.min(1, sceneTime * 1.5) + ')';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(10,10,14,' + Math.min(0.7, sceneTime * 0.9) + ')';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      const rise = Math.max(0, 1 - sceneTime * 2.5);
+      ctx.save();
+      ctx.translate(0, rise * 120);
+      ctx.globalAlpha = 1 - rise;
+      blit(cached('slab', 480, 280, (g) => {
+        stoneSlab(g, 0, 0, 480, 280, 31);
+        chisel(g, 'The lantern went out', 240, 70, 34);
+        g.strokeStyle = 'rgba(20,20,26,0.6)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(90, 90);
+        g.lineTo(390, 92);
+        g.stroke();
+      }), W / 2 - 240, 110);
+      chisel(ctx, 'The Murk reached the square on wave ' + w.wave + '.', W / 2, 238, 17, 'center', true);
+      chisel(ctx, 'Score ' + w.score.toLocaleString('en-US'), W / 2, 284, 26);
+      chisel(ctx, 'Best ' + Math.max(save.best[w.mapIndex] ?? 0, w.score).toLocaleString('en-US') + '  ·  ' + w.kills + ' dispelled', W / 2, 316, 15, 'center', true);
+      ctx.restore();
+      if (sceneTime > 0.6) {
+        stoneButton('retry', W / 2 - 200, 410, 190, 44, 'R  Try again');
+        stoneButton('next', W / 2 + 10, 410, 190, 44, 'Space  Maps');
+      }
     }
   };
 
-  const renderPause = () => {
-    ctx.fillStyle = 'rgba(10,6,24,0.7)';
-    ctx.fillRect(0, 0, W, H);
-    panelBox(W / 2 - 230, 120, 460, 360, 'rgba(30,22,48,0.97)', '#c88cff');
-    shadowText('Paused', W / 2, 172, 36, '#e6c8ff');
-    const lines = [
-      ['Arrows / WASD or mouse', 'move the cursor'],
-      ['1 - 6 or click shop', 'choose a tower'],
-      ['Space / Enter / click', 'build or select'],
-      ['U  ·  X  ·  T', 'upgrade · sell · targeting'],
-      ['N', 'send the next wave'],
-      ['F  ·  M', 'game speed · sound'],
-      ['Esc  ·  right click', 'cancel'],
-    ];
-    lines.forEach(([k, v], i) => {
-      text(k, W / 2 - 20, 214 + i * 26, 14, '#ffd98a', 'right');
-      text(v, W / 2 + 0, 214 + i * 26, 14, '#e1d6f5', 'left', 'normal');
+  const stoneButton = (id: string, x: number, y: number, w: number, h: number, label: string) => {
+    buttons.push({ id, x, y, w, h });
+    const img = cached('stone' + label + (isHot(id) ? 'h' : ''), w, h, (g) => {
+      stoneSlab(g, 0, 0, w, h, label.length * 5);
+      chisel(g, label, w / 2, h / 2 + 6, 17);
+      if (isHot(id)) {
+        g.fillStyle = 'rgba(255,255,255,0.12)';
+        g.fillRect(4, 4, w - 8, h - 8);
+      }
     });
-    button('resume', W / 2 - 200, 410, 190, 40, 'P  Resume', true, '#a8f0a0', 15);
-    button('quit', W / 2 + 10, 410, 190, 40, 'Q  Quit to maps', true, '#ff9aaa', 15);
+    blit(img, x, y);
+  };
+
+  const renderPause = () => {
+    ctx.fillStyle = 'rgba(14,10,24,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    blit(cached('pauseboard', 500, 420, (g) => {
+      woodBoard(g, 0, 0, 500, 420, { seed: 14, planks: 5, ruff: 2 });
+      brassCorner(g, 4, 4, 1, 1, 30);
+      brassCorner(g, 496, 4, -1, 1, 30);
+      brassCorner(g, 4, 416, 1, -1, 30);
+      brassCorner(g, 496, 416, -1, -1, 30);
+      parchment(g, 40, 70, 420, 232, 88, { ruff: 3 });
+      bolt(g, 52, 80, 3.4, 1);
+      bolt(g, 448, 82, 3.4, 2);
+      carve(g, 'PAUSED', 250 - carvedWidth('PAUSED', 40, 6) / 2, 16, 40, { seed: 5, tilt: 5 });
+    }), W / 2 - 250, 80);
+    const lines: [string, string][] = [
+      ['Arrows / WASD, mouse', 'move the cursor'],
+      ['1-6 or the tiles', 'choose a tower'],
+      ['Space / Enter / click', 'build or select'],
+      ['U · X · T', 'upgrade · sell · aim'],
+      ['N', 'blow the horn: next wave'],
+      ['F · M', 'speed · sound'],
+      ['Esc · right click', 'cancel'],
+    ];
+    inkText(ctx, 'The Murk waits too.', W / 2, 180, 17, '#3a2414', 'center', 'bold', true);
+    lines.forEach(([k, v], i) => {
+      inkText(ctx, k, W / 2 - 12, 208 + i * 22, 14, '#3a2414', 'right', 'bold');
+      inkText(ctx, v, W / 2 + 4, 208 + i * 22, 14, '#5a3a1a', 'left', 'normal', true);
+    });
+    hangingPlaque('resume', W / 2 - 220, 404, 140, 44, 'Resume (P)', { size: 16 });
+    hangingPlaque('quit', W / 2 - 70, 404, 140, 44, 'Quit (Q)', { size: 16 });
+    hangingPlaque('more', W / 2 + 80, 404, 140, 44, 'More games', { size: 15 });
+    discButton('mute', W / 2 + 210, 108, 16, () => bellIcon(ctx, W / 2 + 210, 108, 0.8, sfx.isMuted));
   };
 
   const render = () => {
     const t0 = performance.now();
     buttons = [];
     ctx.textBaseline = 'alphabetic';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     if (scene === 'title') renderTitle();
     else if (scene === 'select') renderSelect();
+    else if (scene === 'towers') renderTowers();
     else if (world) {
       renderMap();
       renderPanel();
@@ -1413,7 +1837,10 @@ export function mount(el: HTMLElement): void {
       }
     }
     if (hintTime > 0 && scene === 'select') {
-      text(hint, W / 2, 580, 15, '#ffb0b0', 'center');
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, hintTime * 2);
+      inkText(ctx, hint, W / 2, 452, 15, '#8a1a10', 'center', 'bold', true);
+      ctx.restore();
     }
     frameMs = frameMs * 0.95 + (performance.now() - t0) * 0.05;
   };

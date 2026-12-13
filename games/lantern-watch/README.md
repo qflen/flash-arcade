@@ -21,6 +21,7 @@ Inspired by the tower defense genre; all characters, levels and art are original
 | P / Esc | Pause (Esc first cancels building or selection) |
 | M | Mute |
 | R | Replay the map on the end screen |
+| T (title) | Open the book of towers |
 
 ## Towers
 
@@ -64,7 +65,21 @@ ones) while wick-only and never-upgrade strategies do not. Opening the game with
 `?autoplay=<0-2>` lets the same bot play a map in the browser, which is how the full
 20-wave runs were playtested.
 
+## Look
+
+Drawn in code to its own art bible (a 2011 strategy studio that painted maps like
+fantasy-novel endpapers): a painted top-down night village with brushy ink outlines and a
+blue-violet night tint that each tower's light pool cuts through; towers are little
+buildings that gain a roof or banner at level 2 and brass trim plus a second light at
+level 3; the Murk is glossy living ink that leaves footprints and stains. The UI is a dark
+wood column with brass corners, a horn for the next wave and hourglasses for speed; the
+title has carved-wood letters hung on chains; maps are wax seals on a parchment region
+map; victory is a wooden shield with hammered brass stars, defeat a grey stone slab.
+"More games" links back to the portal. No image or font files: system serif type only.
+
 ## Files
 
 `data.ts` towers, creatures, waves and maps · `sim.ts` deterministic simulation ·
-`render.ts` procedural art · `game.ts` scenes, input, UI, audio · `bot.ts` scripted players.
+`paint.ts` brush, ink and texture helpers · `render.ts` map, towers, Great Lantern, the Murk ·
+`ui.ts` carved letters, wood, brass and parchment · `screens.ts` title painting, region map,
+tower book · `game.ts` scenes, input, HUD, audio · `bot.ts` scripted players.
