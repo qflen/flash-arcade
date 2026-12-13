@@ -1337,7 +1337,7 @@ export function mount(el: HTMLElement): void {
   const radialMenu = (t: Tower) => {
     const w = world!;
     const cost = w.upgradeCost(t);
-    const cx = Math.max(44, Math.min(MAP_W - 44, t.x));
+    const cx = Math.max(52, Math.min(MAP_W - 52, t.x));
     const cy = Math.max(64, Math.min(MAP_H - 40, t.y - 6));
     ctx.save();
     ctx.strokeStyle = 'rgba(30,20,12,0.55)';
@@ -1363,10 +1363,10 @@ export function mount(el: HTMLElement): void {
       ctx.closePath();
       ctx.fill();
     }, cost === null || w.gold < cost);
-    priceTag(up[0] + 16, up[1] - 8, cost === null ? 'max' : String(cost), cost !== null && w.gold >= cost);
+    priceTag(up[0], 15, up[1] - 8, cost === null ? 'max' : String(cost), cost !== null && w.gold >= cost);
     const sl: [number, number] = [cx + 36, cy + 18];
     discButton('sell', sl[0], sl[1], 13, () => coinPile(ctx, sl[0], sl[1] + 2, 0.55));
-    priceTag(sl[0] + 14, sl[1] + 4, '+' + w.sellValue(t), true);
+    priceTag(sl[0], 13, sl[1] + 4, '+' + w.sellValue(t), true);
     if (t.kind !== 'bell') {
       const tg: [number, number] = [cx - 36, cy + 18];
       discButton('target', tg[0], tg[1], 13, () => {
@@ -1384,25 +1384,27 @@ export function mount(el: HTMLElement): void {
     }
   };
 
-  const priceTag = (x: number, y: number, label: string, ok: boolean) => {
+  /** A parchment price tag tied to a radial button; it hangs inward when it would slide under the HUD. */
+  const priceTag = (discX: number, discR: number, y: number, label: string, ok: boolean) => {
     ctx.font = 'bold 12px ' + SERIF;
     const tw = ctx.measureText(label).width + 12;
+    const dir = discX + discR + 2 + tw + 4 > MAP_W ? -1 : 1;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(0.08);
+    ctx.translate(discX + dir * (discR + 2), y);
+    ctx.rotate(0.08 * dir);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.moveTo(-4, -4);
-    ctx.lineTo(2, 0);
+    ctx.moveTo(-4 * dir, -4);
+    ctx.lineTo(2 * dir, 0);
     ctx.stroke();
-    const p = pathFromPts([[2, -7], [tw, -8], [tw + 1, 7], [2, 8], [-3, 0]]);
+    const p = pathFromPts([[2 * dir, -7], [tw * dir, -8], [(tw + 1) * dir, 7], [2 * dir, 8], [-3 * dir, 0]]);
     ctx.fillStyle = PARCH;
     ctx.fill(p);
     ctx.strokeStyle = 'rgba(60,36,16,0.9)';
     ctx.lineWidth = 1;
     ctx.stroke(p);
-    inkText(ctx, label, 2 + tw / 2, 4.5, 12, ok ? '#3a2414' : '#8a1a10', 'center', 'bold');
+    inkText(ctx, label, dir * (2 + tw / 2), 4.5, 12, ok ? '#3a2414' : '#8a1a10', 'center', 'bold');
     ctx.restore();
   };
   const inkTag = (x: number, y: number, label: string) => {
