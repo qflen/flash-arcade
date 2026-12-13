@@ -47,7 +47,8 @@
     "title": "Volt & Moss",
     "category": "2 Player",
     "description": "Two friends, one keyboard: steer battery-bot Volt over live wires and sprout Moss through thorn beds, flip levers, shove crates and reach both doors together across 20 levels.",
-    "players": 2
+    "players": 2,
+    "thumbCrop": { "x": 0.234, "y": 0.065, "size": 0.828 }
   },
   {
     "slug": "ember-errand",
