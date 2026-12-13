@@ -14,9 +14,10 @@ Inspired by the two-player sports genre; all characters, levels and art are orig
 | Hop (hold for higher) | W | ↑ |
 | Puff | S or F | ↓ or K |
 
-- Title menu: ↑/↓ or W/S to choose, ←/→ to change CPU difficulty, Space / Enter to start. `1` and `2`
-  jump straight into a solo or two-player match. The mouse works too: click PLAY, the difficulty
-  arrows, 2 PLAYERS or HOW TO, and the coin buttons in the top corners (pause, sound).
+- Title menu: ↑/↓ or W/S to choose, ←/→ to change CPU difficulty (Breezy / Gusty / Gale), Space / Enter
+  to pick. `1` and `2` jump straight into a solo or two-player match. The mouse works too: click a menu
+  bar, a segment of the CPU slider, or the square pause / sound buttons in the top corners.
+  MORE GAMES goes back to the portal (`../`).
 - Solo vs CPU: you play Fern and may use either set of keys; Space also puffs.
 - Esc or P pauses (Q from the pause screen quits to the menu). M toggles sound.
 - Win screen: Space / Enter for a rematch, Esc for the menu.
@@ -40,37 +41,38 @@ Inspired by the two-player sports genre; all characters, levels and art are orig
 
 Stored in localStorage as `flash-arcade:puffball-pitch`: the last 10 matches (mode, CPU level, score,
 winner, length), two-player head-to-head wins, record and best win streak vs the CPU, total goals,
-and the last chosen CPU level. Shown on the title screen and the win screen.
+the last chosen CPU level and the trophies earned. Shown on the title screen and the win screen.
 
-## Look (Flash-era restyle)
+## Look (TV-sport Flash, per the Puffball Pitch art bible)
 
-Drawn in code with the crew's Flash-era kit (`flash-art.ts`, a copy of the shared kit) following the
-Flash-era art guide.
+Everything is drawn in code by `art.ts` (this game's own kit) and `draw.ts`. The pretend studio is
+"Turfnut Sports", a 2011 sports-game factory: TV graphics, bevelled bars, starburst stickers and
+big-head caricatures.
 
-- **Colour:** ink `#2b1508` (dark brown, on everything), sky `#2fb2ff` to `#d8f6ff`, lawn lime
-  `#7bd23a`, sunflower `#ffcf2e`, Fern mint `#2fd3b4` vs Poppy tangerine `#ff7a3d`, cream `#fff3cf`
-  panels.
-- **Type:** bubble `letters()` for the title, countdown, GOAL!, headings and the final score;
-  `hudText()` for names, round and stats. No other fonts.
-- **Title layout** (960x540, the portal icon is the centre square x 210-750):
-
-```
-+-----------+---------------------------+-----------+
-| record    |      PUFFBALL             |  VS CPU   |
-| board     |        PITCH              |  (PLAY)   |
-| on a      |                           |  <GUSTY>  |
-| stake     |   FERN   (ball)   POPPY   | 2 PLAYERS |
-|           |   ~~~~~ lawn ~~~~~        |  HOW TO   |
-+-----------+---------------------------+-----------+
-```
-
-- **Principles:** a sunny back-garden pitch: a picket fence, a hedge, lollipop trees and a mown lawn
-  with chalk lines. The goals are sideways tulips with fat petals for lips, the ball is a dandelion
-  clock, the gust is cartoon cloud puffs and curls, and the scoreboard is a wooden garden plank with
-  flower pips. Fern's silhouette is a leaf sprout and Poppy's is a poppy flower.
+- **TV graphics:** glossy bevelled bars (split gradient, 1 px white inner highlight, 1 px dark outline,
+  Flash-style 4 px drop shadow) for the menu stack, the score bug, the footer strip and the pause and
+  win screens. Square gold icon buttons for pause and sound; a gold arrow cursor drawn in code.
+- **Lettering:** hand-built block capitals (`GLYPHS` in `art.ts`) slanted 12°, gold gradient fill,
+  dark-blue outline, hard drop shadow and a white specular stripe, for the logo and the shouts
+  (GOAL!, BLOOM!, GOLDEN PUFF!, countdown, WINS!). Labels use `"Arial Black", Arial, "Liberation Sans"`
+  italic, white on blue.
+- **Captains:** big-head caricatures (the head is most of the sprite) with brushy tapered ink outlines.
+  Fern: mint jersey 1, headband, fern-frond quiff, lantern jaw, frown and gap tooth. Poppy: coral jersey
+  2, backwards cap over poppy-petal hair, smug half-lidded grin and freckles. Static parts are cached
+  per side; faces, arms and legs are drawn live.
+- **World:** a village garden show. A stand of stacked flowerpots and deckchairs full of garden
+  creatures (snails in scarves, beetles, frogs, bees, a mole in glasses) with placards, a dozen of
+  them animated (bob, jump and do a wave after goals); ad boards for made-up garden brands; striped
+  mown lawn that shifts each round; giant tulip goals with a net in the cup; a gnome referee on a
+  deckchair who tosses a coin at each serve; a snail crossing the back of the pitch over a match.
+  Weather (sunny, overcast, golden hour) is picked per match.
+- **Screens:** title (captains nose to nose, logo on a scarf banner, starburst sticker, bevelled menu
+  stack with a three-segment CPU slider), How to play (P1/P2 lineup with keys), Trophies (eight
+  trophies, padlocked until earned), serve countdown, GOAL! with a 0.4 s freeze, a crowd wave and a
+  replay-style banner, Bloom warning, pause, and a podium win screen with the golden watering-can cup.
 
 ## Files
 
 `physics.ts` world and fixed-step simulation, `cpu.ts` opponent, `draw.ts` procedural art,
-`flash-art.ts` the cartoon drawing kit,
+`art.ts` the game's drawing kit (bars, starbursts, sport lettering, ink strokes),
 `fx.ts` particles, `game.ts` scenes, input, sound, saves and test hooks.
