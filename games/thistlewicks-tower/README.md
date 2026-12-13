@@ -48,36 +48,37 @@ Inspired by the point-and-click escape genre; all characters, levels and art are
 
 `tests/thistlewicks-tower.spec.ts` plays all three rooms start to finish with real mouse clicks.
 
-## Look (Flash-era restyle)
+## Look: pen, ink and watercolour on cream paper
 
-Drawn to the crew's Flash-era art guide with the shared kit (`flash-art.ts`, extended locally).
+Built to its own art bible (`specs/art-bibles/thistlewicks-tower.md` in the crew drive): one illustrator with a dip
+pen, cheap watercolours and a scanner, around 2008. Every screen is a page of a sketchbook. Nothing uses images,
+fonts or the old shared kit; everything is drawn in code.
 
-- **Colour:** ink `#2b1508` (clockmaker brown-black, on every outline), brass `#ffcf2e`, tangerine `#ff9f1c`,
-  sky `#4fc3ff`, grape `#8a5cff` (Wren's smock), cream `#fff3cf` (paper, panels, clock faces).
-  Each room has one bright wall: mint workshop, coral parlour, grape star room.
-- **Type roles:** `letters()` for the logo and headings, `hudText()` for labels and numbers, a heavy
-  rounded sans (ink on cream) only for Wren's speech bubble and the story cards.
-- **Principles:** everything is made of the tower's own materials: brass cogs and clock faces, painted
-  wood, stone, parchment and chalk. Wren (goggles, pigtails, the big brass key) is on the title, in the
-  dialogue badge and on the roof at the end. Night only shows through windows and the telescope, as
-  saturated purple with a flat cartoon moon.
-
-```
-title screen 960x600; the portal icon is the centre square x 160-800
-+-----------+-------------------------------+-----------+
-| clock     |      THISTLEWICK'S            |  (sound)  |
-| tower     |         TOWER                 |           |
-| with a    |                               |   (PLAY)  |
-| face      |        Wren + key             | NEW GAME  |
-|           |     (sunburst behind)         |  [1][2][3]|
-+-----------+-------------------------------+-----------+
-```
+- **Pen.** `ink.ts` builds every outline as a filled polygon around a centreline: thick-thin, tapered ends, a
+  little wobble, corners that overshoot. Shadows are parallel hatching (cross-hatched in the deepest corners).
+- **Wash.** Colour is translucent watercolour that misses the line by a pixel or two, with a pooled darker edge
+  and a cached granulation texture. Night is a cool wash over the paper, never black or navy.
+- **Palette.** Paper `#efe4c8`, foxed edge `#d9c49a`, iron-gall ink `#2a1d14`, sepia `#9a6a3c`,
+  midnight wash `#5d7186`, lamplight `#f2b84b`, one rust-red accent `#a5432f`, verdigris brass `#5f8f7c`.
+- **Lettering.** `letters.ts` has broad-nib capitals (centreline glyphs dragged by a 30-degree nib) for the logo,
+  room names, Roman numerals and Odo's corrections, and a typewriter (`"Courier New"` stack) for every message,
+  note and menu. The pointing hand (manicule) and the ink-hand cursor are drawn as paths.
+- **Rooms.** `room-kit.ts` lays out each room in one-point perspective (`Persp`), with plank, wallpaper or stone
+  walls, converging floorboards with nail dots, ceiling beams, clocks with hand-drawn numerals and lamplight that
+  warms the paper. Hotspots are part of the drawing; their rectangles come from the same geometry.
+- **Page furniture.** Room name top-left, `points: 350` top-right, eight hand-ruled inventory boxes and a
+  typewritten message slip (typed out letter by letter) along the bottom, `hint` and `sound` as underlined words.
+  Close-ups are a separate sheet with a paper clip that slides over the room. Finishing a room stamps a rust wax seal.
+- **Title.** A leaning clock tower at two minutes to midnight over the inked rooftops of Lowmarsh, Wren's candle in
+  the one lit window. The menu is a pinned paper note: begin / continue / rooms (padlocked boxes) / more games
+  (back to the portal at `../`) / sound. The portal icon is cropped to the clock face, lit window and moon via
+  `thumbCrop` in `portal/games.json`.
 
 ## Files
 
-- `game.ts`: scenes, input, inventory, saves, UI (speech bubble, inventory shelf, cards, title and ending).
+- `game.ts`: scenes, input, inventory, saves, the page HUD, title menu, story and room cards, the roof ending.
 - `room-workshop.ts`, `room-parlour.ts`, `room-starroom.ts`: hotspots, puzzle logic, hints and art for each room.
-- `items.ts`: item icons and the combination table.
-- `flash-art.ts`: the crew's Flash-era drawing kit plus this game's additions (ink, slabs, coin buttons).
-- `art.ts`: room helpers (walls, boards, clocks, cogs, close-up frame). `wren.ts`: Wren, the hero.
-  `scenery.ts`: the title's town and tower, and the rooftop ending.
+- `room-kit.ts`: perspective rooms, clock faces and hands, gears, rain, lamplight, notes.
+- `ink.ts`: the pen, the brush and the paper. `letters.ts`: nib capitals, typewriter text, pointing hands.
+- `items.ts`: item doodles and the combination table. `wren.ts`: Wren and the sketch of Odo.
+- `scenery.ts`: the title's tower and town, and the rooftop ending.
