@@ -4,30 +4,46 @@ import { createStore } from '@shared/storage';
 import { createLoop, type Loop } from '@shared/loop';
 import { exposeTestHooks } from '@shared/harness';
 import { LEVELS } from './levels';
-import { EMBER_R, segCross, segDist, World, WORLD_H, WORLD_W, type LoseReason, type Rope, type Solid } from './physics';
+import { EMBER_R, segCross, segDist, World, WORLD_H, WORLD_W, type LoseReason, type Move, type Rope, type Solid } from './physics';
 import {
   drawAnchor,
   drawCord,
   drawEmber,
+  drawGlow,
   drawHearth,
   drawIce,
-  drawPool,
+  drawNeedle,
+  drawPoolSurface,
+  drawPuff,
   drawSpark,
   drawSpring,
-  drawThorns,
-  drawVentBase,
-  drawWall,
-  makeGlowSprite,
-  paintBackdrop,
-  PALETTE,
+  paintPoolBasin,
+  paintSheet,
+  paintThorns,
+  paintVent,
+  paintWall,
+  paperFire,
+  type Mood,
 } from './art';
+import { paintTitle, paintSelect, paintDesk, paintSplash, PATH, titleCords } from './scenes';
+import { drawNote, drawTag, flameSlots, hitTag, invalidate, makeNote, makeTag, medallion, nudge, paintRail, updateTag, type Tag } from './ui';
+import { canvas, clamp, INK, pencilText, tape, UI_FONT, paperPiece, cutOutline, type Pt } from './paper';
 
 const SLUG = 'ember-errand';
 const TITLE = 'Ember Errand';
 const POINTS_PER_LEVEL = 100;
 const POINTS_PER_SPARK = 50;
 
-type Scene = 'title' | 'select' | 'playing' | 'won' | 'lost' | 'complete';
+/** The level sheet sits right of the 64 px rail, scaled to fit with a margin of desk around it. */
+const S = 0.9;
+const OX = 80;
+const OY = 44;
+const SW = WORLD_W * S;
+const SH = WORLD_H * S;
+const STAGE_W = 960;
+const STAGE_H = 600;
+
+type Scene = 'splash' | 'title' | 'select' | 'playing' | 'won' | 'lost' | 'complete';
 
 interface Save {
   unlocked: number;
@@ -45,7 +61,7 @@ interface Particle {
   size: number;
   color: string;
   gravity: number;
-  kind: 'dot' | 'shard' | 'steam' | 'snow';
+  kind: 'bit' | 'shard' | 'puff' | 'snow';
   rot: number;
 }
 
@@ -61,28 +77,35 @@ const LOSE_TEXT: Record<LoseReason, string> = {
   stuck: 'The ember ran out of road',
 };
 
+type NoteSprite = ReturnType<typeof makeNote>;
+
 let cleanup: (() => void) | null = null;
 
 export function mount(el: HTMLElement): void {
   unmount();
 
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-  const canvas = document.createElement('canvas');
-  canvas.width = WORLD_W * dpr;
-  canvas.height = WORLD_H * dpr;
-  canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', `${TITLE} game canvas`);
-  el.append(canvas);
-  canvas.focus();
-  const ctx = canvas.getContext('2d')!;
+  const cv = document.createElement('canvas');
+  cv.width = STAGE_W * dpr;
+  cv.height = STAGE_H * dpr;
+  cv.tabIndex = 0;
+  cv.setAttribute('aria-label', `${TITLE} game canvas`);
+  el.append(cv);
+  cv.focus();
+  const ctx = cv.getContext('2d')!;
 
-  const backdrop = document.createElement('canvas');
-  backdrop.width = WORLD_W * dpr;
-  backdrop.height = WORLD_H * dpr;
-  const bctx = backdrop.getContext('2d')!;
-  bctx.scale(dpr, dpr);
-  paintBackdrop(bctx);
-  const glow = makeGlowSprite();
+  /** One full-stage offscreen layer, repainted only when the scene or level changes. */
+  const layer = canvas(STAGE_W * dpr, STAGE_H * dpr);
+  const lctx = layer.getContext('2d')!;
+  let layerKey = '';
+  function paintLayer(key: string, fn: (c: CanvasRenderingContext2D) => void): void {
+    if (layerKey === key) return;
+    layerKey = key;
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, layer.width, layer.height);
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fn(lctx);
+  }
 
   const keys = new Keyboard();
   const p1 = keys.player(SINGLE_PLAYER);
@@ -92,9 +115,10 @@ export function mount(el: HTMLElement): void {
   save.unlocked = Math.max(1, Math.min(LEVELS.length, Math.floor(save.unlocked) || 1));
   if (!Array.isArray(save.sparks)) save.sparks = [];
 
-  let scene: Scene = 'title';
+  let scene: Scene = 'splash';
   let sceneTime = 0;
   let time = 0;
+  let frame = 0;
   let levelIndex = Math.min(save.unlocked, LEVELS.length) - 1;
   let cursor = levelIndex;
   let world = new World(LEVELS[levelIndex]);
@@ -104,11 +128,122 @@ export function mount(el: HTMLElement): void {
   let shake = 0;
   let springSquash = new Map<Solid, number>();
   let lastScore = 0;
+  let help = false;
+  let demo: { moves: Move[]; i: number; done: number } | null = null;
+  let lostAt = { x: 0, y: 0 };
   const particles: Particle[] = [];
   const snow: Particle[] = [];
-  for (let i = 0; i < 70; i++) snow.push(makeSnow(true));
+  for (let i = 0; i < 46; i++) snow.push(makeSnow(true));
 
-  const pointer = { x: 0, y: 0, down: false, lastX: 0, lastY: 0, active: false };
+  const pointer = { x: 0, y: 0, down: false, active: false };
+  const notes = new Map<string, NoteSprite>();
+  function note(key: string, make: () => NoteSprite): NoteSprite {
+    let n = notes.get(key);
+    if (!n) {
+      n = make();
+      notes.set(key, n);
+    }
+    return n;
+  }
+
+  // ------------------------------------------------------------ tags
+
+  const titleTags: Tag[] = [
+    makeTag('play', 'Light the way', 44, 286, { size: 22, h: 44, str: 18, color: '#f7efd9' }),
+    makeTag('help', 'How to play', 52, 352, { str: 16, color: '#e9f0f5' }),
+    makeTag('more', 'More games', 40, 414, { str: 16, color: '#f6e6df' }),
+  ];
+  const bellTitle = makeTag('sound', 'sound', 914, 6, { vertical: true, w: 46, h: 52, str: 10, icon: sfx.isMuted ? 'bell-off' : 'bell' });
+  const selectTags: Tag[] = [
+    makeTag('back', 'Title', 30, 14, { str: 12, size: 16, color: '#e9f0f5' }),
+    makeTag('more', 'More games', 740, 14, { str: 12, size: 16, color: '#f6e6df' }),
+  ];
+  const bellSelect = makeTag('sound', 'sound', 914, 6, { vertical: true, w: 46, h: 52, str: 10, icon: sfx.isMuted ? 'bell-off' : 'bell' });
+  const railTags: Tag[] = [
+    makeTag('num', 'hearth', 32, 14, { vertical: true, w: 50, h: 66, str: 10, number: 1 }),
+    makeTag('retry', 'retry', 32, 104, { vertical: true, w: 50, h: 60, str: 12, icon: 'retry' }),
+    makeTag('solution', 'solution', 32, 188, { vertical: true, w: 52, h: 60, str: 12, icon: 'solution', color: '#e9f0f5' }),
+    makeTag('menu', 'hearths', 32, 272, { vertical: true, w: 50, h: 60, str: 12, icon: 'menu' }),
+    makeTag('sound', 'sound', 32, 356, { vertical: true, w: 50, h: 60, str: 12, icon: sfx.isMuted ? 'bell-off' : 'bell', color: '#f6e6df' }),
+  ];
+  let endTags: Tag[] = [];
+  const allBells = [bellTitle, bellSelect, railTags[4]];
+
+  let titleFocus = 0;
+
+  function sceneTags(): Tag[] {
+    switch (scene) {
+      case 'title':
+        return help ? [] : [...titleTags, bellTitle];
+      case 'select':
+        return [...selectTags, bellSelect];
+      case 'playing':
+        return railTags;
+      case 'won':
+      case 'lost':
+      case 'complete':
+        return [...railTags, ...endTags];
+      default:
+        return [];
+    }
+  }
+
+  function toggleSound(): void {
+    const muted = sfx.toggleMuted();
+    for (const b of allBells) {
+      b.icon = muted ? 'bell-off' : 'bell';
+      invalidate(b);
+      nudge(b, 4);
+    }
+    if (!muted) sfx.sequence([1568, 2093], 0.07, { type: 'sine', volume: 0.12 });
+  }
+
+  function rustle(): void {
+    sfx.noise({ duration: 0.07, filterFreq: 2600, filterTo: 1200, volume: 0.07 });
+  }
+
+  function moreGames(): void {
+    window.location.href = '../';
+  }
+
+  function pressTag(t: Tag): void {
+    nudge(t, 5);
+    rustle();
+    switch (t.id) {
+      case 'play':
+        goSelect();
+        break;
+      case 'help':
+        help = true;
+        break;
+      case 'more':
+        moreGames();
+        break;
+      case 'sound':
+        toggleSound();
+        break;
+      case 'back':
+        setScene('title');
+        break;
+      case 'retry':
+      case 'num':
+        startLevel(levelIndex);
+        break;
+      case 'solution':
+        startLevel(levelIndex);
+        demo = { moves: [...LEVELS[levelIndex].solution].sort((a, b) => a[0] - b[0]), i: 0, done: 0 };
+        break;
+      case 'menu':
+      case 'hearths':
+        goSelect(levelIndex);
+        break;
+      case 'next':
+        advance();
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ state
 
   function totalScore(): number {
     let s = 0;
@@ -123,6 +258,12 @@ export function mount(el: HTMLElement): void {
   function setScene(next: Scene): void {
     scene = next;
     sceneTime = 0;
+    if (next === 'title') help = false;
+  }
+
+  function goSelect(at?: number): void {
+    cursor = at ?? Math.min(save.unlocked, LEVELS.length) - 1;
+    setScene('select');
   }
 
   function startLevel(i: number): void {
@@ -132,8 +273,13 @@ export function mount(el: HTMLElement): void {
     selKey = '';
     stillTime = 0;
     hearthLit = 0;
+    demo = null;
     springSquash = new Map();
     particles.length = 0;
+    if (railTags[0].number !== levelIndex + 1) {
+      railTags[0].number = levelIndex + 1;
+      invalidate(railTags[0]);
+    }
     setScene('playing');
   }
 
@@ -153,26 +299,33 @@ export function mount(el: HTMLElement): void {
     else world.shatter(t.index);
   }
 
-  function burst(x: number, y: number, n: number, color: string, speed: number, kind: Particle['kind'] = 'dot', gravity = 500): void {
+  function burst(x: number, y: number, n: number, color: string, speed: number, kind: Particle['kind'] = 'bit', gravity = 500): void {
     for (let i = 0; i < n && particles.length < 400; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.3 + Math.random() * 0.7);
       const max = 0.5 + Math.random() * 0.6;
-      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, life: max, max, size: 1.5 + Math.random() * 2.5, color, gravity, kind, rot: Math.random() * 6 });
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, life: max, max, size: 2 + Math.random() * 3, color, gravity, kind, rot: Math.random() * 6 });
+    }
+  }
+
+  function puff(x: number, y: number, n: number, size = 9, rise = -40): void {
+    for (let i = 0; i < n && particles.length < 400; i++) {
+      const max = 0.9 + Math.random() * 0.6;
+      particles.push({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 8, vx: (Math.random() - 0.5) * 50, vy: rise - Math.random() * 40, life: max, max, size: size * (0.7 + Math.random() * 0.6), color: '', gravity: 0, kind: 'puff', rot: Math.floor(Math.random() * 3) });
     }
   }
 
   function makeSnow(anywhere: boolean): Particle {
-    return { x: Math.random() * WORLD_W, y: anywhere ? Math.random() * WORLD_H : -10, vx: 0, vy: 18 + Math.random() * 28, life: 1, max: 1, size: 1 + Math.random() * 2, color: '', gravity: 0, kind: 'snow', rot: Math.random() * 6 };
+    return { x: Math.random() * STAGE_W, y: anywhere ? Math.random() * STAGE_H : -10, vx: 0, vy: 16 + Math.random() * 22, life: 1, max: 1, size: 1.4 + Math.random() * 2.2, color: '', gravity: 0, kind: 'snow', rot: Math.random() * 6 };
   }
 
   function handleEvents(): void {
     for (const e of world.events) {
       switch (e.type) {
         case 'cut':
-          sfx.noise({ duration: 0.08, filterFreq: 5000, filterTo: 1800, volume: 0.25 });
-          sfx.tone({ freq: 1300, slideTo: 700, duration: 0.07, type: 'triangle', volume: 0.12 });
-          burst(e.x, e.y, 10, '#c99a63', 120, 'dot', 300);
+          sfx.noise({ duration: 0.06, filterFreq: 6500, filterTo: 2500, volume: 0.22 });
+          sfx.tone({ freq: 900, slideTo: 1500, duration: 0.05, type: 'triangle', volume: 0.07 });
+          burst(e.x, e.y, 10, INK.wool, 110, 'bit', 300);
           break;
         case 'shatter': {
           sfx.noise({ duration: 0.25, filterFreq: 6000, filterTo: 900, volume: 0.3 });
@@ -184,29 +337,18 @@ export function mount(el: HTMLElement): void {
             const lx = (Math.random() - 0.5) * e.w;
             const ly = (Math.random() - 0.5) * e.h;
             const max = 0.7 + Math.random() * 0.5;
-            particles.push({
-              x: e.x + lx * c - ly * s,
-              y: e.y + lx * s + ly * c,
-              vx: (Math.random() - 0.5) * 220,
-              vy: -Math.random() * 180,
-              life: max,
-              max,
-              size: 3 + Math.random() * 5,
-              color: 'rgba(190,240,255,0.9)',
-              gravity: 900,
-              kind: 'shard',
-              rot: Math.random() * 6,
-            });
+            particles.push({ x: e.x + lx * c - ly * s, y: e.y + lx * s + ly * c, vx: (Math.random() - 0.5) * 220, vy: -Math.random() * 180, life: max, max, size: 4 + Math.random() * 6, color: INK.ice, gravity: 900, kind: 'shard', rot: Math.random() * 6 });
           }
           shake = Math.max(shake, 3);
           break;
         }
         case 'spark':
           sfx.sequence([1318, 1760, 2349], 0.05, { type: 'sine', volume: 0.14 });
-          burst(e.x, e.y, 14, '#fff2a8', 160, 'dot', 100);
+          burst(e.x, e.y, 12, INK.emberHeart, 150, 'bit', 120);
           break;
         case 'bounce': {
-          sfx.tone({ freq: 180, slideTo: 520, duration: 0.18, type: 'sine', volume: 0.3 });
+          sfx.tone({ freq: 140, slideTo: 420, duration: 0.16, type: 'sine', volume: 0.3 });
+          sfx.noise({ duration: 0.05, filterFreq: 500, volume: 0.1 });
           let best: Solid | null = null;
           let bd = Infinity;
           for (const s of world.solids) {
@@ -221,13 +363,18 @@ export function mount(el: HTMLElement): void {
           break;
         }
         case 'thud':
-          if (e.speed > 260) sfx.noise({ duration: 0.06, filterFreq: 600, volume: Math.min(0.25, e.speed / 3000) });
-          burst(e.x, e.y + EMBER_R, 4, '#ffb347', 60, 'dot', 300);
+          if (e.speed > 260) sfx.noise({ duration: 0.05, filterFreq: 700, volume: Math.min(0.22, e.speed / 3000) });
+          burst(e.x, e.y + EMBER_R, 4, INK.ember, 60, 'bit', 300);
           break;
         case 'win':
-          onWin();
+          if (demo) {
+            demo.done = time;
+            hearthLit = 0.01;
+            sfx.sequence([523, 659, 784], 0.09, { type: 'triangle', volume: 0.18 });
+          } else onWin();
           break;
         case 'lose':
+          if (demo) demo.done = time;
           onLose(e.reason, e.x, e.y);
           break;
       }
@@ -244,23 +391,37 @@ export function mount(el: HTMLElement): void {
     persist();
     lastScore = POINTS_PER_LEVEL + world.sparksTaken * POINTS_PER_SPARK;
     hearthLit = 0.01;
-    burst(world.hearth.x, world.hearth.y, 40, '#ffcf6b', 260, 'dot', 200);
-    sfx.sequence([523, 659, 784, 1046], 0.09, { type: 'triangle', volume: 0.25 });
-    sfx.noise({ duration: 0.7, filterFreq: 900, filterTo: 300, volume: 0.12, delay: 0.05 });
+    burst(world.hearth.x, world.hearth.y - 10, 30, INK.ember, 240, 'bit', 200);
+    sfx.noise({ duration: 0.5, filterFreq: 700, filterTo: 2400, volume: 0.16 });
+    sfx.sequence([523, 659, 784, 1046], 0.09, { type: 'triangle', volume: 0.24 });
+    const last = levelIndex + 1 >= LEVELS.length;
+    endTags = [
+      makeTag('next', last ? 'The last hearth...' : 'Next hearth', 430, 440, { size: 20, h: 40, str: 14, color: '#f7efd9' }),
+      makeTag('retry', 'Replay', 640, 446, { size: 16, str: 12, color: '#e9f0f5' }),
+      makeTag('hearths', 'Hearths', 250, 446, { size: 16, str: 12, color: '#f6e6df' }),
+    ];
     setScene('won');
   }
 
   function onLose(reason: LoseReason, x: number, y: number): void {
+    lostAt = { x: clamp(x, 20, WORLD_W - 20), y: clamp(y, 20, WORLD_H - 30) };
     if (reason === 'water') {
       sfx.noise({ duration: 0.6, filterFreq: 3000, filterTo: 400, volume: 0.3 });
-      for (let i = 0; i < 16; i++) particles.push({ x: x + (Math.random() - 0.5) * 20, y, vx: (Math.random() - 0.5) * 40, vy: -40 - Math.random() * 60, life: 1.2, max: 1.2, size: 6 + Math.random() * 6, color: 'rgba(220,230,255,0.5)', gravity: -20, kind: 'steam', rot: 0 });
+      puff(lostAt.x, lostAt.y, 8, 10, -70);
     } else if (reason === 'thorns') {
-      sfx.tone({ freq: 300, slideTo: 90, duration: 0.35, type: 'sawtooth', volume: 0.18 });
-      burst(x, y, 24, '#ff9a55', 200);
+      sfx.tone({ freq: 300, slideTo: 90, duration: 0.35, type: 'sawtooth', volume: 0.16 });
+      burst(x, y, 20, INK.ember, 200);
+      puff(lostAt.x, lostAt.y, 3, 7);
     } else {
-      sfx.tone({ freq: 400, slideTo: 120, duration: 0.5, type: 'triangle', volume: 0.2 });
+      sfx.tone({ freq: 420, slideTo: 140, duration: 0.5, type: 'triangle', volume: 0.18 });
+      puff(lostAt.x, lostAt.y, 6, 9);
     }
-    shake = 5;
+    shake = 4;
+    if (demo) return;
+    endTags = [
+      makeTag('retry', 'Try again', 430, 360, { size: 20, h: 40, str: 14, color: '#f7efd9' }),
+      makeTag('hearths', 'Hearths', 610, 366, { size: 16, str: 12, color: '#f6e6df' }),
+    ];
     setScene('lost');
   }
 
@@ -288,7 +449,7 @@ export function mount(el: HTMLElement): void {
       if (Math.abs(lx) <= s.w / 2 + 6 && Math.abs(ly) <= s.h / 2 + 6) return t;
     }
     let best: Target | null = null;
-    let bd = 12;
+    let bd = 13;
     for (const t of list) {
       if (t.kind !== 'rope') continue;
       const r = world.ropes[t.index];
@@ -316,109 +477,156 @@ export function mount(el: HTMLElement): void {
     return best;
   }
 
-  function toWorld(ev: PointerEvent): { x: number; y: number } {
-    const rect = canvas.getBoundingClientRect();
-    return { x: ((ev.clientX - rect.left) / rect.width) * WORLD_W, y: ((ev.clientY - rect.top) / rect.height) * WORLD_H };
+  function toStage(ev: PointerEvent): { x: number; y: number } {
+    const rect = cv.getBoundingClientRect();
+    return { x: ((ev.clientX - rect.left) / rect.width) * STAGE_W, y: ((ev.clientY - rect.top) / rect.height) * STAGE_H };
   }
+  const toWorld = (p: { x: number; y: number }) => ({ x: (p.x - OX) / S, y: (p.y - OY) / S });
+  const inSheet = (p: { x: number; y: number }) => p.x >= OX && p.x <= OX + SW && p.y >= OY && p.y <= OY + SH;
 
   const onPointerDown = (ev: PointerEvent) => {
-    canvas.focus();
-    const p = toWorld(ev);
-    pointer.x = pointer.lastX = p.x;
-    pointer.y = pointer.lastY = p.y;
+    cv.focus();
+    const p = toStage(ev);
+    pointer.x = p.x;
+    pointer.y = p.y;
     pointer.down = true;
     pointer.active = true;
-    if (scene === 'title') {
-      setScene('select');
-      cursor = Math.min(save.unlocked, LEVELS.length) - 1;
+    if (scene === 'splash') return setScene('title');
+    if (scene === 'title' && help) {
+      help = false;
       return;
+    }
+    for (const t of sceneTags()) {
+      if (hitTag(t, p.x, p.y)) return pressTag(t);
     }
     if (scene === 'select') {
-      const i = tileAt(p.x, p.y);
+      const i = nodeAt(p.x, p.y);
       if (i >= 0 && i < save.unlocked) startLevel(i);
+      else if (i >= 0) lockedBuzz();
       return;
     }
-    if (scene === 'won') return advance();
-    if (scene === 'lost') return startLevel(levelIndex);
-    if (scene === 'complete') return setScene('select');
-    if (scene === 'playing') {
-      if (p.y < 44 && p.x > WORLD_W - 150) return startLevel(levelIndex);
-      const t = targetAt(p.x, p.y);
-      if (t) act(t, t.kind === 'rope' ? ropeSegAt(world.ropes[t.index], p.x, p.y) : undefined);
+    if (scene === 'complete') return goSelect();
+    if (scene === 'playing' && demo && inSheet(p)) return startLevel(levelIndex);
+    if (scene === 'playing' && !demo && inSheet(p)) {
+      const w = toWorld(p);
+      const t = targetAt(w.x, w.y);
+      if (t) act(t, t.kind === 'rope' ? ropeSegAt(world.ropes[t.index], w.x, w.y) : undefined);
     }
   };
   const onPointerMove = (ev: PointerEvent) => {
-    const p = toWorld(ev);
+    const p = toStage(ev);
     pointer.active = true;
-    if (pointer.down && scene === 'playing') cutAlong(pointer.x, pointer.y, p.x, p.y);
-    pointer.lastX = pointer.x;
-    pointer.lastY = pointer.y;
+    if (pointer.down && scene === 'playing' && !demo) {
+      const a = toWorld(pointer);
+      const b = toWorld(p);
+      cutAlong(a.x, a.y, b.x, b.y);
+    }
     pointer.x = p.x;
     pointer.y = p.y;
-    if (scene === 'playing') {
-      const t = targetAt(p.x, p.y);
+    if (scene === 'playing' && inSheet(p)) {
+      const w = toWorld(p);
+      const t = targetAt(w.x, w.y);
       if (t) selKey = keyOf(t);
     }
     if (scene === 'select') {
-      const i = tileAt(p.x, p.y);
-      if (i >= 0) cursor = i;
+      const i = nodeAt(p.x, p.y);
+      if (i >= 0 && i !== cursor) {
+        cursor = i;
+        sfx.tone({ freq: 880, duration: 0.03, type: 'sine', volume: 0.04 });
+      }
     }
   };
   const onPointerUp = () => {
     pointer.down = false;
   };
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
+  const onPointerLeave = () => {
+    pointer.active = false;
+  };
+  cv.addEventListener('pointerdown', onPointerDown);
+  cv.addEventListener('pointermove', onPointerMove);
+  cv.addEventListener('pointerleave', onPointerLeave);
   window.addEventListener('pointerup', onPointerUp);
 
-  const TILE = { cols: 5, w: 132, h: 74, gap: 14, top: 140 };
-  function tileRect(i: number): [number, number, number, number] {
-    const col = i % TILE.cols;
-    const row = Math.floor(i / TILE.cols);
-    const totalW = TILE.cols * TILE.w + (TILE.cols - 1) * TILE.gap;
-    return [(WORLD_W - totalW) / 2 + col * (TILE.w + TILE.gap), TILE.top + row * (TILE.h + TILE.gap), TILE.w, TILE.h];
-  }
-  function tileAt(x: number, y: number): number {
-    for (let i = 0; i < LEVELS.length; i++) {
-      const [tx, ty, tw, th] = tileRect(i);
-      if (x >= tx && x <= tx + tw && y >= ty && y <= ty + th) return i;
-    }
+  function nodeAt(x: number, y: number): number {
+    for (let i = 0; i < PATH.length; i++) if (Math.hypot(PATH[i][0] - x, PATH[i][1] - 14 - y) < 34) return i;
     return -1;
   }
 
-  function advance(): void {
-    if (levelIndex + 1 >= LEVELS.length) setScene('complete');
-    else startLevel(levelIndex + 1);
+  /** Arrow navigation on the winding path: the nearest hearth roughly in the pressed direction. */
+  function moveCursor(dx: number, dy: number): void {
+    const [cx, cy] = PATH[cursor];
+    let best = -1;
+    let bs = Infinity;
+    for (let i = 0; i < PATH.length; i++) {
+      if (i === cursor) continue;
+      const vx = PATH[i][0] - cx;
+      const vy = PATH[i][1] - cy;
+      const along = vx * dx + vy * dy;
+      if (along <= 8) continue;
+      const across = Math.abs(vx * dy - vy * dx);
+      const score = along + across * 2.2;
+      if (score < bs) {
+        bs = score;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      cursor = best;
+      sfx.tone({ freq: 880, duration: 0.03, type: 'sine', volume: 0.05 });
+    }
   }
+
+  function lockedBuzz(): void {
+    sfx.tone({ freq: 170, duration: 0.12, type: 'square', volume: 0.08 });
+  }
+
+  function advance(): void {
+    if (levelIndex + 1 >= LEVELS.length) {
+      endTags = [makeTag('hearths', 'Back to the hearths', 400, 470, { size: 18, str: 14, color: '#f7efd9' })];
+      setScene('complete');
+    } else startLevel(levelIndex + 1);
+  }
+
+  // ------------------------------------------------------------ update
 
   const loop: Loop = createLoop({
     update(dt) {
       time += dt;
+      frame++;
       sceneTime += dt;
-      if (keys.wasPressed('KeyM')) sfx.toggleMuted();
+      if (keys.wasPressed('KeyM')) toggleSound();
+      for (const t of sceneTags()) updateTag(t, dt, pointer.x, pointer.y, pointer.active);
 
-      if (scene === 'title') {
-        if (p1.wasPressed('action')) {
-          sfx.sequence([392, 523, 659], 0.08, { type: 'triangle', volume: 0.2 });
-          cursor = Math.min(save.unlocked, LEVELS.length) - 1;
-          setScene('select');
+      if (scene === 'splash') {
+        if (sceneTime > 1.7 || p1.wasPressed('action') || keys.wasPressed('Escape')) setScene('title');
+      } else if (scene === 'title') {
+        if (help) {
+          if (p1.wasPressed('action') || keys.wasPressed('Escape')) help = false;
+        } else {
+          if (p1.wasPressed('up')) titleFocus = (titleFocus + titleTags.length - 1) % titleTags.length;
+          if (p1.wasPressed('down')) titleFocus = (titleFocus + 1) % titleTags.length;
+          titleTags.forEach((t, i) => (t.focus = i === titleFocus && titleFocus > 0));
+          if (p1.wasPressed('action')) {
+            sfx.sequence([392, 523, 659], 0.08, { type: 'triangle', volume: 0.2 });
+            pressTag(titleTags[titleFocus]);
+          }
         }
       } else if (scene === 'select') {
-        const cols = TILE.cols;
-        let moved = false;
-        if (p1.wasPressed('left')) (cursor = Math.max(0, cursor - 1)), (moved = true);
-        if (p1.wasPressed('right')) (cursor = Math.min(LEVELS.length - 1, cursor + 1)), (moved = true);
-        if (p1.wasPressed('up')) (cursor = Math.max(0, cursor - cols)), (moved = true);
-        if (p1.wasPressed('down')) (cursor = Math.min(LEVELS.length - 1, cursor + cols)), (moved = true);
-        if (moved) sfx.tone({ freq: 660, duration: 0.04, type: 'square', volume: 0.06 });
+        if (p1.wasPressed('left')) moveCursor(-1, 0);
+        if (p1.wasPressed('right')) moveCursor(1, 0);
+        if (p1.wasPressed('up')) moveCursor(0, -1);
+        if (p1.wasPressed('down')) moveCursor(0, 1);
         if (p1.wasPressed('action')) {
           if (cursor < save.unlocked) startLevel(cursor);
-          else sfx.tone({ freq: 160, duration: 0.12, type: 'square', volume: 0.1 });
+          else lockedBuzz();
         }
         if (keys.wasPressed('Escape')) setScene('title');
       } else if (scene === 'playing') {
         const list = targets();
-        if (list.length) {
+        if (demo) {
+          while (demo.i < demo.moves.length && demo.moves[demo.i][0] <= world.tick) world.apply(demo.moves[demo.i++]);
+          if (demo.done && time - demo.done > 1.6) startLevel(levelIndex);
+        } else if (list.length) {
           let k = list.findIndex((t) => keyOf(t) === selKey);
           if (k < 0) k = 0;
           if (p1.wasPressed('left') || p1.wasPressed('up')) k = (k + list.length - 1) % list.length;
@@ -427,29 +635,31 @@ export function mount(el: HTMLElement): void {
           if (p1.wasPressed('action')) act(list[k]);
         }
         if (keys.wasPressed('KeyR')) startLevel(levelIndex);
-        else if (keys.wasPressed('Escape')) setScene('select');
-        else {
+        else if (keys.wasPressed('Escape')) goSelect(levelIndex);
+        else if (scene === 'playing') {
           world.step();
           handleEvents();
           const v = Math.hypot(world.ember.x - world.prev.x, world.ember.y - world.prev.y) / dt;
           stillTime = v < 8 ? stillTime + dt : 0;
-          if (Math.random() < 0.35) {
-            particles.push({ x: world.ember.x + (Math.random() - 0.5) * 8, y: world.ember.y - 4, vx: (Math.random() - 0.5) * 30, vy: -40 - Math.random() * 40, life: 0.6, max: 0.6, size: 1.5 + Math.random() * 1.5, color: Math.random() < 0.5 ? '#ffcf6b' : '#ff7a2c', gravity: -30, kind: 'dot', rot: 0 });
-          }
+          if (frame % 9 === 0 && world.outcome === 'running') burst(world.ember.x + (Math.random() - 0.5) * 8, world.ember.y - EMBER_R, 1, INK.ember, 30, 'bit', -60);
         }
+        if (hearthLit > 0) hearthLit = Math.min(1, hearthLit + dt * 2.5);
       } else if (scene === 'won') {
-        hearthLit = Math.min(1, hearthLit + dt * 2);
-        if (sceneTime > 0.4) {
+        hearthLit = Math.min(1, hearthLit + dt * 2.5);
+        world.step();
+        world.events.length = 0;
+        if (sceneTime > 0.5) {
           if (p1.wasPressed('action')) advance();
           else if (keys.wasPressed('KeyR')) startLevel(levelIndex);
-          else if (keys.wasPressed('Escape')) setScene('select');
+          else if (keys.wasPressed('Escape')) goSelect(levelIndex);
         }
       } else if (scene === 'lost') {
-        if (sceneTime > 0.3 && (p1.wasPressed('action') || keys.wasPressed('KeyR'))) startLevel(levelIndex);
-        else if (keys.wasPressed('Escape')) setScene('select');
+        world.step();
+        world.events.length = 0;
+        if (sceneTime > 0.35 && (p1.wasPressed('action') || keys.wasPressed('KeyR'))) startLevel(levelIndex);
+        else if (keys.wasPressed('Escape')) goSelect(levelIndex);
       } else if (scene === 'complete') {
-        if (sceneTime > 0.6 && p1.wasPressed('action')) setScene('select');
-        if (Math.random() < 0.2) burst(Math.random() * WORLD_W, 120 + Math.random() * 200, 10, Math.random() < 0.5 ? '#ffcf6b' : '#ff8a3c', 160, 'dot', 120);
+        if (sceneTime > 0.6 && (p1.wasPressed('action') || keys.wasPressed('Escape'))) goSelect();
       }
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -462,20 +672,21 @@ export function mount(el: HTMLElement): void {
         p.vy += p.gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.rot += dt * 4;
+        if (p.kind !== 'puff') p.rot += dt * 4;
       }
       if (scene === 'playing' || scene === 'won' || scene === 'lost') {
         for (const v of world.def.vents ?? []) {
-          if (Math.random() < 0.12 + v[2] / 1500) {
-            const max = 1.4;
-            particles.push({ x: v[0] + Math.random() * v[2], y: v[1] + v[3] - 10, vx: (Math.random() - 0.5) * 16, vy: -110 - Math.random() * 80, life: max * Math.min(1, v[3] / 400), max, size: 8 + Math.random() * 10, color: 'rgba(255,230,210,0.10)', gravity: 0, kind: 'steam', rot: 0 });
+          if (Math.random() < 0.05 + v[2] / 3000) {
+            const max = 1.6 * Math.min(1, v[3] / 380);
+            particles.push({ x: v[0] + 8 + Math.random() * (v[2] - 16), y: v[1] + v[3] - 16, vx: (Math.random() - 0.5) * 12, vy: -95 - Math.random() * 60, life: max, max, size: 6 + Math.random() * 6, color: '', gravity: 0, kind: 'puff', rot: Math.floor(Math.random() * 3) });
           }
         }
       }
       for (const s of snow) {
         s.y += s.vy * dt;
-        s.x += Math.sin(time * 0.8 + s.rot) * 12 * dt;
-        if (s.y > WORLD_H + 5) Object.assign(s, makeSnow(false));
+        s.x += Math.sin(time * 0.8 + s.rot) * 10 * dt;
+        s.rot += dt * 0.7;
+        if (s.y > STAGE_H + 5) Object.assign(s, makeSnow(false));
       }
       for (const [k, v] of springSquash) springSquash.set(k, Math.max(0, v - dt * 5));
       shake = Math.max(0, shake - dt * 20);
@@ -483,11 +694,22 @@ export function mount(el: HTMLElement): void {
     },
     render() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.drawImage(backdrop, 0, 0, WORLD_W, WORLD_H);
-      if (scene === 'title') drawTitle();
+      if (scene === 'splash') {
+        paintLayer('splash', paintSplash);
+        ctx.drawImage(layer, 0, 0, STAGE_W, STAGE_H);
+        ctx.fillStyle = `rgba(243,241,234,${clamp((sceneTime - 1.35) * 3, 0, 1)})`;
+        ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      } else if (scene === 'title') drawTitle();
       else if (scene === 'select') drawSelect();
       else {
+        paintLayer(`level${levelIndex}`, paintLevel);
+        ctx.drawImage(layer, 0, 0, STAGE_W, STAGE_H);
         ctx.save();
+        ctx.beginPath();
+        ctx.rect(OX, OY, SW, SH);
+        ctx.clip();
+        ctx.translate(OX, OY);
+        ctx.scale(S, S);
         if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
         drawWorld();
         ctx.restore();
@@ -497,30 +719,62 @@ export function mount(el: HTMLElement): void {
         if (scene === 'complete') drawComplete();
       }
       drawSnow();
+      if (pointer.active && scene !== 'splash') drawNeedle(ctx, pointer.x, pointer.y, time, pointer.down);
     },
   });
 
-  function drawSnow(): void {
-    ctx.fillStyle = 'rgba(240,246,255,0.75)';
-    for (const s of snow) {
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  // ------------------------------------------------------------ painting
+
+  function paintLevel(c: CanvasRenderingContext2D): void {
+    paintDesk(c, levelIndex);
+    paintRail(c, 0, 0, 64, STAGE_H);
+    c.save();
+    c.shadowColor = 'rgba(20,30,45,0.35)';
+    c.shadowBlur = 8;
+    c.shadowOffsetX = 3;
+    c.shadowOffsetY = 4;
+    c.fillStyle = INK.paper;
+    c.fillRect(OX, OY, SW, SH);
+    c.restore();
+    c.save();
+    c.beginPath();
+    c.rect(OX, OY, SW, SH);
+    c.clip();
+    c.translate(OX, OY);
+    c.scale(S, S);
+    const def = world.def;
+    paintSheet(c, def, levelIndex, LEVELS.length);
+    (def.vents ?? []).forEach((v, i) => paintVent(c, v, levelIndex * 50 + i));
+    (def.pools ?? []).forEach((z, i) => paintPoolBasin(c, z, levelIndex * 60 + i));
+    (def.thorns ?? []).forEach((z, i) => paintThorns(c, z, levelIndex * 70 + i));
+    for (const s of world.solids) if (s.kind === 'wall') paintWall(c, s, levelIndex * 100 + s.index * 7 + 1);
+    c.restore();
+    const r = levelIndex * 13;
+    tape(c, OX + 18, OY + 6, 52, -0.6 + (r % 5) * 0.04, r + 1, 18);
+    tape(c, OX + SW - 16, OY + 8, 50, 0.65, r + 2, 18);
+    tape(c, OX + SW - 20, OY + SH - 6, 48, -0.55, r + 3, 18);
+    tape(c, OX + 14, OY + SH - 8, 44, 0.6, r + 4, 18);
+    const name = world.def.name;
+    c.font = `bold 18px ${UI_FONT}`;
+    const nw = c.measureText(name).width + 34;
+    const strip: Pt[] = cutOutline([[OX + 6, 7], [OX + 6 + nw, 5], [OX + 8 + nw, 35], [OX + 4, 37]], r + 7, 0.8, 16);
+    paperPiece(c, strip, '#fbf8ef', { grain: 1, shadow: 0.9 });
+    c.fillStyle = '#4a3222';
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    c.fillText(name, OX + 22, 21);
+    tape(c, OX + 10, 12, 24, -0.8, r + 9, 11);
   }
+
+  // ------------------------------------------------------------ world
 
   function drawParticles(): void {
     for (const p of particles) {
       const a = p.life / p.max;
-      if (p.kind === 'steam') {
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.min(1, a * 1.5);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1.6 - a * 0.6), 0, Math.PI * 2);
-        ctx.fill();
+      if (p.kind === 'puff') {
+        drawPuff(ctx, p.x, p.y, p.size * (1.5 - a * 0.5), Math.min(1, a * 1.6) * 0.9, p.rot);
       } else if (p.kind === 'shard') {
-        ctx.globalAlpha = a;
-        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.min(1, a * 1.5);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
@@ -529,12 +783,20 @@ export function mount(el: HTMLElement): void {
         ctx.lineTo(0, -p.size / 2);
         ctx.lineTo(p.size / 2, p.size / 3);
         ctx.closePath();
+        ctx.fillStyle = p.color;
         ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
         ctx.restore();
       } else {
-        ctx.globalAlpha = a;
+        ctx.globalAlpha = Math.min(1, a * 1.5);
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+        ctx.restore();
       }
     }
     ctx.globalAlpha = 1;
@@ -542,289 +804,277 @@ export function mount(el: HTMLElement): void {
 
   function drawWorld(): void {
     const def = world.def;
-    for (const v of def.vents ?? []) drawVentBase(ctx, v, time);
-    for (const z of def.pools ?? []) drawPool(ctx, z, time);
-    for (const z of def.thorns ?? []) drawThorns(ctx, z);
+    const showEmber = scene !== 'won' && !(scene === 'lost' && world.loseReason === 'water');
+    if (showEmber) drawGlow(ctx, world.ember.x, world.ember.y, 125);
+    (def.pools ?? []).forEach((z, i) => drawPoolSurface(ctx, z, frame, levelIndex * 60 + i));
 
-    const list = scene === 'playing' ? targets() : [];
+    const list = scene === 'playing' && !demo ? targets() : [];
     const sel = list.find((t) => keyOf(t) === selKey) ?? list[0];
     const pulse = 0.5 + Math.sin(time * 6) * 0.5;
+
+    for (const s of world.solids) if (s.alive && s.kind === 'spring') drawSpring(ctx, s, springSquash.get(s) ?? 0);
+    for (const s of world.solids) {
+      if (s.kind !== 'ice' || !s.alive) continue;
+      const isSel = sel?.kind === 'ice' && sel.index === s.index;
+      drawIce(ctx, s, isSel ? 0.5 + pulse * 0.5 : 0, time);
+    }
+    drawHearth(ctx, world.hearth.x, world.hearth.y, hearthLit, frame);
+    world.sparks.forEach((sp, i) => {
+      if (!sp.taken) drawSpark(ctx, sp.x, sp.y, frame, i * 2.1);
+    });
 
     for (const r of world.ropes) {
       const isSel = sel?.kind === 'rope' && sel.index === r.index;
       const last = r.nodes.length - 1;
-      if (r.cutAt < 0) drawCord(ctx, r.nodes, 0, last, isSel ? pulse : 0);
+      if (r.cutAt < 0) drawCord(ctx, r.nodes, 0, last, isSel ? pulse : 0, r.index + levelIndex * 5);
       else {
-        drawCord(ctx, r.nodes, 0, r.cutAt, 0);
-        drawCord(ctx, r.nodes, r.cutAt + 1, last, 0);
+        drawCord(ctx, r.nodes, 0, r.cutAt, 0, r.index + levelIndex * 5);
+        drawCord(ctx, r.nodes, r.cutAt + 1, last, 0, r.index + levelIndex * 5 + 50);
       }
     }
     for (const r of world.ropes) drawAnchor(ctx, r.anchor.x, r.anchor.y);
 
-    for (const s of world.solids) {
-      if (!s.alive) continue;
-      if (s.kind === 'wall') drawWall(ctx, s);
-      else if (s.kind === 'spring') drawSpring(ctx, s, springSquash.get(s) ?? 0);
-    }
-    for (const s of world.solids) {
-      if (s.kind !== 'ice' || !s.alive) continue;
-      const isSel = sel?.kind === 'ice' && sel.index === s.index;
-      drawIce(ctx, s, isSel ? 0.4 + pulse * 0.6 : 0, time + s.index);
-    }
-    drawHearth(ctx, world.hearth.x, world.hearth.y, hearthLit, time, glow);
-    for (const sp of world.sparks) if (!sp.taken) drawSpark(ctx, sp.x, sp.y, time);
-
-    if (sel && scene === 'playing') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(20,16,40,0.75)';
-      ctx.strokeStyle = 'rgba(255,220,140,0.9)';
-      ctx.lineWidth = 1.5;
-      const label = sel.kind === 'rope' ? 'SPACE: cut' : 'SPACE: shatter';
-      ctx.font = 'bold 12px "Trebuchet MS", system-ui, sans-serif';
-      const w = ctx.measureText(label).width + 14;
-      const lx = Math.max(4, Math.min(WORLD_W - w - 4, sel.x - w / 2));
-      const ly = Math.max(48, sel.y - 34 - pulse * 3);
-      ctx.beginPath();
-      ctx.roundRect(lx, ly, w, 20, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = PALETTE.accent;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, lx + w / 2, ly + 10);
-      ctx.restore();
-    }
-
-    if (scene !== 'won') {
+    if (showEmber) {
       const vx = world.ember.x - world.prev.x;
       const vy = world.ember.y - world.prev.y;
-      const mood = scene === 'lost' ? 'worried' : 'calm';
-      if (!(scene === 'lost' && world.loseReason === 'water')) drawEmber(ctx, world.ember.x, world.ember.y, vx, vy, time, glow, world.roll, mood);
+      const sp = Math.hypot(vx, vy);
+      const swinging = world.liveRopes.length > 0 && sp > 4;
+      const mood: Mood = scene === 'lost' ? 'worried' : swinging || sp > 9 ? 'wince' : 'brave';
+      drawEmber(ctx, world.ember.x, world.ember.y, vx, vy, frame, world.roll, mood);
     }
+    if (scene === 'lost' && world.loseReason !== 'thorns') drawWisp(lostAt.x, lostAt.y - 10, sceneTime);
     drawParticles();
-  }
 
-  function text(str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', weight = 'bold'): void {
-    ctx.font = `${weight} ${size}px "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
-    ctx.textAlign = align;
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(10,8,24,0.65)';
-    ctx.fillText(str, x + 2, y + 2);
-    ctx.fillStyle = color;
-    ctx.fillText(str, x, y);
-  }
-
-  function sparkIcons(x: number, y: number, got: number, total: number, size = 7): void {
-    for (let i = 0; i < total; i++) {
-      const cx = x + i * (size * 2.6);
+    if (sel && scene === 'playing') {
+      const label = sel.kind === 'rope' ? 'space: snip' : 'space: crack';
+      const n = note(`lbl${label}`, () => makeNote([{ text: label, size: 13 }], 96, 3, '#fbf8ef'));
+      const lx = clamp(sel.x, 70, WORLD_W - 70);
+      const ly = Math.max(10, sel.y - 62 - pulse * 2);
       ctx.save();
-      ctx.translate(cx, y);
-      ctx.fillStyle = i < got ? '#fff2a8' : 'rgba(255,255,255,0.2)';
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const r = k % 2 === 0 ? size : size * 0.35;
-        const a = (k * Math.PI) / 4 - Math.PI / 2;
-        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.fill();
+      ctx.translate(lx, ly);
+      ctx.scale(0.8, 0.8);
+      drawNote(ctx, n, 0, 0, Math.sin(time * 2) * 0.04, false);
       ctx.restore();
     }
   }
 
-  function panel(x: number, y: number, w: number, h: number): void {
+  function drawWisp(x: number, y: number, t: number): void {
     ctx.save();
-    ctx.fillStyle = 'rgba(14,12,36,0.82)';
-    ctx.strokeStyle = 'rgba(255,207,107,0.7)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(110,115,125,${clamp(1.4 - t * 0.5, 0, 0.7)})`;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 14);
-    ctx.fill();
+    const h = Math.min(70, t * 90);
+    for (let i = 0; i <= 14; i++) {
+      const k = i / 14;
+      const px = x + Math.sin(k * 7 + t * 3) * 7 * k;
+      const py = y - k * h;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
     ctx.stroke();
     ctx.restore();
   }
 
+  function drawSnow(): void {
+    for (const s of snow) {
+      ctx.fillStyle = 'rgba(60,80,100,0.18)';
+      ctx.beginPath();
+      ctx.arc(s.x + 0.8, s.y + 1.1, s.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawHud(): void {
+    for (const t of railTags) drawTag(ctx, t);
     const def = world.def;
-    ctx.fillStyle = 'rgba(10,10,30,0.55)';
-    ctx.fillRect(0, 0, WORLD_W, 40);
-    text(`${levelIndex + 1}. ${def.name}`, 16, 20, 18, PALETTE.text, 'left');
-    sparkIcons(WORLD_W / 2 - 16, 20, world.sparksTaken, world.sparks.length, 8);
-    text(`Score ${totalScore()}`, WORLD_W - 170, 20, 15, PALETTE.accent, 'right', '600');
-    ctx.fillStyle = 'rgba(255,207,107,0.18)';
-    ctx.beginPath();
-    ctx.roundRect(WORLD_W - 150, 8, 140, 24, 8);
-    ctx.fill();
-    text('R restart  ·  Esc', WORLD_W - 80, 20, 12, PALETTE.text, 'center', '600');
+    const total = world.sparks.length;
+    flameSlots(ctx, STAGE_W - 16 - total * 30 + 15, 22, world.sparksTaken, total, frame);
+    pencilText(ctx, `score ${totalScore()}`, STAGE_W - 30 - total * 30, 23, 15, -0.02, 'right', 'rgba(250,250,245,0.92)');
+    if (demo) {
+      const n = note('demo', () => makeNote([{ text: 'Watch closely...', size: 16 }, { text: 'R or click to take over', size: 11, color: '#6a6055' }], 200, 8, '#fff4dc'));
+      drawNote(ctx, n, OX + SW / 2, OY + 10, -0.02);
+      return;
+    }
     if (scene === 'playing') {
-      const hintAlpha = Math.max(0, Math.min(1, 6 - sceneTime));
+      const hintAlpha = clamp(6 - sceneTime, 0, 1);
       if (def.hint && hintAlpha > 0) {
+        const n = note(`hint${levelIndex}`, () => makeNote([{ text: def.hint!, size: 15 }], 40 + def.hint!.length * 7.6, 20 + levelIndex));
         ctx.globalAlpha = hintAlpha;
-        ctx.font = '600 16px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
-        const hw = ctx.measureText(def.hint).width + 32;
-        ctx.fillStyle = 'rgba(10,10,30,0.7)';
-        ctx.beginPath();
-        ctx.roundRect(WORLD_W / 2 - hw / 2, WORLD_H - 40, hw, 30, 15);
-        ctx.fill();
-        text(def.hint, WORLD_W / 2, WORLD_H - 25, 16, '#dfe9ff', 'center', '600');
+        drawNote(ctx, n, OX + SW / 2, OY + SH - 66, 0.012);
         ctx.globalAlpha = 1;
       }
-      if (stillTime > 3.5 && world.canAct === false) text('Stuck? Press R to try again', WORLD_W / 2, 64, 16, PALETTE.accent);
-      else if (stillTime > 5) text('Need a nudge? Arrows pick a target, Space acts, R restarts', WORLD_W / 2, 64, 14, '#dfe9ff', 'center', '600');
+      let tip = '';
+      if (stillTime > 3.5 && world.canAct === false) tip = 'Stuck? Press R (or the retry tag)';
+      else if (stillTime > 5) tip = 'Arrows pick a cord or ice, Space snips it, R restarts';
+      if (tip) {
+        const n = note(`tip${tip}`, () => makeNote([{ text: tip, size: 14 }], 40 + tip.length * 7.2, 5, '#fff4dc'));
+        drawNote(ctx, n, OX + SW / 2, OY + 12, -0.015);
+      }
     }
   }
 
   function drawWon(): void {
     const a = Math.min(1, sceneTime * 3);
-    ctx.globalAlpha = a;
-    panel(WORLD_W / 2 - 200, 170, 400, 220);
+    ctx.fillStyle = `rgba(111,143,168,${0.28 * a})`;
+    ctx.fillRect(OX, OY, SW, SH);
     const last = levelIndex + 1 >= LEVELS.length;
-    text('Hearth lit!', WORLD_W / 2, 215, 38, PALETTE.accent);
-    sparkIcons(WORLD_W / 2 - 26, 262, world.sparksTaken, world.sparks.length, 12);
-    text(`+${lastScore}   ·   total ${totalScore()}`, WORLD_W / 2, 305, 18, PALETTE.text, 'center', '600');
-    text(last ? 'Space: the last hearth…' : 'Space: next hearth   ·   R: replay', WORLD_W / 2, 350, 15, '#dfe9ff', 'center', '600');
-    ctx.globalAlpha = 1;
+    const m = medallion(world.sparksTaken, world.sparks.length, last ? 'All lit!' : 'Hearth lit!');
+    const t = clamp(sceneTime / 0.7, 0, 1);
+    const bounce = t < 1 ? 1 - Math.abs(Math.cos(t * Math.PI * 2.2)) * (1 - t) * 0.6 : 1;
+    const y = -360 + (80 + 360) * Math.min(1, t * 1.6) * (t < 0.62 ? 1 : bounce);
+    const sc = 0.95;
+    ctx.save();
+    ctx.translate(OX + SW / 2, y);
+    ctx.rotate(Math.sin(time * 1.7) * 0.025);
+    ctx.drawImage(m, (-m.width / 4) * sc, 0, (m.width / 2) * sc, (m.height / 2) * sc);
+    ctx.restore();
+    tackAt(OX + SW / 2, y + 22);
+    if (sceneTime > 0.45) {
+      for (const tg of endTags) drawTag(ctx, tg);
+      pencilText(ctx, `+${lastScore}  ·  total ${totalScore()}`, OX + SW / 2, 540, 17, -0.02, 'center', 'rgba(60,56,50,0.9)');
+      pencilText(ctx, 'space: next   ·   R: replay   ·   esc: hearths', OX + SW / 2, 566, 13, 0.01, 'center');
+    }
+  }
+
+  function tackAt(x: number, y: number): void {
+    ctx.save();
+    ctx.fillStyle = 'rgba(30,30,40,0.25)';
+    ctx.beginPath();
+    ctx.arc(x + 3, y + 4, 6, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, 6.5);
+    g.addColorStop(0, '#ffd0c0');
+    g.addColorStop(0.4, '#d0483a');
+    g.addColorStop(1, '#6e1a14');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawLost(): void {
     const a = Math.min(1, sceneTime * 3);
     ctx.globalAlpha = a;
-    panel(WORLD_W / 2 - 200, 200, 400, 150);
-    text(LOSE_TEXT[world.loseReason ?? 'fell'], WORLD_W / 2, 245, 24, '#ffb0a0');
-    text('Space or R: try again   ·   Esc: hearths', WORLD_W / 2, 300, 15, '#dfe9ff', 'center', '600');
+    const reason = LOSE_TEXT[world.loseReason ?? 'fell'];
+    const n = note(`lost${reason}`, () => makeNote([{ text: reason, size: 24, color: '#7c2424' }, { text: 'Space or R: try again   ·   Esc: hearths', size: 13, color: '#6a6055' }], 420, 77));
+    drawNote(ctx, n, OX + SW / 2, 214 - (1 - a) * 20, -0.025);
     ctx.globalAlpha = 1;
+    if (sceneTime > 0.25) for (const t of endTags) drawTag(ctx, t);
   }
 
   function drawComplete(): void {
-    ctx.fillStyle = `rgba(10,8,30,${Math.min(0.6, sceneTime)})`;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    panel(WORLD_W / 2 - 260, 150, 520, 280);
-    text('The Frostwood is warm again', WORLD_W / 2, 210, 32, PALETTE.accent);
+    ctx.fillStyle = `rgba(111,143,168,${Math.min(0.35, sceneTime)})`;
+    ctx.fillRect(OX, OY, SW, SH);
     const got = save.sparks.reduce((s, v) => s + Math.max(0, v ?? 0), 0);
     const all = LEVELS.reduce((s, l) => s + (l.sparks?.length ?? 0), 0);
-    text(`All ${LEVELS.length} hearths lit  ·  ${got}/${all} sparks`, WORLD_W / 2, 270, 20, PALETTE.text, 'center', '600');
-    text(`Final score ${totalScore()}`, WORLD_W / 2, 320, 26, '#fff2a8');
-    text('Space: back to the hearths', WORLD_W / 2, 380, 15, '#dfe9ff', 'center', '600');
+    const n = note(`done${got}${totalScore()}`, () =>
+      makeNote(
+        [
+          { text: 'The Frostwood is warm again', size: 28, color: '#7c2424' },
+          { text: `All ${LEVELS.length} hearths lit  ·  ${got}/${all} sparks`, size: 18 },
+          { text: `Final score ${totalScore()}`, size: 24 },
+          { text: 'Space: back to the hearths', size: 13, color: '#6a6055' },
+        ],
+        520,
+        99,
+      ),
+    );
+    drawNote(ctx, n, OX + SW / 2, 150, 0.015);
+    for (let i = 0; i < 5; i++) drawHearth(ctx, OX + 140 + i * 150, 420 + (i % 2) * 14, 1, frame + i * 5, 0.7);
+    for (const t of endTags) drawTag(ctx, t);
   }
 
+  // ------------------------------------------------------------ title and hearth path
+
   function drawTitle(): void {
-    const t = time;
-    const hx = 480;
-    const hy = 470;
-    ctx.fillStyle = 'rgba(30,26,60,0.6)';
-    ctx.beginPath();
-    ctx.ellipse(hx, 520, 300, 60, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.snow;
-    ctx.beginPath();
-    ctx.moveTo(0, WORLD_H);
-    for (let x = 0; x <= WORLD_W; x += 20) ctx.lineTo(x, 540 + Math.sin(x / 90) * 10 - Math.exp(-((x - hx) ** 2) / 40000) * 30);
-    ctx.lineTo(WORLD_W, WORLD_H);
-    ctx.fill();
-
-    const ax = 210;
-    const ay = 222;
-    const len = 150;
-    const ang = Math.sin(t * 1.6) * 0.65;
-    const ex = ax + Math.sin(ang) * len;
-    const ey = ay + Math.cos(ang) * len;
-    const pts = [];
-    for (let i = 0; i <= 12; i++) pts.push({ x: ax + (ex - ax) * (i / 12), y: ay + (ey - ay) * (i / 12) });
-    drawCord(ctx, pts, 0, 12, 0);
-    ctx.fillStyle = '#4b3423';
-    ctx.fillRect(ax - 70, ay - 14, 140, 14);
-    ctx.fillStyle = PALETTE.snow;
-    ctx.fillRect(ax - 72, ay - 18, 144, 5);
-    drawAnchor(ctx, ax, ay);
-    drawEmber(ctx, ex, ey, Math.cos(ang) * Math.cos(t * 1.6), 0, t, glow, ang * 30, 'happy');
-
-    const ice = { kind: 'ice', index: 0, cx: 700, cy: 380, w: 120, h: 22, angle: -0.12, pts: [], normals: [], alive: true } as Solid;
-    drawIce(ctx, ice, 0, t);
-    const wall = { kind: 'wall', index: 0, cx: 700, cy: 470, w: 100, h: 150, angle: 0, pts: [], normals: [], alive: true } as Solid;
-    drawWall(ctx, wall);
-    drawHearth(ctx, hx, hy, 1, t, glow);
-    drawSpark(ctx, 190, 330, t);
-    drawSpark(ctx, 610, 300, t + 1);
-    drawSpark(ctx, 820, 230, t + 2);
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(glow, WORLD_W / 2 - 330, 10, 660, 200);
-    ctx.restore();
-    ctx.save();
-    ctx.translate(WORLD_W / 2, 112);
-    ctx.rotate(-0.03);
-    ctx.font = 'bold 84px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 12;
-    ctx.strokeStyle = '#2a0f22';
-    ctx.strokeText('EMBER ERRAND', 0, 0);
-    const g = ctx.createLinearGradient(0, -40, 0, 40);
-    g.addColorStop(0, '#fff3c2');
-    g.addColorStop(0.45, '#ffbe4f');
-    g.addColorStop(1, '#e8541e');
-    ctx.fillStyle = g;
-    ctx.fillText('EMBER ERRAND', 0, 0);
-    ctx.fillStyle = PALETTE.snow;
-    for (let i = 0; i < 6; i++) {
-      ctx.beginPath();
-      ctx.ellipse(-250 + i * 100, -38, 26, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
+    paintLayer('title', paintTitle);
+    ctx.drawImage(layer, 0, 0, STAGE_W, STAGE_H);
+    const sway = Math.sin(time * 1.3) * 8;
+    const ex = 484 + sway;
+    const ey = 392 - Math.abs(sway) * 0.15;
+    drawGlow(ctx, ex, ey, 320);
+    drawHearth(ctx, 820, 488, 0, frame, 1.25);
+    for (const c of titleCords(ex, ey)) drawCord(ctx, c, 0, c.length - 1, 0, 7 + c.length, 1.25);
+    drawEmber(ctx, ex, ey, Math.cos(time * 1.3) * 1.2, 0, frame, sway * 0.6, 'brave', 3.3);
+    for (const t of titleTags) drawTag(ctx, t);
+    drawTag(ctx, bellTitle);
+    if (help) {
+      ctx.fillStyle = 'rgba(111,143,168,0.3)';
+      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      const n = note('help', () =>
+        makeNote(
+          [
+            { text: 'How to play', size: 26, color: '#7c2424' },
+            { text: 'Carry the ember to every cold brazier.', size: 15 },
+            { text: 'Arrows / Tab pick a red cord or an ice block.', size: 15 },
+            { text: 'Space snips the cord or cracks the ice.', size: 15 },
+            { text: 'Or click them, or drag the needle across cords.', size: 15 },
+            { text: 'Fungus bounces, steam lifts, meltwater puts you out.', size: 15 },
+            { text: 'R restarts  ·  Esc goes back  ·  M mutes', size: 15 },
+            { text: 'click or press Space to close', size: 12, color: '#6a6055' },
+          ],
+          470,
+          31,
+        ),
+      );
+      drawNote(ctx, n, STAGE_W / 2, 100, -0.012);
     }
-    ctx.restore();
-    text('Carry the last warm ember through the Frostwood', WORLD_W / 2, 178, 19, '#dfe9ff', 'center', '600');
-    if (Math.sin(t * 4) > -0.4) text('Press SPACE to start', WORLD_W / 2, 252, 24, PALETTE.accent);
-    text('Cut ropes  ·  Shatter ice  ·  Light all 25 hearths', WORLD_W / 2, 585, 14, 'rgba(40,40,80,0.95)', 'center', '600');
   }
 
   function drawSelect(): void {
-    ctx.fillStyle = 'rgba(8,8,26,0.45)';
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    text('Choose a hearth', WORLD_W / 2, 64, 36, PALETTE.accent);
-    text(`Score ${totalScore()}`, WORLD_W / 2, 104, 17, PALETTE.text, 'center', '600');
+    paintLayer(`select${save.unlocked}:${save.sparks.join(',')}`, (c) => paintSelect(c, save.unlocked, save.sparks, LEVELS.map((l) => l.sparks?.length ?? 0)));
+    ctx.drawImage(layer, 0, 0, STAGE_W, STAGE_H);
     for (let i = 0; i < LEVELS.length; i++) {
-      const [x, y, w, h] = tileRect(i);
-      const locked = i >= save.unlocked;
       const best = typeof save.sparks[i] === 'number' ? save.sparks[i] : -1;
-      const isCur = i === cursor;
-      ctx.save();
-      ctx.fillStyle = locked ? 'rgba(30,32,60,0.75)' : best >= 0 ? 'rgba(84,46,40,0.9)' : 'rgba(46,52,96,0.9)';
-      ctx.strokeStyle = isCur ? PALETTE.accent : 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = isCur ? 3 : 1.5;
-      if (isCur) {
-        ctx.shadowColor = 'rgba(255,190,90,0.8)';
-        ctx.shadowBlur = 14;
-      }
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 10);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      if (locked) {
-        ctx.fillStyle = 'rgba(200,210,240,0.35)';
-        ctx.beginPath();
-        ctx.roundRect(x + w / 2 - 10, y + h / 2 - 4, 20, 16, 3);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(200,210,240,0.35)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(x + w / 2, y + h / 2 - 5, 7, Math.PI, 0);
-        ctx.stroke();
-      } else {
-        text(String(i + 1), x + 22, y + 22, 20, best >= 0 ? PALETTE.accent : PALETTE.text);
-        ctx.font = '600 12px "Trebuchet MS", system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#dfe9ff';
-        ctx.fillText(LEVELS[i].name, x + 40, y + 23);
-        if (best >= 0) sparkIcons(x + 18, y + 52, best, LEVELS[i].sparks?.length ?? 0, 7);
-        else text('unlit', x + 34, y + 52, 12, 'rgba(223,233,255,0.6)', 'center', '600');
+      if (best >= 0) {
+        const [x, y] = PATH[i];
+        const step = Math.floor((frame + i * 4) / 6);
+        drawGlow(ctx, x, y - 14, 46, 0.6);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(0.42, 0.42);
+        ctx.translate(0, 8);
+        drawFlames(step, i);
+        ctx.restore();
       }
     }
-    text('Arrows: choose   ·   Space: play   ·   Esc: title   ·   M: mute', WORLD_W / 2, 574, 15, '#dfe9ff', 'center', '600');
+    const [cx, cy] = PATH[cursor];
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.lineDashOffset = -time * 25;
+    ctx.strokeStyle = cursor < save.unlocked ? 'rgba(232,96,30,0.9)' : 'rgba(90,100,115,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 6, 36, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    const bob = Math.abs(Math.sin(time * 4)) * 8;
+    drawEmber(ctx, cx, cy - 54 - bob, 0, 0, frame, 0, cursor < save.unlocked ? 'happy' : 'worried', 0.85);
+    const lv = LEVELS[cursor];
+    const best = typeof save.sparks[cursor] === 'number' ? save.sparks[cursor] : -1;
+    const locked = cursor >= save.unlocked;
+    const sub = locked ? 'frozen shut: light the hearths before it' : best >= 0 ? `lit  ·  best ${best}/${lv.sparks?.length ?? 0} sparks` : 'still cold';
+    const n = note(`sel${cursor}:${sub}`, () => makeNote([{ text: `${cursor + 1}. ${lv.name}`, size: 18 }, { text: sub, size: 12, color: '#6a6055' }], 300, 40 + cursor));
+    drawNote(ctx, n, 480, 524, 0.01);
+    for (const t of selectTags) drawTag(ctx, t);
+    drawTag(ctx, bellSelect);
   }
+
+  function drawFlames(step: number, i: number): void {
+    for (const [dx, r, h, lean, s] of [[-14, 11, 40, -3, 0], [14, 11, 44, 4, 2], [0, 15, 54, (step % 2) * 3 - 1, 4]] as const) {
+      ctx.save();
+      ctx.translate(dx, 0);
+      paperFire(ctx, 0, 0, r, h, lean, 900 + ((step + s + i) % 5) * 3, false);
+      ctx.restore();
+    }
+  }
+
 
   loop.start();
 
@@ -847,10 +1097,11 @@ export function mount(el: HTMLElement): void {
     keys.dispose();
     sfx.dispose();
     clearHooks();
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('pointermove', onPointerMove);
+    cv.removeEventListener('pointerdown', onPointerDown);
+    cv.removeEventListener('pointermove', onPointerMove);
+    cv.removeEventListener('pointerleave', onPointerLeave);
     window.removeEventListener('pointerup', onPointerUp);
-    canvas.remove();
+    cv.remove();
   };
 }
 

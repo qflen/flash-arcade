@@ -13,12 +13,17 @@ Inspired by the physics puzzle genre; all characters, levels and art are origina
 | --- | --- |
 | Left / Right (A / D, Tab) | Pick a target: a cord or an ice block (the picked one glows) |
 | Space / Enter / Z | Cut the picked cord, or shatter the picked ice |
-| Mouse | Click a cord or ice block, or drag across cords to slice them |
+| Mouse | Click a cord or ice block, or drag the needle across cords to slice them |
 | R | Restart the level |
 | Esc | Back to the hearth list (or the title) |
 | M | Mute / unmute |
 
-On the hearth list, arrows choose a level and Space plays it.
+On the title, Up / Down pick a paper tag and Space presses it. On the hearth path, arrows walk
+between braziers and Space lights the chosen one.
+
+The left rail in a level holds paper tags for the hearth number, retry, **solution** (replays the
+level's known solution for you to watch; it never unlocks or saves anything), the hearth path and
+the sound bell. "More games" on the title and hearth path goes back to the arcade.
 
 ## Mechanics
 
@@ -38,8 +43,22 @@ On the hearth list, arrows choose a level and Space plays it.
   particle; each cord is an inextensible max-distance constraint plus a purely visual Verlet
   chain; solids are rotated boxes with circle-vs-convex-polygon collision.
 - `levels.ts`: the 25 levels, each with a known winning `solution` (a list of tick, action).
-- `art.ts`: all art drawn with Canvas 2D paths and gradients; sounds come from `@shared/audio`.
-- `game.ts`: scenes (title, hearth list, playing, won, lost, complete), input, particles, HUD.
+- Art direction: a snowy papercraft diorama by a pretend 2010 studio, "tack & tinder". Every
+  solid is cut paper with a scissor-jagged edge, fibre texture and a soft Flash-style drop shadow;
+  trees and fungus are felt with running stitches; cords are red wool; the ember is a paper-cut
+  coal whose heart flickers in 6-frame stop motion and whose glow tints the paper around it.
+  Nothing is loaded: all of it is drawn with Canvas 2D.
+- `paper.ts`: the papercraft toolkit (cut outlines, fibre tile, drop shadow, tape, tacks,
+  stitching, watercolour wash, pencil).
+- `glyphs.ts`: hand-built cut-paper capitals and digits for the title and level numbers.
+- `art.ts`: the level sheet and every object (ledges, stone blocks, ice, fungus, thorns, vents,
+  meltwater, braziers, sparks, the ember, the needle cursor).
+- `ui.ts`: swinging paper tags, the felt rail, pinned notes and the lit-hearth medallion.
+- `scenes.ts`: the studio splash, the title diorama, the hearth path and the desk.
+- `game.ts`: scenes (splash, title, hearth path, playing, won, lost, complete), input, particles,
+  HUD. Static layers are painted once per screen or level into one offscreen canvas.
+  The level sheet is the 960x600 world drawn at 90 % beside the rail; physics is untouched.
+- Sounds come from `@shared/audio`.
 
 `tests/ember-errand.spec.ts` replays every level's solution through the physics, then plays all
 25 levels in Chromium with real keyboard input, so every level is proven finishable on each CI run.
