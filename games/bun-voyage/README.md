@@ -17,7 +17,9 @@ Inspired by the time-management cooking genre; all characters, levels and art ar
 | M | Sound on/off |
 
 Mouse and touch also work: click a station to walk there and use it, click a guest to walk over and
-serve them, click menu and shop rows to pick them.
+serve them, click the brass bell to toggle sound and the red PAUSE to pause. On the title, the menu is
+a row of order tickets on a rail (← → or hover to pull one down, SPACE or click to take it):
+**Open the hatch**, **Recipes**, **Upgrades** and **More games** (back to the portal).
 
 ## How a shift works
 
@@ -47,9 +49,32 @@ bigger tip jar.
 Progress (current day, coins, upgrades, best stars) is saved in `localStorage` under
 `flash-arcade:bun-voyage`.
 
+## Menus
+
+- **Open the hatch** starts Day 1 on a fresh save; after that it opens **The Tour**, a corkboard of
+  twelve postcards, one per stop. Locked stops are padlocked; cleared stops can be replayed for coins
+  and stars without moving your tour on. "Start a new tour" (press twice) erases progress.
+- **Recipes** is Juno's recipe book: every dish (locked until its day) and a page of the regulars.
+- **Upgrades** opens the ring-bound upgrade catalogue straight from the title.
+- The end of each day prints a receipt from the register, line by line, stamped GOAL MET or TRY AGAIN.
+
+## Look
+
+The art follows its own bible (a 2010 restaurant-sim studio, "Bamboo Lid Games", is the pretend
+studio): one even brown ink line, two-tone cel shading with soft gradients on big surfaces, a
+sign-painter brush script drawn from glyph strokes in code, stamped LCD digits on the register, and a
+cast of twelve townsfolk with their own outfits, props and patience faces. Everything is drawn on the
+canvas; there are no image or font files.
+
 ## Code
 
 - `data.ts`: dishes, stations, upgrades and the 12 day definitions.
 - `logic.ts`: the shift simulation (`Shift`), free of DOM and drawing.
-- `art.ts`: procedural canvas art (food, Juno, guests, truck, scenery).
+- `ink.ts`: the drawing kit: ink lines, cel shading, brushed steel, LCD digits, the brush-script
+  glyphs and a small sprite cache.
+- `food.ts`: buns, fillings, fries and drinks.
+- `people.ts`: Juno and the twelve guests (drawn once per pose into cached sprites).
+- `places.ts`: the twelve stops and the truck.
+- `kitchen.ts`: the back wall, chalk menu, counter and the steel appliances with their dials.
+- `ui.ts`: tickets, clips, stamps, the bell, speech bubbles, coins and the catalogue furniture.
 - `game.ts`: scenes, input, sound, particles, saving and the `window.__arcade` test hooks.

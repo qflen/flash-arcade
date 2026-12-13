@@ -4,19 +4,22 @@ import { createStore } from '@shared/storage';
 import { createLoop, type Loop } from '@shared/loop';
 import { exposeTestHooks } from '@shared/harness';
 import {
-  DAYS, DISHES, UPGRADES, newOnDay, starsFor,
-  type Item, type UpgradeDef, type Upgrades,
+  DAYS, DISHES, UPGRADES, dishFor, newOnDay, starsFor,
+  type DishId, type Item, type UpgradeDef, type Upgrades,
 } from './data';
-import { Shift, type ShiftEvent, type StationState } from './logic';
-import {
-  COL_W, H, W, drawChef, drawComp, drawCustomer, drawItem, drawTruck, paintScenery, panel, rrect, text,
-  FONT,
-} from './art';
+import { Shift, type ShiftEvent } from './logic';
+import { C, COL_W, H, INK, W, cel, curve, ell, lcd, lcdWidth, lin, line, makeCanvas, poly, rad, rng, rr, script, steelPlate, txt, SpriteCache, type Ctx } from './ink';
+import { drawComp, drawItem, steam } from './food';
+import { CAST, drawGuest, drawJuno, drawStandingGuest, speciesOf } from './people';
+import { drawTruckBody, gull, paintScenery, stringLights } from './places';
+import { COUNTER_Y, FOOT_Y, WALL_Y, chalkText, chalkboard, drawStationCached, padlock, paintCounter, paintWall } from './kitchen';
+import { bell, coin, corkboard, pauseButton, paperPath, pin, ribbon, rings, speech, stamp, star, ticket } from './ui';
 
 const SLUG = 'bun-voyage';
 const TITLE = 'Bun Voyage';
+const STUDIO = 'Bamboo Lid Games';
 
-type Scene = 'title' | 'intro' | 'playing' | 'paused' | 'results' | 'lost' | 'shop' | 'won';
+type Scene = 'title' | 'stops' | 'recipes' | 'intro' | 'playing' | 'paused' | 'results' | 'lost' | 'shop' | 'won';
 
 interface Save {
   day: number;
@@ -30,7 +33,7 @@ interface Save {
 const DEFAULT_SAVE: Save = { day: 1, wallet: 0, upgrades: {}, stars: [], career: 0, tours: 0 };
 
 interface Particle {
-  kind: 'text' | 'puff' | 'heart' | 'spark' | 'confetti' | 'smoke';
+  kind: 'coin' | 'puff' | 'spark' | 'confetti' | 'smoke' | 'sparkle';
   x: number;
   y: number;
   vx: number;
@@ -42,20 +45,23 @@ interface Particle {
   text?: string;
 }
 
-const OUTSIDE_Y = 40;
-const OUTSIDE_H = 222;
-const LEDGE_Y = 248;
-const WALL_Y = 276;
-const COUNTER_Y = 452;
-const FACE_Y = 470;
-const FOOT_Y = 580;
-const CHEF_Y = 392;
-const MENU_X = 740;
-const MENU_Y = 196;
+const TOP_H = 40;
+const OUTSIDE_Y = TOP_H;
+const OUTSIDE_H = 208;
+const LEDGE_Y = OUTSIDE_Y + OUTSIDE_H;
+const GUEST_Y = LEDGE_Y + 6;
+const CHEF_Y = 344;
+const RAIL_Y = OUTSIDE_Y + 18;
 
 const itemKey = (i: Item) => (i.kind === 'bao' ? `bao:${[...i.comps].sort().join('+')}` : i.kind);
 const spotX = (spot: number) => (spot * 2 + 1) * COL_W;
 const colX = (col: number) => col * COL_W + COL_W / 2;
+
+// title layout
+const RAIL = { x0: 690, x1: 954, y: 74 };
+const TICKET_W = 56;
+const TICKET_H = 136;
+const ticketX = (i: number) => RAIL.x0 + 10 + i * (TICKET_W + 9);
 
 let cleanup: (() => void) | null = null;
 
@@ -83,8 +89,12 @@ export function mount(el: HTMLElement): void {
   let menuIndex = 0;
   let confirmNew = false;
   let shopIndex = 0;
+  let stopIndex = 0;
+  let recipePage = 0;
+  let shopBack: Scene = 'intro';
   let shift: Shift | null = null;
   let day = save.day;
+  let replaying = false;
   let lastStars = 0;
   let lastEarned = 0;
   let holdDir = 0;
@@ -94,36 +104,47 @@ export function mount(el: HTMLElement): void {
   let facing = 1;
   let serving = 0;
   let shake = 0;
+  let bellRing = 0;
+  let hatT = 0;
+  let mouse = { x: -1, y: -1 };
   let toast: { text: string; t: number } | null = null;
   let scenery: HTMLCanvasElement | null = null;
   let wall: HTMLCanvasElement | null = null;
-  let titleBg: HTMLCanvasElement | null = null;
+  let counter: HTMLCanvasElement | null = null;
+  let titleLayer: HTMLCanvasElement | null = null;
+  let titleKey = '';
+  const postcards = new Map<number, HTMLCanvasElement>();
   const particles: Particle[] = [];
+  const bubbles = new Map<number, { text: string; t: number }>();
+  let tally = new Map<DishId, number>();
 
-  const titleMenu = (): { label: string; action: () => void }[] => {
-    const items: { label: string; action: () => void }[] = [];
-    const started = save.day > 1 || save.career > 0;
-    if (started) {
-      items.push({
-        label: save.tours > 0 && save.day === 1 ? 'Encore Tour (keep upgrades)' : `Continue: Day ${save.day}`,
-        action: () => openShopOrIntro(save.day),
-      });
-    }
-    items.push({
-      label: !started ? 'Start the Tour' : confirmNew ? 'Erase progress? Press again' : 'New Tour',
+  // ------------------------------------------------------------ menus & flow
+
+  const started = () => save.day > 1 || save.career > 0;
+
+  interface MenuItem { label: string[]; sub?: string; icon: 'bao' | 'book' | 'coin' | 'arrow'; action: () => void }
+
+  const titleMenu = (): MenuItem[] => [
+    {
+      label: ['Open', 'the', 'hatch'],
+      sub: !started() ? 'Day 1' : save.tours > 0 && save.day === 1 ? 'Encore' : `Day ${save.day}`,
+      icon: 'bao',
       action: () => {
-        if (started && !confirmNew) {
-          confirmNew = true;
-          return;
+        if (!started()) {
+          save = structuredClone(DEFAULT_SAVE);
+          store.save(save);
+          goIntro(1);
+        } else {
+          stopIndex = Math.min(DAYS.length - 1, save.day - 1);
+          confirmNew = false;
+          setScene('stops');
         }
-        confirmNew = false;
-        save = structuredClone(DEFAULT_SAVE);
-        store.save(save);
-        goIntro(1);
       },
-    });
-    return items;
-  };
+    },
+    { label: ['Recipes'], sub: 'book', icon: 'book', action: () => ((recipePage = 0), setScene('recipes')) },
+    { label: ['Up-', 'grades'], sub: `$${save.wallet}`, icon: 'coin', action: () => openShop(save.day, 'title') },
+    { label: ['More', 'games'], sub: 'portal', icon: 'arrow', action: () => window.location.assign('../') },
+  ];
 
   function setScene(next: Scene): void {
     scene = next;
@@ -131,28 +152,52 @@ export function mount(el: HTMLElement): void {
     keys.reset();
   }
 
+  function highestStop(): number {
+    if (save.tours > 0) return DAYS.length;
+    let hi = save.day;
+    save.stars.forEach((s, i) => {
+      if ((s ?? 0) > 0) hi = Math.max(hi, i + 2);
+    });
+    return Math.min(DAYS.length, hi);
+  }
+
+  function playStop(d: number): void {
+    if (d === save.day) openShopOrIntro(d);
+    else goIntro(d);
+  }
+
+  function openShop(d: number, back: Scene): void {
+    day = d;
+    shopIndex = 0;
+    shopBack = back;
+    particles.length = 0;
+    setScene('shop');
+  }
+
   function openShopOrIntro(d: number): void {
     day = d;
-    if (save.wallet > 0 && shopRows(d).some((r) => r.kind === 'upgrade')) {
-      shopIndex = 0;
-      particles.length = 0;
-      setScene('shop');
-    } else goIntro(d);
+    if (save.wallet > 0 && shopRows(d).some((r) => r.kind === 'upgrade')) openShop(d, 'intro');
+    else goIntro(d);
   }
 
   function goIntro(d: number): void {
     day = d;
+    replaying = d !== save.day;
     shift = new Shift(d, save.upgrades, Math.floor(Math.random() * 1e9));
     visCol = shift.col;
     scenery = paintScenery(DAYS[d - 1].scenery, W, OUTSIDE_H);
-    wall = paintWall(d);
+    wall = paintWall(d, save.upgrades);
+    counter = paintCounter(shift.stations);
     particles.length = 0;
+    bubbles.clear();
+    tally = new Map();
     setScene('intro');
   }
 
   function startDay(): void {
     setScene('playing');
-    sfx.sequence([523, 659, 784, 1047], 0.09, { type: 'triangle', volume: 0.2 });
+    ding(1);
+    sfx.sequence([523, 659, 784, 1047], 0.09, { type: 'triangle', volume: 0.16 });
   }
 
   function finishDay(): void {
@@ -162,7 +207,7 @@ export function mount(el: HTMLElement): void {
     save.wallet += shift.earned;
     save.career += shift.earned;
     save.stars[day - 1] = Math.max(save.stars[day - 1] ?? 0, lastStars);
-    if (lastStars > 0) {
+    if (lastStars > 0 && !replaying) {
       if (day >= DAYS.length) {
         save.tours += 1;
         save.day = 1;
@@ -171,12 +216,19 @@ export function mount(el: HTMLElement): void {
     store.save(save);
     if (lastStars > 0) {
       setScene('results');
-      sfx.sequence([523, 659, 784, 659, 1047], 0.11, { type: 'triangle', volume: 0.22 });
-      for (let i = 0; i < 60; i++) confetti(W / 2, 140);
+      sfx.sequence([523, 659, 784, 659, 1047], 0.11, { type: 'triangle', volume: 0.2 });
     } else {
       setScene('lost');
-      sfx.sequence([392, 330, 262], 0.16, { type: 'sawtooth', volume: 0.12 });
+      sfx.sequence([392, 330, 262], 0.16, { type: 'sawtooth', volume: 0.1 });
     }
+  }
+
+  function afterResults(): void {
+    if (replaying) {
+      stopIndex = day - 1;
+      setScene('stops');
+    } else if (scene === 'results' && day >= DAYS.length) setScene('won');
+    else openShopOrIntro(save.day);
   }
 
   // ------------------------------------------------------------ shop
@@ -194,28 +246,53 @@ export function mount(el: HTMLElement): void {
     if (lv >= def.costs.length) return say('Already maxed out!');
     const cost = def.costs[lv];
     if (save.wallet < cost) {
-      sfx.tone({ freq: 150, duration: 0.15, type: 'square', volume: 0.12 });
-      return say(`Need ${cost - save.wallet} more coins`);
+      sfx.tone({ freq: 150, duration: 0.15, type: 'square', volume: 0.1 });
+      return say(`Need $${cost - save.wallet} more`);
     }
     save.wallet -= cost;
     save.upgrades = { ...save.upgrades, [def.id]: lv + 1 };
     store.save(save);
-    sfx.sequence([660, 880, 1320], 0.07, { type: 'square', volume: 0.15 });
-    for (let i = 0; i < 24; i++) confetti(W - 200, 120);
+    register();
+    const r = shopRect(shopIndex);
+    for (let i = 0; i < 18; i++) confetti(r.x + r.w - 40, r.y + 20);
     say(`${def.name} installed!`);
+  }
+
+  function shopStart(): void {
+    goIntro(day);
   }
 
   function say(msg: string): void {
     toast = { text: msg, t: 2 };
   }
 
+  // ------------------------------------------------------------ sound
+
+  /** The brass counter bell: a struck partial stack with a long ring. */
+  function ding(v = 1): void {
+    bellRing = 0.5;
+    sfx.tone({ freq: 1568, duration: 0.9, type: 'sine', volume: 0.16 * v, attack: 0.002 });
+    sfx.tone({ freq: 1568 * 2.76, duration: 0.35, type: 'sine', volume: 0.04 * v, attack: 0.002 });
+    sfx.tone({ freq: 1568 * 0.5, duration: 0.5, type: 'triangle', volume: 0.05 * v, attack: 0.002 });
+  }
+
+  function register(): void {
+    sfx.noise({ duration: 0.08, filterFreq: 4000, volume: 0.12 });
+    sfx.tone({ freq: 2093, duration: 0.5, type: 'sine', volume: 0.12, delay: 0.08 });
+    sfx.tone({ freq: 2637, duration: 0.6, type: 'sine', volume: 0.1, delay: 0.14 });
+  }
+
+  function paperTick(): void {
+    sfx.noise({ duration: 0.04, filterFreq: 6000, volume: 0.06 });
+  }
+
   // ------------------------------------------------------------ particles
 
   function confetti(x: number, y: number): void {
     particles.push({
-      kind: 'confetti', x, y, vx: (Math.random() - 0.5) * 520, vy: -Math.random() * 380 - 80,
+      kind: 'confetti', x, y, vx: (Math.random() - 0.5) * 480, vy: -Math.random() * 360 - 80,
       life: 2.2, max: 2.2, size: 5 + Math.random() * 5,
-      color: ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#f78c6b'][Math.floor(Math.random() * 5)],
+      color: [C.tomato, C.gold, C.teal, C.cream, '#7a5bb5'][Math.floor(Math.random() * 5)],
     });
   }
 
@@ -236,61 +313,77 @@ export function mount(el: HTMLElement): void {
     const sx = e.col !== undefined ? colX(e.col) : 0;
     switch (e.type) {
       case 'move':
-        sfx.tone({ freq: 240, duration: 0.03, type: 'triangle', volume: 0.06 });
+        sfx.tone({ freq: 220, duration: 0.03, type: 'triangle', volume: 0.05 });
         break;
       case 'start':
-        sfx.tone({ freq: 330, slideTo: 520, duration: 0.08, type: 'triangle', volume: 0.15 });
+        if (e.col === 1 || e.col === 6) sfx.noise({ duration: 0.5, filterFreq: 5000, filterTo: 2500, volume: 0.06 });
+        else sfx.tone({ freq: 330, slideTo: 520, duration: 0.08, type: 'triangle', volume: 0.12 });
         emit('puff', sx, COUNTER_Y - 30, 3, { color: 'rgba(255,255,255,0.8)' });
         break;
       case 'ready':
-        sfx.tone({ freq: 1175, duration: 0.12, type: 'sine', volume: 0.12 });
-        emit('spark', sx, COUNTER_Y - 40, 6, { color: '#ffe066', vy: -60 });
+        sfx.tone({ freq: 2093, duration: 0.18, type: 'sine', volume: 0.08 });
+        sfx.tone({ freq: 2637, duration: 0.25, type: 'sine', volume: 0.06, delay: 0.08 });
+        emit('sparkle', sx, COUNTER_Y - 40, 5, { color: '#fff4c8', vy: -60 });
         break;
       case 'burnt':
         sfx.noise({ duration: 0.4, filterFreq: 1200, filterTo: 300, volume: 0.12 });
-        emit('smoke', sx, COUNTER_Y - 40, 8, { color: 'rgba(60,60,60,0.7)' });
+        emit('smoke', sx, COUNTER_Y - 40, 8, { color: 'rgba(60,50,45,0.7)' });
         say('Something burnt! Press SPACE there to scrape it off.');
         break;
       case 'take':
-        sfx.tone({ freq: 520, slideTo: 780, duration: 0.07, type: 'square', volume: 0.1 });
+        sfx.tone({ freq: 520, slideTo: 780, duration: 0.07, type: 'square', volume: 0.08 });
         break;
       case 'add':
-        sfx.tone({ freq: 700, slideTo: 900, duration: 0.06, type: 'square', volume: 0.1 });
-        emit('spark', sx, COUNTER_Y - 30, 4, { color: '#9be564' });
+        sfx.tone({ freq: 700, slideTo: 900, duration: 0.06, type: 'square', volume: 0.08 });
+        emit('sparkle', sx, COUNTER_Y - 30, 3, { color: '#e8ffd0' });
         break;
       case 'scrape':
         sfx.noise({ duration: 0.15, filterFreq: 3000, volume: 0.1 });
         break;
       case 'bin':
         sfx.noise({ duration: 0.18, filterFreq: 500, volume: 0.15 });
-        emit('puff', sx, COUNTER_Y - 20, 4, { color: 'rgba(120,120,120,0.6)' });
+        emit('puff', sx, COUNTER_Y - 20, 4, { color: 'rgba(160,160,160,0.6)' });
         break;
       case 'serve':
       case 'complete': {
         const x = spotX(e.spot!);
         serving = 0.3;
-        sfx.sequence(e.type === 'complete' ? [784, 988, 1319] : [784, 1047], 0.06, { type: 'square', volume: 0.12 });
-        emit('text', x, 150, 1, { text: `+${e.amount}`, color: '#ffd166', size: 26, vx: 0, vy: -50, life: 1.3, max: 1.3 });
-        if (e.type === 'complete') emit('heart', x, 160, 5, { color: '#ff6b9a', vy: -70 });
+        if (e.type === 'complete') {
+          ding(0.9);
+          register();
+          const c = shift?.customers[e.spot!];
+          if (c) bubbles.set(e.spot!, { text: ['Delicious!', 'Thanks, chef!', 'Perfect.', 'Mmm!'][c.id % 4], t: 1.6 });
+          emit('sparkle', x, 150, 6, { color: '#fff4c8', vy: -70 });
+        } else sfx.sequence([784, 1047], 0.06, { type: 'square', volume: 0.1 });
+        particles.push({ kind: 'coin', x: x + 40, y: 170, vx: 10, vy: -70, life: 1.4, max: 1.4, size: 16, color: C.gold, text: `+$${e.amount}` });
         break;
       }
       case 'walkout':
-        sfx.tone({ freq: 300, slideTo: 120, duration: 0.35, type: 'sawtooth', volume: 0.12 });
-        emit('smoke', spotX(e.spot!), 150, 6, { color: 'rgba(90,60,60,0.6)' });
+        sfx.tone({ freq: 300, slideTo: 120, duration: 0.35, type: 'sawtooth', volume: 0.1 });
+        bubbles.set(e.spot!, { text: 'Forget it!', t: 1.2 });
+        emit('smoke', spotX(e.spot!), 150, 6, { color: 'rgba(90,60,60,0.5)' });
         shake = 0.25;
         break;
       case 'wrong':
-        sfx.tone({ freq: 140, duration: 0.14, type: 'square', volume: 0.12 });
+        sfx.tone({ freq: 140, duration: 0.14, type: 'square', volume: 0.1 });
         say("That's not what they ordered!");
         break;
       case 'busy':
-        sfx.tone({ freq: 160, duration: 0.07, type: 'square', volume: 0.08 });
+        sfx.tone({ freq: 160, duration: 0.07, type: 'square', volume: 0.06 });
         break;
-      case 'arrive':
-        sfx.tone({ freq: 1568, duration: 0.08, type: 'sine', volume: 0.07 });
+      case 'arrive': {
+        sfx.tone({ freq: 1318, duration: 0.12, type: 'sine', volume: 0.06 });
+        sfx.tone({ freq: 1046, duration: 0.2, type: 'sine', volume: 0.06, delay: 0.1 });
+        const c = shift?.customers[e.spot!];
+        if (c && (c.id % 3 !== 1)) {
+          const sp = speciesOf(c);
+          bubbles.set(e.spot!, { text: sp.lines[c.id % sp.lines.length], t: 2.4 });
+        }
         break;
+      }
       case 'closing':
-        sfx.sequence([880, 660, 880, 660], 0.12, { type: 'triangle', volume: 0.12 });
+        ding(0.8);
+        sfx.sequence([880, 660, 880, 660], 0.12, { type: 'triangle', volume: 0.1 });
         say('Closing time! Serve the guests still waiting.');
         break;
     }
@@ -301,25 +394,56 @@ export function mount(el: HTMLElement): void {
   function update(dt: number): void {
     t += dt;
     sceneT += dt;
-    if (keys.wasPressed('KeyM')) say(sfx.toggleMuted() ? 'Sound off' : 'Sound on');
+    hatT += dt;
+    if (hatT > 7) hatT = 0;
+    bellRing = Math.max(0, bellRing - dt);
+    if (keys.wasPressed('KeyM')) toggleSound();
     if (toast) {
       toast.t -= dt;
       if (toast.t <= 0) toast = null;
     }
     shake = Math.max(0, shake - dt);
     serving = Math.max(0, serving - dt);
+    for (const [k, b] of bubbles) {
+      b.t -= dt;
+      if (b.t <= 0) bubbles.delete(k);
+    }
 
     switch (scene) {
       case 'title': {
         const menu = titleMenu();
         menuIndex = Math.min(menuIndex, menu.length - 1);
         const before = menuIndex;
-        if (p1.wasPressed('up')) menuIndex = (menuIndex + menu.length - 1) % menu.length;
-        if (p1.wasPressed('down')) menuIndex = (menuIndex + 1) % menu.length;
-        if (menuIndex !== before) confirmNew = false;
-        if (p1.wasPressed('action') && sceneT > 0.15) menu[menuIndex].action();
+        if (p1.wasPressed('up') || p1.wasPressed('left')) menuIndex = (menuIndex + menu.length - 1) % menu.length;
+        if (p1.wasPressed('down') || p1.wasPressed('right')) menuIndex = (menuIndex + 1) % menu.length;
+        if (menuIndex !== before) paperTick();
+        if (p1.wasPressed('action') && sceneT > 0.15) {
+          ding();
+          menu[menuIndex].action();
+        }
         break;
       }
+      case 'stops': {
+        const hi = highestStop();
+        const before = stopIndex;
+        if (p1.wasPressed('left')) stopIndex = Math.max(0, stopIndex - 1);
+        if (p1.wasPressed('right')) stopIndex = Math.min(DAYS.length, stopIndex + 1);
+        if (p1.wasPressed('up')) stopIndex = stopIndex === DAYS.length ? DAYS.length - 2 : Math.max(0, stopIndex - 4);
+        if (p1.wasPressed('down')) stopIndex = stopIndex + 4 >= DAYS.length ? DAYS.length : stopIndex + 4;
+        if (stopIndex !== before) {
+          paperTick();
+          confirmNew = false;
+        }
+        if ((keys.wasPressed('Escape') || keys.wasPressed('KeyQ')) && sceneT > 0.1) setScene('title');
+        else if (p1.wasPressed('action') && sceneT > 0.15) chooseStop(stopIndex, hi);
+        break;
+      }
+      case 'recipes':
+        if (p1.wasPressed('left') || p1.wasPressed('right')) {
+          recipePage = 1 - recipePage;
+          paperTick();
+        } else if ((p1.wasPressed('action') || keys.wasPressed('Escape')) && sceneT > 0.15) setScene('title');
+        break;
       case 'intro':
         if (p1.wasPressed('action') && sceneT > 0.3) startDay();
         break;
@@ -335,19 +459,22 @@ export function mount(el: HTMLElement): void {
         break;
       case 'results':
       case 'lost':
-        if (p1.wasPressed('action') && sceneT > 0.8) {
-          if (scene === 'results' && day >= DAYS.length) setScene('won');
-          else openShopOrIntro(save.day);
-        }
+        if (sceneT < 2.2 && Math.floor((sceneT - dt) * 9) !== Math.floor(sceneT * 9)) paperTick();
+        if (p1.wasPressed('action') && sceneT > 0.8) afterResults();
         break;
       case 'shop': {
         const rows = shopRows(day);
         shopIndex = Math.min(shopIndex, rows.length - 1);
+        const before = shopIndex;
         if (p1.wasPressed('up')) shopIndex = (shopIndex + rows.length - 1) % rows.length;
         if (p1.wasPressed('down')) shopIndex = (shopIndex + 1) % rows.length;
-        if (p1.wasPressed('action') && sceneT > 0.2) {
+        if (p1.wasPressed('left') && shopIndex >= 5 && shopIndex < rows.length - 1) shopIndex -= 5;
+        if (p1.wasPressed('right') && shopIndex + 5 < rows.length - 1) shopIndex += 5;
+        if (shopIndex !== before) paperTick();
+        if (keys.wasPressed('Escape') && shopBack === 'title') setScene('title');
+        else if (p1.wasPressed('action') && sceneT > 0.2) {
           const row = rows[shopIndex];
-          if (row.kind === 'start') goIntro(day);
+          if (row.kind === 'start') shopStart();
           else buy(row.def);
         }
         break;
@@ -375,9 +502,38 @@ export function mount(el: HTMLElement): void {
         p.vx *= 0.99;
       } else if (p.kind === 'puff' || p.kind === 'smoke') {
         p.size += 18 * dt;
+      } else if (p.kind === 'coin') {
+        p.vy *= 0.97;
       }
     }
     keys.endFrame();
+  }
+
+  function chooseStop(i: number, hi: number): void {
+    if (i === DAYS.length) {
+      if (!confirmNew) {
+        confirmNew = true;
+        return;
+      }
+      confirmNew = false;
+      save = structuredClone(DEFAULT_SAVE);
+      store.save(save);
+      ding();
+      goIntro(1);
+      return;
+    }
+    if (i + 1 > hi) {
+      sfx.tone({ freq: 150, duration: 0.12, type: 'square', volume: 0.1 });
+      return say(`Clear Day ${i} to unlock this stop`);
+    }
+    ding();
+    playStop(i + 1);
+  }
+
+  function toggleSound(): void {
+    const muted = sfx.toggleMuted();
+    if (!muted) ding(0.7);
+    say(muted ? 'Sound off' : 'Sound on');
   }
 
   function updatePlaying(dt: number): void {
@@ -386,6 +542,7 @@ export function mount(el: HTMLElement): void {
       setScene('paused');
       return;
     }
+    const before = s.hands.map(itemKey);
     const dir = p1.wasPressed('left') ? -1 : p1.wasPressed('right') ? 1 : 0;
     if (dir !== 0) {
       s.cancelTarget();
@@ -405,6 +562,22 @@ export function mount(el: HTMLElement): void {
       s.serve();
     }
     s.update(dt);
+    const served = s.events.some((e) => e.type === 'serve' || e.type === 'complete');
+    const binned = s.events.some((e) => e.type === 'bin');
+    if (served && !binned) {
+      const after = s.hands.map(itemKey);
+      const left = [...before];
+      for (const k of after) {
+        const j = left.indexOf(k);
+        if (j >= 0) left.splice(j, 1);
+      }
+      for (const k of left) {
+        const kind = k.split(':')[0] as Item['kind'];
+        const comps = (k.startsWith('bao:') ? k.slice(4).split('+').filter(Boolean) : []) as Item['comps'];
+        const dish = dishFor({ kind, comps });
+        if (dish) tally.set(dish.id, (tally.get(dish.id) ?? 0) + 1);
+      }
+    }
     for (const e of s.events) {
       if (e.type === 'move' && e.col !== undefined) {
         facing = e.col > visCol ? 1 : e.col < visCol ? -1 : facing;
@@ -419,7 +592,28 @@ export function mount(el: HTMLElement): void {
     if (s.done) finishDay();
   }
 
-  // ------------------------------------------------------------ mouse
+  // ------------------------------------------------------------ pointer
+
+  const BELL = { x: 846, y: 20 };
+  const PAUSE = { x: 908, y: 26 };
+  const TITLE_BELL = { x: 36, y: 34 };
+  const inBox = (x: number, y: number, bx: number, by: number, bw: number, bh: number) => x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+
+  function titleHit(x: number, y: number): number {
+    for (let i = 0; i < 4; i++) if (inBox(x, y, ticketX(i) - 2, RAIL.y - 4, TICKET_W + 4, TICKET_H + 16)) return i;
+    return -1;
+  }
+
+  function stopRect(i: number): { x: number; y: number; w: number; h: number } {
+    if (i === DAYS.length) return { x: 380, y: 536, w: 200, h: 40 };
+    return { x: 86 + (i % 4) * 202, y: 92 + Math.floor(i / 4) * 146, w: 180, h: 128 };
+  }
+
+  function shopRect(i: number): { x: number; y: number; w: number; h: number } {
+    const rows = shopRows(day);
+    if (i === rows.length - 1) return { x: 700, y: 520, w: 210, h: 56 };
+    return { x: i < 5 ? 92 : 502, y: 128 + (i % 5) * 76, w: 372, h: 68 };
+  }
 
   function onPointer(ev: PointerEvent): void {
     const rect = canvas.getBoundingClientRect();
@@ -428,20 +622,45 @@ export function mount(el: HTMLElement): void {
     canvas.focus();
     switch (scene) {
       case 'title': {
-        const menu = titleMenu();
-        const i = menuHit(menu.length, x, y);
+        if (Math.hypot(x - TITLE_BELL.x, y - TITLE_BELL.y) < 22) return toggleSound();
+        const i = titleHit(x, y);
         if (i >= 0) {
-          if (i !== menuIndex) confirmNew = false;
           menuIndex = i;
-          menu[i].action();
+          ding();
+          titleMenu()[i].action();
         }
         break;
       }
+      case 'stops': {
+        if (inBox(x, y, 20, 540, 130, 44)) return setScene('title');
+        const hi = highestStop();
+        for (let i = 0; i <= DAYS.length; i++) {
+          const r = stopRect(i);
+          if (inBox(x, y, r.x, r.y, r.w, r.h)) {
+            if (i !== stopIndex) confirmNew = false;
+            stopIndex = i;
+            chooseStop(i, hi);
+            return;
+          }
+        }
+        break;
+      }
+      case 'recipes':
+        if (x > 760 && y > 520) setScene('title');
+        else {
+          recipePage = 1 - recipePage;
+          paperTick();
+        }
+        break;
       case 'intro':
         if (sceneT > 0.3) startDay();
         break;
       case 'playing': {
         const s = shift!;
+        if (y < TOP_H) {
+          if (Math.hypot(x - BELL.x, y - BELL.y) < 18) return toggleSound();
+          if (inBox(x, y, PAUSE.x - 34, 4, 68, 32)) return setScene('paused');
+        }
         if (y >= COUNTER_Y - 60) s.goTo(Math.floor(x / COL_W), 'use');
         else if (y < LEDGE_Y + 28) {
           const spot = Math.min(4, Math.floor(x / (COL_W * 2)));
@@ -451,24 +670,31 @@ export function mount(el: HTMLElement): void {
         break;
       }
       case 'paused':
-        setScene('playing');
+        if (inBox(x, y, W / 2 + 10, 380, 150, 60)) {
+          menuIndex = 0;
+          setScene('title');
+        } else setScene('playing');
         break;
       case 'results':
       case 'lost':
-        if (sceneT > 0.8) {
-          if (scene === 'results' && day >= DAYS.length) setScene('won');
-          else openShopOrIntro(save.day);
-        }
+        if (sceneT > 0.8) afterResults();
         break;
       case 'shop': {
         const rows = shopRows(day);
-        const i = Math.floor((y - SHOP_TOP) / SHOP_ROW);
-        if (i >= 0 && i < rows.length && x > 120 && x < W - 120) {
-          if (i === shopIndex) {
-            const row = rows[i];
-            if (row.kind === 'start') goIntro(day);
-            else buy(row.def);
-          } else shopIndex = i;
+        if (shopBack === 'title' && inBox(x, y, 40, 530, 150, 50)) return setScene('title');
+        for (let i = 0; i < rows.length; i++) {
+          const r = shopRect(i);
+          if (inBox(x, y, r.x, r.y, r.w, r.h)) {
+            if (i === shopIndex) {
+              const row = rows[i];
+              if (row.kind === 'start') shopStart();
+              else buy(row.def);
+            } else {
+              shopIndex = i;
+              paperTick();
+            }
+            return;
+          }
         }
         break;
       }
@@ -477,506 +703,650 @@ export function mount(el: HTMLElement): void {
         break;
     }
   }
+
+  function onMove(ev: PointerEvent): void {
+    const rect = canvas.getBoundingClientRect();
+    mouse = { x: ((ev.clientX - rect.left) / rect.width) * W, y: ((ev.clientY - rect.top) / rect.height) * H };
+    if (scene === 'title') {
+      const i = titleHit(mouse.x, mouse.y);
+      if (i >= 0 && i !== menuIndex) {
+        menuIndex = i;
+        paperTick();
+      }
+    }
+    canvas.style.cursor = scene === 'title' && (titleHit(mouse.x, mouse.y) >= 0 || Math.hypot(mouse.x - TITLE_BELL.x, mouse.y - TITLE_BELL.y) < 22) ? 'pointer' : 'default';
+  }
   canvas.addEventListener('pointerdown', onPointer);
+  canvas.addEventListener('pointermove', onMove);
 
-  const menuHit = (n: number, x: number, y: number) => {
-    for (let i = 0; i < n; i++) {
-      const my = MENU_Y + i * 54;
-      if (x > MENU_X - 170 && x < MENU_X + 170 && y > my - 30 && y < my + 16) return i;
+  // ------------------------------------------------------------ title
+
+  const SIGN = { x: 214, y: 36, w: 388, h: 160 };
+
+  /** Scalloped sign board with two bulbs; lettering drawn on top each frame-free (cached). */
+  function signBoard(g: Ctx): void {
+    const { x, y, w, h } = SIGN;
+    // posts down to the roof
+    for (const px of [x + 70, x + w - 80]) {
+      cel(g, rr(px - 5, y + h - 10, 10, 214 - (y + h) + 14, 2), C.steel, { shade: C.steelSh, dx: -3, dy: 0 });
     }
-    return -1;
-  };
-
-  // ------------------------------------------------------------ render
-
-  function paintWall(d: number): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = COUNTER_Y - WALL_Y;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#f6e7cc';
-    g.fillRect(0, 0, W, c.height);
-    g.strokeStyle = 'rgba(160,120,80,0.18)';
-    g.lineWidth = 1;
-    for (let y = 0; y < c.height; y += 22) {
+    // scalloped outline: bumps around a rounded board
+    const bumps = curve(Array.from({ length: 44 }, (_, i) => {
+      const a = (i / 44) * Math.PI * 2;
+      const rx = w / 2 + 12 + (i % 2 ? 0 : 7);
+      const ry = h / 2 + 12 + (i % 2 ? 0 : 7);
+      const sx = Math.cos(a), sy = Math.sin(a);
+      const k = Math.pow(Math.abs(sx) ** 4 + Math.abs(sy) ** 4, -0.25);
+      return [x + w / 2 + sx * rx * k, y + h / 2 + sy * ry * k] as [number, number];
+    }), true);
+    cel(g, bumps, C.cream, { shade: C.creamSh, dx: -4, dy: -4 });
+    const board = rr(x, y, w, h, 26);
+    cel(g, board, lin(g, x, y, x, y + h, ['#6a3a24', '#4a2616']), { shade: '#3a1c10', dx: -5, dy: -5 });
+    // painted inner pinstripe
+    g.strokeStyle = 'rgba(242,182,50,0.7)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.roundRect(x + 9, y + 9, w - 18, h - 18, 18);
+    g.stroke();
+    // wood grain
+    const r = rng(9);
+    g.save();
+    g.clip(board);
+    for (let i = 0; i < 18; i++) {
+      g.strokeStyle = `rgba(30,10,4,${0.08 + r() * 0.1})`;
+      g.lineWidth = 1;
+      const gy = y + 14 + i * 9 + r() * 4;
       g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(W, y);
+      g.moveTo(x, gy);
+      g.bezierCurveTo(x + w * 0.3, gy + r() * 6 - 3, x + w * 0.6, gy + r() * 6 - 3, x + w, gy);
       g.stroke();
-      for (let x = (y / 22) % 2 ? 0 : 22; x < W; x += 44) {
+    }
+    g.restore();
+    // bulbs on stalks
+    for (const bx of [x + 22, x + w - 20]) {
+      line(g, poly([[bx, y + 4], [bx + (bx < x + 100 ? -6 : 6), y - 12]], false), 3);
+      const by = y - 18;
+      g.fillStyle = rad(g, bx, by, 2, 34, [[0, 'rgba(255,230,150,0.85)'], [1, 'rgba(255,230,150,0)']]);
+      g.fillRect(bx - 34, by - 34, 68, 68);
+      cel(g, ell(bx + (bx < x + 100 ? -6 : 6), by, 8, 10), '#fff4b8', { lw: 1.5 });
+      cel(g, rr(bx + (bx < x + 100 ? -6 : 6) - 5, by + 8, 10, 6, 1), C.steel, { lw: 1.3 });
+    }
+    // "Bun", big and kicked upward
+    g.save();
+    g.translate(x + 56, y + 108);
+    g.rotate(-0.13);
+    script(g, 'Bun', 0, 0, 52, { fill: lin(g, 0, -100, 0, 0, ['#fffaf0', C.cream, '#ffe2b4']), shadow: C.tomato, sx: 5, sy: 6, lw: 2.2, weight: 1.15 });
+    g.restore();
+    // "Voyage" on a teal ribbon
+    const rx = x + 128, ry = y + 104, rw = 240, rh = 44;
+    ribbon(g, rx, ry, rw, rh, C.teal, C.tealSh);
+    script(g, 'Voyage', rx + rw / 2 + 4, ry + 30, 21, { align: 'center', fill: C.cream, shadow: C.tomato, sx: 2.5, sy: 3, lw: 1.6, weight: 1.15 });
+    txt(g, 'FRESH BAO · EST. 2010', x + w - 98, y + 46, 10, 'rgba(242,182,50,0.9)', { weight: 'bold' });
+  }
+
+  function chalkA(g: Ctx, x: number, y: number): void {
+    // A-frame chalkboard propped against the front wheel
+    g.save();
+    g.translate(x, y);
+    g.rotate(0.09);
+    line(g, poly([[6, 120], [16, 0]], false), 5, C.woodSh);
+    line(g, poly([[104, 120], [94, 0]], false), 5, C.woodSh);
+    chalkboard(g, 12, 6, 86, 98, 4);
+    chalkText(g, "TODAY'S", 55, 24, 10, 'center');
+    chalkText(g, 'Harbor Bao', 55, 44, 11, 'center');
+    chalkText(g, '$9', 55, 58, 11, 'center', '#ffe08a');
+    chalkText(g, 'Lemon Fizz', 55, 76, 11, 'center');
+    chalkText(g, '$4', 55, 90, 11, 'center', '#ffe08a');
+    g.strokeStyle = 'rgba(240,240,230,0.6)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(30, 28);
+    g.lineTo(80, 28);
+    g.stroke();
+    g.restore();
+  }
+
+  function harbourSteps(g: Ctx): void {
+    // sky and sea
+    g.fillStyle = lin(g, 0, 0, 0, 380, [C.sky[0], C.sky[1]]);
+    g.fillRect(0, 0, W, 380);
+    g.fillStyle = rad(g, 880, 70, 10, 120, [[0, 'rgba(255,250,220,0.8)'], [1, 'rgba(255,250,220,0)']]);
+    g.fillRect(760, -50, 240, 240);
+    cel(g, ell(880, 70, 30, 30), '#fff6c8', { lw: 0 });
+    for (const [cx, cy, cw, sd] of [[620, 120, 200, 3], [40, 80, 150, 5], [760, 200, 120, 7]] as const) {
+      const pts: [number, number][] = [[cx, cy]];
+      const rr2 = rng(sd);
+      for (let i = 0; i <= 5; i++) pts.push([cx + (i / 5) * cw, cy - Math.sin((i / 5) * Math.PI) * (14 + rr2() * 14) - 4]);
+      pts.push([cx + cw, cy]);
+      cel(g, curve(pts, true), '#ffffff', { shade: '#dcecf2', dx: 0, dy: -6, lw: 1.5 });
+    }
+    // far headland with a lighthouse
+    cel(g, curve([[560, 330], [640, 296], [760, 290], [860, 306], [960, 300], [960, 334], [560, 334]], true), '#8fb4a0', { shade: '#749986', dx: 0, dy: 4, lw: 1.5 });
+    cel(g, poly([[812, 296], [826, 296], [823, 262], [815, 262]]), '#fffaf0', { lw: 1.3 });
+    g.fillStyle = C.tomato;
+    g.fillRect(814, 276, 11, 6);
+    g.fillStyle = lin(g, 0, 330, 0, 470, ['#56b2d2', '#2f86aa']);
+    g.fillRect(0, 330, W, 140);
+    line(g, poly([[0, 330], [W, 330]], false), 1.5);
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 1.5;
+    const r = rng(12);
+    for (let i = 0; i < 30; i++) {
+      const wx = r() * W, wy = 338 + r() * 120;
+      g.beginPath();
+      g.moveTo(wx, wy);
+      g.quadraticCurveTo(wx + 7, wy - 3, wx + 14, wy);
+      g.quadraticCurveTo(wx + 21, wy + 3, wx + 28, wy);
+      g.stroke();
+    }
+    // moored boat
+    const bp = poly([[700, 380], [800, 380], [784, 398], [712, 398]]);
+    cel(g, bp, '#f2b632', { shade: C.goldSh, dx: 0, dy: -4 });
+    line(g, poly([[748, 380], [748, 320]], false), 1.6);
+    cel(g, poly([[750, 324], [786, 376], [750, 376]]), '#fffaf0', { shade: '#e6dcc8', dx: -3, dy: 0 });
+    // the stone harbour steps going down to the water on the right
+    for (let k = 0; k < 5; k++) {
+      const sy = 420 + k * 12;
+      cel(g, rr(560 + k * 30, sy, W - 560 - k * 30 + 10, 14, 1), k % 2 ? '#c8bca8' : '#bcb09a', { shade: '#968a76', dx: 0, dy: -4, lw: 1.5 });
+    }
+    // quay cobbles
+    g.fillStyle = lin(g, 0, 470, 0, H, ['#c8b89c', '#a8987c']);
+    g.fillRect(0, 470, W, H - 470);
+    line(g, poly([[0, 470], [W, 470]], false), 1.75);
+    for (let row = 0; row < 9; row++) {
+      const cy = 478 + row * 14;
+      for (let cx = (row % 2) * 14; cx < W; cx += 28) {
+        g.fillStyle = `rgba(90,70,50,${0.12 + r() * 0.12})`;
         g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x, y + 22);
-        g.stroke();
+        g.ellipse(cx + r() * 4, cy, 11, 5, 0, 0, Math.PI * 2);
+        g.fill();
       }
     }
-    const menu = Object.keys(DAYS[d - 1].menu).map((id) => DISHES[id as keyof typeof DISHES]);
-    const boardH = 50;
-    g.fillStyle = '#5b3a29';
-    rrect(g, 6, 4, W - 12, boardH + 8, 8);
-    g.fill();
-    g.fillStyle = '#2f4a3a';
-    rrect(g, 12, 8, W - 24, boardH, 6);
-    g.fill();
-    const cell = (W - 24) / menu.length;
-    const makerOf = (k: string) => (k === 'fries' ? 'Fryer' : k === 'fizz' ? 'Fizz Tap' : 'Blender');
-    menu.forEach((dish, i) => {
-      const cx = 12 + cell * i + cell / 2;
-      g.fillStyle = '#f1f1e6';
-      g.textAlign = 'left';
-      if (cell >= 150) {
-        const size = Math.min(30, cell * 0.28);
-        const left = cx - Math.min(cell / 2 - 6, 70);
-        drawItem(g, dish.item, left + size / 2 + 2, 30, size);
-        const tx = left + size + 10;
-        g.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
-        g.fillText(dish.name, tx, 26);
-        if (dish.item.kind === 'bao') {
-          ['bun' as const, ...dish.item.comps].forEach((p, k) => drawComp(g, p, tx + 6 + k * 16, 42, 13));
-        } else {
-          g.font = '11px "Trebuchet MS", Verdana, sans-serif';
-          g.fillStyle = '#b7d3c2';
-          g.fillText(makerOf(dish.item.kind), tx, 45);
-        }
-        return;
-      }
-      drawItem(g, dish.item, cx - cell / 2 + 20, 26, 22);
-      if (dish.item.kind === 'bao') {
-        ['bun' as const, ...dish.item.comps].forEach((p, k) => drawComp(g, p, cx - cell / 2 + 42 + k * 13, 24, 11));
-      } else {
-        g.font = '10px "Trebuchet MS", Verdana, sans-serif';
-        g.fillStyle = '#b7d3c2';
-        g.fillText(makerOf(dish.item.kind), cx - cell / 2 + 38, 28);
-      }
-      g.fillStyle = '#f1f1e6';
-      g.textAlign = 'center';
-      g.font = 'bold 10px "Trebuchet MS", Verdana, sans-serif';
-      g.fillText(dish.name, cx, 51);
-    });
+    // mooring bollard and a crate stamped with the studio's lid
+    cel(g, rr(540, 440, 20, 36, [9, 9, 2, 2]), '#3a4a52', { shade: '#26323a', dx: -3, dy: 0 });
+    // menu post that holds the ticket rail
+    cel(g, rr(946, RAIL.y - 30, 12, 520, 2), C.wood, { shade: C.woodSh, dx: -3, dy: 0 });
+    cel(g, rr(RAIL.x0 - 4, RAIL.y - 22, 268, 10, 2), C.wood, { shade: C.woodSh, dx: 0, dy: -3 });
+    line(g, poly([[930, RAIL.y - 12], [946, RAIL.y + 10]], false), 4, C.woodSh);
+    g.drawImage(steelPlate(RAIL.x1 - RAIL.x0, 8, 5), RAIL.x0, RAIL.y - 4);
+    line(g, rr(RAIL.x0, RAIL.y - 4, RAIL.x1 - RAIL.x0, 8, 2), 1.5);
+    for (const hx of [RAIL.x0 + 14, RAIL.x1 - 30]) line(g, poly([[hx, RAIL.y - 12], [hx, RAIL.y - 4]], false), 2);
+  }
+
+  function paintTitleLayer(): HTMLCanvasElement {
+    const [c, g] = makeCanvas(W, H);
+    harbourSteps(g);
+    g.save();
+    g.translate(60, 0);
+    drawTruckBody(g, { t: 0, stickers: Math.max(0, highestStop() - 1 + (save.tours > 0 ? 1 : 0)), hatchOpen: true });
+    // studio sticker on the cab door: a steamer lid
+    g.save();
+    g.translate(602, 440);
+    g.rotate(-0.12);
+    cel(g, ell(0, 0, 20, 13), '#d8b07a', { shade: '#b08650', dx: 0, dy: -3 });
+    for (let k = -2; k <= 2; k++) line(g, poly([[k * 6, -11], [k * 6, 11]], false), 0.8, '#9a7444');
+    txt(g, 'BAMBOO', 0, -1, 6.5, C.text);
+    txt(g, 'LID', 0, 7, 6.5, C.text);
+    g.restore();
+    // awning over the hatch
+    const ax = 136, ay = 222, aw = 328;
+    const awning = poly([[ax + 10, ay], [ax + aw - 10, ay], [ax + aw + 8, ay + 26], [ax - 8, ay + 26]]);
+    cel(g, awning, C.cream, { shade: C.creamSh, dx: 0, dy: -4 });
+    g.save();
+    g.clip(awning);
+    for (let i = 0; i < 12; i += 2) {
+      g.fillStyle = C.tomato;
+      g.beginPath();
+      g.moveTo(ax + 10 + i * ((aw - 20) / 12), ay);
+      g.lineTo(ax + 10 + (i + 1) * ((aw - 20) / 12), ay);
+      g.lineTo(ax - 8 + (i + 1) * ((aw + 16) / 12), ay + 26);
+      g.lineTo(ax - 8 + i * ((aw + 16) / 12), ay + 26);
+      g.fill();
+    }
+    g.restore();
+    line(g, awning, 1.75);
+    for (let i = 0; i < 12; i++) {
+      const sx = ax - 8 + i * ((aw + 16) / 12);
+      const sw = (aw + 16) / 12;
+      const sc = new Path2D();
+      sc.moveTo(sx, ay + 26);
+      sc.arc(sx + sw / 2, ay + 26, sw / 2, 0, Math.PI);
+      sc.closePath();
+      cel(g, sc, i % 2 ? C.cream : C.tomato, { lw: 1.5 });
+    }
+    signBoard(g);
+    g.restore();
+    chalkA(g, 470, 440);
     return c;
   }
 
-  function drawStation(st: StationState, active: boolean): void {
-    const x = st.col * COL_W;
-    const cx = x + COL_W / 2;
-    // face panel
-    ctx.fillStyle = active ? '#38b8a9' : st.col % 2 ? '#2a9d8f' : '#279184';
-    ctx.fillRect(x, FACE_Y, COL_W, FOOT_Y - FACE_Y);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(x + COL_W - 2, FACE_Y, 2, FOOT_Y - FACE_Y);
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 2;
-    rrect(ctx, x + 8, FACE_Y + 44, COL_W - 16, 54, 8);
-    ctx.stroke();
-    if (st.flash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${st.flash * 1.4})`;
-      ctx.fillRect(x, COUNTER_Y, COL_W, FOOT_Y - COUNTER_Y);
-    }
-    text(ctx, st.def.name, cx, FACE_Y + 30, 15, '#fff', { stroke: 'rgba(0,0,0,0.35)', strokeWidth: 3 });
-    if (st.locked) {
-      ctx.fillStyle = '#8d7b68';
-      rrect(ctx, x + 6, COUNTER_Y - 38, COL_W - 12, 120, 10);
-      ctx.fill();
-      ctx.strokeStyle = '#6d5d4c';
-      ctx.setLineDash([6, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      text(ctx, 'Coming', cx, COUNTER_Y + 4, 13, '#f6e7cc');
-      text(ctx, `Day ${st.def.unlock}`, cx, COUNTER_Y + 22, 15, '#fff');
-      return;
-    }
-    // appliance + icon on the face
-    const iy = FACE_Y + 71;
-    switch (st.def.id) {
-      case 'greens':
-      case 'pickle':
-      case 'chili':
-      case 'choco': {
-        ctx.fillStyle = '#e9eef2';
-        ctx.beginPath();
-        ctx.ellipse(cx, COUNTER_Y - 4, 34, 12, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#c9d3db';
-        ctx.beginPath();
-        ctx.ellipse(cx, COUNTER_Y - 4, 34, 12, 0, 0, Math.PI);
-        ctx.fill();
-        for (let k = 0; k < 5; k++) drawComp(ctx, st.def.comp!, cx - 18 + (k % 3) * 18, COUNTER_Y - 10 - (k > 2 ? 8 : 0), 18);
-        drawComp(ctx, st.def.comp!, cx, iy, 26);
-        break;
-      }
-      case 'bin':
-        ctx.fillStyle = '#6c757d';
-        rrect(ctx, cx - 22, COUNTER_Y - 36, 44, 44, 6);
-        ctx.fill();
-        ctx.fillStyle = '#495057';
-        rrect(ctx, cx - 26, COUNTER_Y - 42, 52, 9, 4);
-        ctx.fill();
-        text(ctx, 'toss', cx, iy + 6, 14, '#e9f5f3', { weight: 'normal' });
-        break;
-      default:
-        drawCooker(st, cx);
-    }
-    if (active) {
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath();
-      ctx.moveTo(cx - 10, FACE_Y + 2);
-      ctx.lineTo(cx + 10, FACE_Y + 2);
-      ctx.lineTo(cx, FACE_Y + 12);
-      ctx.fill();
-    }
-  }
+  const titleTickets = new SpriteCache(16);
 
-  function drawCooker(st: StationState, cx: number): void {
-    const id = st.def.id;
-    const n = st.slots.length;
-    const base = COUNTER_Y + 2;
-    // body
-    if (id === 'steamer') {
-      ctx.fillStyle = '#c99a5b';
-      rrect(ctx, cx - 42, base - 22, 84, 22, 6);
-      ctx.fill();
-    } else if (id === 'grill') {
-      ctx.fillStyle = '#343a40';
-      rrect(ctx, cx - 44, base - 16, 88, 16, 4);
-      ctx.fill();
-      ctx.strokeStyle = '#6c757d';
-      ctx.lineWidth = 2;
-      for (let k = -36; k <= 36; k += 9) {
-        ctx.beginPath();
-        ctx.moveTo(cx + k, base - 15);
-        ctx.lineTo(cx + k, base - 2);
-        ctx.stroke();
-      }
-    } else if (id === 'fryer') {
-      ctx.fillStyle = '#adb5bd';
-      rrect(ctx, cx - 42, base - 26, 84, 26, 6);
-      ctx.fill();
-      ctx.fillStyle = '#e0a526';
-      ctx.fillRect(cx - 36, base - 22, 72, 8);
-    } else if (id === 'tap') {
-      ctx.fillStyle = '#ced4da';
-      rrect(ctx, cx - 40, base - 44, 80, 12, 5);
-      ctx.fill();
-      ctx.fillStyle = '#ffe066';
-      ctx.beginPath();
-      ctx.arc(cx, base - 38, 7, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'blender') {
-      ctx.fillStyle = '#495057';
-      rrect(ctx, cx - 40, base - 12, 80, 12, 4);
-      ctx.fill();
-    }
-    const icon = st.def.output!;
-    const iy = FACE_Y + 71;
-    const ringGap = n === 1 ? 0 : n === 2 ? 36 : 26;
-    for (let i = 0; i < n; i++) {
-      const rx = cx + (i - (n - 1) / 2) * ringGap;
-      const sz = n === 3 ? 16 : 22;
-      ctx.globalAlpha = st.slots[i] ? 1 : 0.55;
-      if (icon === 'bun' || icon === 'patty') drawComp(ctx, icon, rx, iy, sz);
-      else drawItem(ctx, { kind: icon, comps: [] }, rx, iy - 1, sz);
-      ctx.globalAlpha = 1;
-    }
-
-    const gap = n === 1 ? 0 : n === 2 ? 34 : 28;
-    st.slots.forEach((slot, i) => {
-      const sx = cx + (i - (n - 1) / 2) * gap;
-      const sy = base - 18;
-      if (!slot) {
-        ctx.fillStyle = 'rgba(255,255,255,0.25)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 8, 11, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        return;
-      }
-      const cook = st.def.cookTime ?? 1;
-      const cooking = slot.state === 'cooking';
-      const s = n === 3 ? 20 : 24;
-      if (id === 'grill') {
-        const k = cooking ? slot.t / cook : 1;
-        ctx.fillStyle = slot.state === 'burnt' ? '#1c1c1c' : mix('#d98a8a', '#8a4b2a', k);
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 4, s * 0.5, s * 0.25, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (id === 'steamer') {
-        ctx.fillStyle = '#d8b07a';
-        ctx.strokeStyle = '#9c7444';
-        ctx.lineWidth = 2;
-        rrect(ctx, sx - s * 0.6, sy - s * 0.5, s * 1.2, s * 0.85, 5);
-        ctx.fill();
-        ctx.stroke();
-        if (!cooking) drawComp(ctx, 'bun', sx, sy - s * 0.3, s * 0.9);
-        else if ((t * 4 + i) % 1 < 0.5) emitSteam(sx, sy - s * 0.6);
-      } else if (id === 'fryer') {
-        if (slot.state === 'burnt') {
-          ctx.fillStyle = '#3a2a1a';
-          ctx.fillRect(sx - 8, sy - 10, 16, 14);
-        } else if (cooking) {
-          ctx.strokeStyle = '#6c757d';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx - 9, sy - 6, 18, 12);
-        } else drawItem(ctx, { kind: 'fries', comps: [] }, sx, sy - 6, s * 0.95);
-      } else {
-        const kind = id === 'tap' ? 'fizz' : 'shake';
-        if (cooking) {
-          ctx.globalAlpha = 0.45 + 0.55 * (slot.t / cook);
-          drawItem(ctx, { kind, comps: [] }, sx, sy - 6, s * 0.95);
-          ctx.globalAlpha = 1;
-          if (id === 'tap') {
-            ctx.fillStyle = '#ffe066';
-            ctx.fillRect(sx - 1.5, base - 32, 3, 12);
-          }
-        } else drawItem(ctx, { kind, comps: [] }, sx, sy - 6, s * 0.95);
-      }
-      // progress ring / state badge on the station face
-      const rx = cx + (i - (n - 1) / 2) * (n === 1 ? 0 : n === 2 ? 36 : 26);
-      const ry = FACE_Y + 71;
-      const rr = n === 3 ? 12 : 16;
-      ctx.lineWidth = 4;
-      if (cooking) {
-        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-        ctx.beginPath();
-        ctx.arc(rx, ry, rr, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, slot.t / cook));
-        ctx.stroke();
-      } else if (slot.state === 'ready') {
-        const burnIn = st.def.burnAfter !== undefined ? st.def.burnAfter - slot.t : Infinity;
-        const danger = burnIn < 3;
-        ctx.strokeStyle = danger ? ((t * 6) % 1 < 0.5 ? '#e63946' : '#ff9f1c') : '#06d6a0';
-        ctx.beginPath();
-        ctx.arc(rx, ry, rr, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.beginPath();
-        ctx.arc(rx + rr * 0.75, ry - rr * 0.75, 7, 0, Math.PI * 2);
-        ctx.fill();
-        text(ctx, danger ? '!' : '✓', rx + rr * 0.75, ry - rr * 0.75 + 4, 10, '#fff');
-      } else {
-        ctx.strokeStyle = '#343a40';
-        ctx.beginPath();
-        ctx.arc(rx, ry, rr, 0, Math.PI * 2);
-        ctx.stroke();
-        text(ctx, '✕', rx, ry + 6, 18, '#ff6b6b', { stroke: '#343a40', strokeWidth: 3 });
-        if ((t * 3 + i) % 1 < 0.1) emit('smoke', sx, sy - 10, 1, { color: 'rgba(50,50,50,0.5)' });
-      }
+  function titleTicket(i: number, item: MenuItem, sel: boolean): void {
+    const pull = sel ? 14 + Math.sin(t * 5) * 1.5 : 0;
+    const sway = Math.sin(t * 1.4 + i * 1.7) * 0.02 + (sel ? 0.03 : 0);
+    const x = ticketX(i);
+    const img = titleTickets.get(`${i}|${sel}|${item.label.join(' ')}|${item.sub}`, TICKET_W + 10, TICKET_H + 30, (g) => {
+      g.translate(-x, -RAIL.y + 20);
+      paintTitleTicket(g, x, RAIL.y, item, sel, i);
     });
+    ctx.save();
+    ctx.translate(x + TICKET_W / 2, RAIL.y);
+    ctx.rotate(sway);
+    ctx.drawImage(img, -TICKET_W / 2, pull - 20);
+    ctx.restore();
   }
 
-  function emitSteam(x: number, y: number): void {
-    if (Math.random() < 0.12) emit('puff', x, y, 1, { color: 'rgba(255,255,255,0.7)', size: 6, vy: -40 });
+  function paintTitleTicket(ctx: Ctx, x: number, y: number, item: MenuItem, sel: boolean, i: number): void {
+    ticket(ctx, x, y, TICKET_W, TICKET_H, { header: `#0${i + 1}`, seed: i + 2, selected: sel });
+    let ly = y + 34;
+    for (const l of item.label) {
+      txt(ctx, l, x + TICKET_W / 2, ly, 13, sel ? C.tomatoSh : C.text, { maxW: TICKET_W - 6 });
+      ly += 15;
+    }
+    const iy = y + TICKET_H - 38;
+    if (item.icon === 'bao') drawItem(ctx, { kind: 'bao', comps: ['patty', 'greens'] }, x + TICKET_W / 2, iy, 36);
+    else if (item.icon === 'book') {
+      cel(ctx, rr(x + 13, iy - 14, 30, 24, 2), '#e07a8a', { shade: '#c25a6c', dx: -3, dy: 0 });
+      cel(ctx, rr(x + 17, iy - 10, 22, 8, 1), C.paper, { lw: 1 });
+      line(ctx, poly([[x + 15, iy - 14], [x + 15, iy + 10]], false), 2.2);
+    } else if (item.icon === 'coin') coin(ctx, x + TICKET_W / 2, iy - 2, 13, '$');
+    else {
+      cel(ctx, poly([[x + 12, iy - 6], [x + 32, iy - 6], [x + 32, iy - 14], [x + 46, iy], [x + 32, iy + 14], [x + 32, iy + 6], [x + 12, iy + 6]]), C.teal, { shade: C.tealSh, dx: 0, dy: -3 });
+    }
+    if (item.sub) txt(ctx, item.sub, x + TICKET_W / 2, y + TICKET_H - 10, 10, '#8a6a52', { weight: 'normal', maxW: TICKET_W - 6 });
   }
 
-  function drawBubble(c: NonNullable<Shift['customers'][number]>, x: number): void {
+  function dog(x: number, y: number): void {
+    // patient terrier under the hatch, tail going
+    const wag = Math.sin(t * 9) * 0.5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.save();
+    ctx.translate(-20, -18);
+    ctx.rotate(-0.8 + wag);
+    cel(ctx, rr(-3, -18, 6, 20, 3), '#e8d2a8', { lw: 1.5 });
+    ctx.restore();
+    cel(ctx, curve([[-26, 0], [-24, -24], [0, -30], [14, -22], [16, 0]], true), '#e8d2a8', { shade: '#c8ac80', dx: 3, dy: -3 });
+    for (const lx of [-18, 6]) cel(ctx, rr(lx, -6, 9, 10, 3), '#e8d2a8', { lw: 1.4 });
+    cel(ctx, curve([[0, -28], [8, -50], [26, -52], [32, -38], [24, -26], [6, -22]], true), '#e8d2a8', { shade: '#c8ac80', dx: 2, dy: -2 });
+    cel(ctx, curve([[6, -48], [2, -60], [12, -54]], true), '#a8784a', { lw: 1.4 });
+    cel(ctx, ell(32, -40, 4, 3), INK, { lw: 0 });
+    cel(ctx, ell(18, -42, 2, 2.4), INK, { lw: 0 });
+    line(ctx, poly([[24, -32], [30, -31]], false), 1.4);
+    cel(ctx, rr(2, -28, 18, 5, 2), C.tomato, { lw: 1.2 });
+    cel(ctx, ell(12, -22, 3, 3), C.gold, { lw: 1 });
+    ctx.restore();
+  }
+
+  const lightLayers: (HTMLCanvasElement | undefined)[] = [];
+
+  function renderTitle(): void {
+    const key = `${highestStop()}:${save.tours}`;
+    if (!titleLayer || titleKey !== key) {
+      titleLayer = paintTitleLayer();
+      titleKey = key;
+    }
+    ctx.drawImage(titleLayer, 0, 0);
+    // a gull drifting over the harbour
+    const gx = ((t * 40) % 1200) - 120;
+    gull(ctx, gx, 160 + Math.sin(t * 2) * 8, 11);
+    // vent steam and twinkling string lights along the roof
+    steam(ctx, 60 + 421, 190, 40, t, 0.7);
+    const on = Math.floor(t * 2) % 2;
+    lightLayers[on] ??= (() => {
+      const [c, l] = makeCanvas(W, 280);
+      stringLights(l, 96, 216, 536, 216, 18, 16, on === 0);
+      return c;
+    })();
+    ctx.drawImage(lightLayers[on]!, 0, 0);
+    // Juno leaning out of the hatch
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(60 + 150, 0, 300, 384);
+    ctx.clip();
+    ctx.translate(60 + 286, 326);
+    ctx.scale(1.22, 1.22);
+    drawJuno(ctx, 0, 0, t, { wave: true, facing: 1, hatT });
+    ctx.restore();
+    // counter flap in front of her, with today's bao and a fizz
+    cel(ctx, rr(60 + 140, 382, 320, 16, 3), C.wood, { shade: C.woodSh, dx: 0, dy: -5 });
+    drawItem(ctx, { kind: 'bao', comps: ['patty', 'greens'] }, 60 + 386, 370, 40);
+    drawItem(ctx, { kind: 'fizz', comps: [] }, 60 + 430, 368, 30);
+    dog(60 + 200, 548);
+    // queue of three regulars, the front one getting impatient
+    drawStandingGuest(ctx, 9, 900, 576, 0.82, t, 2, -1);
+    drawStandingGuest(ctx, 2, 838, 584, 0.88, t + 1, 2, -1);
+    drawStandingGuest(ctx, 3, 760, 592, 0.95, t + 2, 1, -1);
+    if (Math.floor(t / 4) % 2 === 0) speech(ctx, 'Extra chili?', 700, 252, 742, 290);
+    // ticket rail menu
+    const menu = titleMenu();
+    menu.forEach((item, i) => {
+      if (i !== menuIndex) titleTicket(i, item, false);
+    });
+    titleTicket(menuIndex, menu[menuIndex], true);
+    // bell (sound) and the small print
+    bell(ctx, TITLE_BELL.x, TITLE_BELL.y, 1.3, sfx.isMuted, bellRing);
+    txt(ctx, sfx.isMuted ? 'sound off' : 'sound on', TITLE_BELL.x, TITLE_BELL.y + 30, 10, C.text, { weight: 'bold' });
+    txt(ctx, `© 2010 ${STUDIO}`, 12, H - 8, 10, 'rgba(58,36,24,0.7)', { align: 'left', weight: 'normal' });
+    if (save.career > 0) {
+      const total = save.stars.reduce((a, b) => a + (b ?? 0), 0);
+      txt(ctx, `★ ${total}/${DAYS.length * 3}`, 12, H - 22, 11, C.text, { align: 'left' });
+    }
+    if ((t % 1.4) < 1) txt(ctx, '← → pick a ticket · SPACE', RAIL.x0 + 130, RAIL.y + TICKET_H + 36, 10, C.text, { weight: 'bold' });
+    if (toast) txt(ctx, toast.text, 120, 80, 13, C.text, { align: 'left' });
+  }
+
+  // ------------------------------------------------------------ playing
+
+  function drawTicketFor(c: NonNullable<Shift['customers'][number]>, front: boolean): void {
     if (c.phase === 'out') return;
     const n = c.want.length;
-    const w = Math.max(70, n * 46 + 20);
-    const y = OUTSIDE_Y + 12;
-    const a = c.phase === 'in' ? Math.min(1, c.t / 0.6) : 1;
+    const sc = front ? 1.12 : 0.94;
+    const w = 66;
+    const h = 24 + n * 34 + 12;
+    const x = c.spot === 4 ? spotX(c.spot) - 40 - w : spotX(c.spot) + 40;
+    const a = c.phase === 'in' ? Math.min(1, c.t / 0.4) : 1;
+    ctx.save();
     ctx.globalAlpha = a;
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    rrect(ctx, x - w / 2 + 3, y + 4, w, 74, 14);
-    ctx.fill();
-    ctx.fillStyle = '#fffdf7';
-    rrect(ctx, x - w / 2, y, w, 74, 14);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(x - 8, y + 73);
-    ctx.lineTo(x + 8, y + 73);
-    ctx.lineTo(x, y + 86);
-    ctx.fill();
-    c.want.forEach((item, i) => drawItem(ctx, item, x - ((n - 1) * 46) / 2 + i * 46, y + 34, 34));
+    ctx.translate(x + w / 2, RAIL_Y);
+    ctx.rotate(Math.sin(t * 1.3 + c.id) * 0.025);
+    ctx.scale(sc, sc);
+    ctx.translate(-w / 2, 0);
+    const key = `${c.id}|${front}|${c.want.map(itemKey).join(',')}`;
+    const img = ticketSprites.get(key, w + 8, h + 26, (g) => {
+      g.translate(0, 20);
+      ticket(g, 0, 0, w, h, { header: `No.${String(c.id).padStart(2, '0')}`, seed: c.id, selected: front });
+      c.want.forEach((item, i) => drawItem(g, item, w / 2, 40 + i * 34, 28));
+    });
+    ctx.translate(0, (1 - a) * -20);
+    ctx.drawImage(img, 0, -20);
+    // patience strip at the bottom, as a backup to their face
     const frac = Math.max(0, c.patience / c.maxPatience);
-    ctx.fillStyle = '#e9ecef';
-    rrect(ctx, x - w / 2 + 10, y + 58, w - 20, 9, 4);
-    ctx.fill();
-    ctx.fillStyle = frac > 0.5 ? '#06d6a0' : frac > 0.25 ? '#ffd166' : (t * 5) % 1 < 0.5 ? '#ef476f' : '#ff8fa3';
-    rrect(ctx, x - w / 2 + 10, y + 58, (w - 20) * frac, 9, 4);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    const by = h - 11;
+    ctx.fillStyle = '#efe3cc';
+    ctx.fillRect(6, by, w - 12, 5);
+    ctx.fillStyle = frac > 0.55 ? '#6cbf3f' : frac > 0.28 ? C.gold : (t * 5) % 1 < 0.5 ? C.tomato : '#ff8a7a';
+    ctx.fillRect(6, by, (w - 12) * frac, 5);
+    line(ctx, rr(6, by, w - 12, 5, 1), 1);
+    ctx.restore();
   }
+
+  let awningLayer: HTMLCanvasElement | null = null;
+  function drawRailAndAwning(): void {
+    if (!awningLayer) {
+      const [c, a] = makeCanvas(W, RAIL_Y + 6);
+      paintRailAndAwning(a);
+      awningLayer = c;
+    }
+    ctx.drawImage(awningLayer, 0, 0);
+  }
+
+  function paintRailAndAwning(ctx: Ctx): void {
+    // ticket rail under the awning
+    ctx.drawImage(steelPlate(W, 6, 3), 0, RAIL_Y - 3);
+    line(ctx, rr(-2, RAIL_Y - 3, W + 4, 6, 2), 1.5);
+    // scalloped awning underside
+    const n = 30;
+    const sw = W / n;
+    ctx.fillStyle = C.tomato;
+    ctx.fillRect(0, OUTSIDE_Y - 2, W, 6);
+    for (let i = 0; i < n; i++) {
+      const sx = i * sw;
+      const sc = new Path2D();
+      sc.moveTo(sx, OUTSIDE_Y);
+      sc.lineTo(sx + sw, OUTSIDE_Y);
+      sc.arc(sx + sw / 2, OUTSIDE_Y, sw / 2, 0, Math.PI);
+      sc.closePath();
+      cel(ctx, sc, i % 2 ? C.cream : C.tomato, { shade: i % 2 ? C.creamSh : C.tomatoSh, dx: 0, dy: -3, lw: 1.4 });
+    }
+  }
+
+  function gullThief(scen: string): void {
+    if (scen !== 'harbor' && scen !== 'beach') return;
+    const cyc = t % 17;
+    const fx = 928, fy = LEDGE_Y - 4;
+    const taken = cyc > 3.2 && cyc < 16.4;
+    if (!taken) {
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(-0.3);
+      cel(ctx, rr(-10, -3, 20, 5, 1), '#f6c544', { shade: '#d99a2b', dx: 0, dy: -2, lw: 1.3 });
+      ctx.restore();
+    }
+    if (cyc < 5) {
+      // swoop in from the right, snatch, and flap away up-left
+      const k = cyc / 5;
+      const px = k < 0.6 ? 1000 - (1000 - fx) * (k / 0.6) : fx - (k - 0.6) / 0.4 * 600;
+      const py = k < 0.6 ? 70 + (fy - 30 - 70) * Math.sin((k / 0.6) * Math.PI / 2) : fy - 30 - (k - 0.6) / 0.4 * 180;
+      const flap = Math.sin(t * 18) * 0.5;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(-1, 1);
+      cel(ctx, ell(0, 0, 14, 7), '#fafafa', { shade: '#d6dadf', dx: 0, dy: -3, lw: 1.5 });
+      cel(ctx, ell(12, -5, 6, 5), '#fafafa', { lw: 1.4 });
+      cel(ctx, poly([[17, -5], [26, -3], [17, -2]]), '#f2b632', { lw: 1.2 });
+      cel(ctx, ell(13, -6, 1.2, 1.2), INK, { lw: 0 });
+      ctx.save();
+      ctx.rotate(-0.4 - flap);
+      cel(ctx, poly([[-4, -2], [-22, -18], [4, -4]]), '#d6dadf', { lw: 1.4 });
+      ctx.restore();
+      if (taken || k > 0.6) {
+        ctx.save();
+        ctx.translate(24, 0);
+        ctx.rotate(0.4);
+        cel(ctx, rr(-1, -2, 14, 4, 1), '#f6c544', { lw: 1.1 });
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  let ledgeLayer: HTMLCanvasElement | null = null;
+  function paintLedge(): HTMLCanvasElement {
+    const [c, g] = makeCanvas(W, WALL_Y - LEDGE_Y + 2);
+    g.translate(0, 1 - LEDGE_Y);
+    g.fillStyle = lin(g, 0, LEDGE_Y, 0, WALL_Y, [C.woodHi, C.wood, C.woodSh]);
+    g.fillRect(0, LEDGE_Y, W, WALL_Y - LEDGE_Y);
+    line(g, poly([[0, LEDGE_Y], [W, LEDGE_Y]], false), 1.75);
+    g.strokeStyle = 'rgba(90,50,20,0.25)';
+    g.lineWidth = 1;
+    for (let k = 0; k < 4; k++) {
+      g.beginPath();
+      g.moveTo(0, LEDGE_Y + 6 + k * 5);
+      g.bezierCurveTo(300, LEDGE_Y + 4 + k * 5, 600, LEDGE_Y + 9 + k * 5, W, LEDGE_Y + 6 + k * 5);
+      g.stroke();
+    }
+    line(g, poly([[0, WALL_Y], [W, WALL_Y]], false), 1.75);
+    return c;
+  }
+
+  const ticketSprites = new SpriteCache(24);
 
   function renderPlay(): void {
     const s = shift!;
     const cfg = s.cfg;
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * 8 * shake * 4, 0);
-    // outside
     if (scenery) ctx.drawImage(scenery, 0, OUTSIDE_Y);
     if (cfg.scenery === 'snow') {
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
       for (let i = 0; i < 50; i++) {
         const fx = (i * 197 + Math.sin(t + i) * 20) % W;
         const fy = OUTSIDE_Y + ((i * 53 + t * (30 + (i % 5) * 8)) % OUTSIDE_H);
-        ctx.fillRect(fx, fy, 3, 3);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.6, 0, Math.PI * 2);
+        ctx.fill();
       }
     } else if (cfg.scenery === 'fest' || cfg.scenery === 'night') {
       for (let k = 0; k < 2; k++) {
-        const cyc = (t * 0.5 + k * 0.5) % 1;
-        const fx = 200 + k * 520 + Math.sin(Math.floor(t * 0.5 + k * 0.5) * 7.3) * 80;
-        const fy = OUTSIDE_Y + 60;
+        const cyc = (t * 0.45 + k * 0.5) % 1;
+        const fx = 220 + k * 500 + Math.sin(Math.floor(t * 0.45 + k * 0.5) * 7.3) * 80;
+        const fy = OUTSIDE_Y + 54;
         if (cyc < 0.6) {
-          ctx.fillStyle = ['#ffd166', '#ef476f', '#4cc9f0'][(Math.floor(t * 0.5) + k) % 3];
+          ctx.strokeStyle = [C.gold, C.tomato, '#7fe0e0'][(Math.floor(t * 0.45) + k) % 3];
+          ctx.globalAlpha = 1 - cyc / 0.6;
+          ctx.lineWidth = 2;
           for (let j = 0; j < 12; j++) {
             const a = (j / 12) * Math.PI * 2;
-            const r = cyc * 90;
-            ctx.globalAlpha = 1 - cyc / 0.6;
-            ctx.fillRect(fx + Math.cos(a) * r, fy + Math.sin(a) * r, 4, 4);
+            const r0 = cyc * 60, r1 = cyc * 80;
+            ctx.beginPath();
+            ctx.moveTo(fx + Math.cos(a) * r0, fy + Math.sin(a) * r0);
+            ctx.lineTo(fx + Math.cos(a) * r1, fy + Math.sin(a) * r1);
+            ctx.stroke();
           }
           ctx.globalAlpha = 1;
         }
       }
     }
-    for (const c of s.customers) if (c) drawCustomer(ctx, c, spotX(c.spot), LEDGE_Y + 14, t);
-    for (const c of s.customers) if (c) drawBubble(c, spotX(c.spot));
-    // awning underside
-    for (let i = 0; i < 30; i++) {
-      ctx.fillStyle = i % 2 ? '#fff1d6' : '#e76f51';
-      ctx.beginPath();
-      ctx.moveTo(i * 32, OUTSIDE_Y - 2);
-      ctx.lineTo(i * 32 + 32, OUTSIDE_Y - 2);
-      ctx.lineTo(i * 32 + 32, OUTSIDE_Y + 4);
-      ctx.arc(i * 32 + 16, OUTSIDE_Y + 4, 16, 0, Math.PI);
-      ctx.fill();
-    }
-    // ledge
+    for (const c of s.customers) if (c) drawGuest(ctx, c, spotX(c.spot), GUEST_Y, t);
+    // window ledge
     const spot = Shift.spotOf(s.col);
-    ctx.fillStyle = '#b5835a';
-    ctx.fillRect(0, LEDGE_Y, W, WALL_Y - LEDGE_Y);
-    ctx.fillStyle = '#d4a373';
-    ctx.fillRect(0, LEDGE_Y, W, 12);
+    if (!ledgeLayer) ledgeLayer = paintLedge();
+    ctx.drawImage(ledgeLayer, 0, LEDGE_Y - 1);
+    gullThief(cfg.scenery);
     const target = s.customers[spot];
     const match = target && target.phase === 'wait' && s.hands.some((h) => target.want.some((w) => itemKey(w) === itemKey(h)));
-    ctx.fillStyle = match ? `rgba(255,209,102,${0.55 + Math.sin(t * 8) * 0.25})` : 'rgba(255,255,255,0.22)';
-    ctx.fillRect(spot * COL_W * 2 + 6, LEDGE_Y + 2, COL_W * 2 - 12, 8);
-    if (match) text(ctx, '↑ serve', spotX(spot), LEDGE_Y + 26, 14, '#5b3a29');
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(0, WALL_Y - 3, W, 3);
-    // inside
+    if (match) {
+      ctx.fillStyle = `rgba(255,236,150,${0.45 + Math.sin(t * 8) * 0.2})`;
+      ctx.fillRect(spot * COL_W * 2 + 6, LEDGE_Y + 2, COL_W * 2 - 12, 8);
+      speech(ctx, '↑ serve', spotX(spot) - 50, LEDGE_Y - 10, spotX(spot) - 30, LEDGE_Y + 2, 0.95);
+    }
+    drawRailAndAwning();
+    for (const c of s.customers) if (c && Shift.spotOf(s.col) !== c.spot) drawTicketFor(c, false);
+    const front = s.customers[spot];
+    if (front) drawTicketFor(front, true);
+    for (const [sp, b] of bubbles) {
+      const c = s.customers[sp];
+      if (!c) continue;
+      speech(ctx, b.text, spotX(sp) - 34, OUTSIDE_Y + 52, spotX(sp) - 10, OUTSIDE_Y + 84, Math.min(1, b.t * 3));
+    }
     if (wall) ctx.drawImage(wall, 0, WALL_Y);
     const cx = colX(visCol);
-    drawChef(ctx, cx, CHEF_Y, t, { hop, serving, facing });
-    // counter
-    ctx.fillStyle = '#dfe6ec';
-    ctx.fillRect(0, COUNTER_Y, W, FACE_Y - COUNTER_Y);
-    ctx.fillStyle = '#b8c4ce';
-    ctx.fillRect(0, FACE_Y - 4, W, 4);
-    s.stations.forEach((st) => drawStation(st, st.col === s.col));
-    // held items
+    drawJuno(ctx, cx, CHEF_Y, t, { hop, serving, facing, hatT });
+    if (counter) ctx.drawImage(counter, 0, COUNTER_Y);
+    s.stations.forEach((st) => drawStationCached(ctx, st, st.col === s.col, t, (x, y) => emit('smoke', x, y, 1, { color: 'rgba(50,40,35,0.5)' })));
+    // what Juno is holding
     s.hands.forEach((item, i) => {
-      const hx = cx + (i === 0 ? 50 : -50);
-      const hy = CHEF_Y - 28 + Math.sin(t * 5 + i) * 2;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.beginPath();
-      ctx.arc(hx, hy, 24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#5b3a29';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      drawItem(ctx, item, hx, hy, 32);
+      const hx = cx + (i === 0 ? 36 : -36) * facing;
+      const hy = CHEF_Y + 56 + Math.sin(t * 5 + i) * 1.5;
+      cel(ctx, ell(hx, hy + 12, 22, 6), '#fffaf0', { shade: '#e6dcc8', dx: 0, dy: -2, lw: 1.5 });
+      drawItem(ctx, item, hx, hy, 34);
     });
     if (s.capacity > s.hands.length && s.hands.length > 0) {
-      ctx.strokeStyle = 'rgba(91,58,41,0.4)';
+      ctx.strokeStyle = 'rgba(58,36,24,0.4)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(cx - 50, CHEF_Y - 28, 20, 0, Math.PI * 2);
+      ctx.ellipse(cx - 36 * facing, CHEF_Y + 68, 20, 6, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // footer
-    ctx.fillStyle = '#3d2a20';
+    // floor strip with the key reminder
+    ctx.fillStyle = lin(ctx, 0, FOOT_Y, 0, H, ['#5a3a26', '#3e2618']);
     ctx.fillRect(0, FOOT_Y, W, H - FOOT_Y);
-    text(ctx, '← → walk     SPACE use station     ↑ hand food to the guest above you     P pause     M sound', W / 2, FOOT_Y + 15, 12, '#f6e7cc', { weight: 'normal' });
+    line(ctx, poly([[0, FOOT_Y], [W, FOOT_Y]], false), 1.75);
+    txt(ctx, '← → walk    SPACE use station    ↑ hand food to the guest above you    P pause    M sound', W / 2, FOOT_Y + 14, 11, '#f3e6cc', { weight: 'normal' });
     ctx.restore();
     drawHud(s);
   }
 
+  let hudLayer: HTMLCanvasElement | null = null;
+  let hudDay = 0;
+
   function drawHud(s: Shift): void {
-    ctx.fillStyle = '#3d2a20';
-    ctx.fillRect(0, 0, W, OUTSIDE_Y - 2);
-    text(ctx, `Day ${s.day}`, 14, 27, 20, '#ffd166', { align: 'left' });
-    text(ctx, s.cfg.name, 86, 27, 17, '#f6e7cc', { align: 'left', weight: 'normal' });
-    // clock
-    const left = Math.max(0, Math.ceil(s.time));
-    const label = s.open ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Closing';
-    const frac = Math.max(0, s.time / s.cfg.duration);
-    ctx.fillStyle = '#5b3a29';
-    rrect(ctx, W / 2 - 80, 8, 160, 22, 11);
-    ctx.fill();
-    ctx.fillStyle = s.open ? (frac < 0.2 ? '#ef476f' : '#e9c46a') : '#8d99ae';
-    rrect(ctx, W / 2 - 80, 8, 160 * (s.open ? frac : 1), 22, 11);
-    ctx.fill();
-    text(ctx, label, W / 2, 25, 15, '#2b1a12');
-    // coins vs goal
-    const g = s.cfg.goal;
-    const gx = W - 250;
-    ctx.fillStyle = '#5b3a29';
-    rrect(ctx, gx, 8, 236, 22, 11);
-    ctx.fill();
-    const prog = Math.min(1, s.earned / (g * 1.6));
-    ctx.fillStyle = s.earned >= g ? '#06d6a0' : '#f4a261';
-    rrect(ctx, gx, 8, 236 * prog, 22, 11);
-    ctx.fill();
-    for (const [k, m] of [[1, 1], [2, 1.3], [3, 1.6]] as const) {
-      const sxp = gx + 236 * (m / 1.6);
-      drawStar(sxp - (k === 3 ? 12 : 0), 19, 8, s.earned >= Math.round(g * m));
+    // the long cream ticket strip
+    if (!hudLayer || hudDay !== s.day) {
+      const [c, h] = makeCanvas(W, TOP_H + 2);
+      const strip = paperPath(0, 0, W, TOP_H, 77, false);
+      h.fillStyle = lin(h, 0, 0, 0, TOP_H, [C.paper, '#f4e8d0']);
+      h.fill(strip);
+      line(h, strip, 1.5);
+      txt(h, `DAY ${s.day}`, 12, 15, 10, C.tomato, { align: 'left', weight: '900' });
+      script(h, s.cfg.name, 12, 31, 9.5, { fill: C.text, line: 'none', weight: 1.1 });
+      hudLayer = c;
+      hudDay = s.day;
     }
-    coin(gx - 16, 19, 10);
-    text(ctx, `${s.earned} / ${g}`, gx + 70, 25, 15, '#fff', { stroke: '#2b1a12', strokeWidth: 3 });
-    if (toast && scene === 'playing') {
+    ctx.drawImage(hudLayer, 0, 0);
+    // clock: teal while the hatch is open, tomato for the last fifth
+    const ccx = 330, ccy = 19;
+    const frac = Math.max(0, s.time / s.cfg.duration);
+    cel(ctx, ell(ccx, ccy, 15, 15), C.paper, { lw: 1.75 });
+    ctx.fillStyle = 'rgba(47,156,149,0.75)';
+    ctx.beginPath();
+    ctx.moveTo(ccx, ccy);
+    ctx.arc(ccx, ccy, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(224,72,58,0.8)';
+    ctx.beginPath();
+    ctx.moveTo(ccx, ccy);
+    ctx.arc(ccx, ccy, 13, -Math.PI / 2 + Math.PI * 2 * 0.8, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.fill();
+    const ha = -Math.PI / 2 + Math.PI * 2 * (1 - frac);
+    line(ctx, poly([[ccx, ccy], [ccx + Math.cos(ha) * 12, ccy + Math.sin(ha) * 12]], false), 2.2);
+    cel(ctx, ell(ccx, ccy, 2, 2), INK, { lw: 0 });
+    const left = Math.max(0, Math.ceil(s.time));
+    txt(ctx, s.open ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'CLOSING', ccx + 22, 20, 13, s.open && frac > 0.2 ? C.text : C.tomato, { align: 'left', weight: '900' });
+    txt(ctx, s.open ? 'hatch open' : 'last orders', ccx + 22, 33, 9, '#8a6a52', { align: 'left', weight: 'normal' });
+    // the goal bar is a long bao that fills with filling
+    const g = s.cfg.goal;
+    const bx = 470, by = 8, bw = 210, bh = 22;
+    const bun = new Path2D();
+    bun.moveTo(bx, by + bh);
+    bun.bezierCurveTo(bx - 6, by - 2, bx + bw + 6, by - 2, bx + bw, by + bh);
+    bun.closePath();
+    cel(ctx, bun, '#fdf3df', { shade: '#ecd3a8', dx: 0, dy: -3, lw: 1.5 });
+    const prog = Math.min(1, s.earned / (g * 1.6));
+    ctx.save();
+    ctx.clip(bun);
+    ctx.fillStyle = s.earned >= g ? '#6cbf3f' : '#a8582c';
+    ctx.fillRect(bx, by + bh - 9, bw * prog, 9);
+    ctx.fillStyle = s.earned >= g ? '#8ad85a' : '#c87040';
+    ctx.fillRect(bx, by + bh - 9, bw * prog, 2);
+    ctx.restore();
+    line(ctx, bun, 1.5);
+    for (const [k, m] of [[1, 1], [2, 1.3], [3, 1.6]] as const) {
+      const sxp = bx + bw * (m / 1.6) - (k === 3 ? 10 : 0);
+      star(ctx, sxp, by + 7, 7, s.earned >= Math.round(g * m));
+    }
+    // LCD cash readout
+    const lx = 692, ly = 6;
+    const label = `${String(s.earned).padStart(3, ' ')}`;
+    const lw = lcdWidth('$' + label, 18) + 14;
+    cel(ctx, rr(lx, ly, lw, 28, 3), '#2a2620', { lw: 1.5 });
+    ctx.fillStyle = '#1a1410';
+    ctx.fillRect(lx + 4, ly + 4, lw - 8, 20);
+    lcd(ctx, '$' + label, lx + 7, ly + 5, 18);
+    txt(ctx, `of $${g}`, lx + lw + 6, 25, 11, '#8a6a52', { align: 'left' });
+    bell(ctx, BELL.x, BELL.y, 0.9, sfx.isMuted, bellRing);
+    pauseButton(ctx, PAUSE.x, PAUSE.y, scene === 'paused');
+    if (toast && (scene === 'playing' || scene === 'paused')) {
       ctx.globalAlpha = Math.min(1, toast.t * 2);
-      ctx.fillStyle = 'rgba(43,26,18,0.85)';
-      ctx.font = `bold 16px "Trebuchet MS", Verdana, sans-serif`;
-      const tw = ctx.measureText(toast.text).width + 30;
-      rrect(ctx, W / 2 - tw / 2, 214, tw, 30, 15);
-      ctx.fill();
-      text(ctx, toast.text, W / 2, 235, 16, '#ffd166');
+      speech(ctx, toast.text, W / 2, 232, W / 2 + 10, 250);
       ctx.globalAlpha = 1;
     }
   }
 
-  function coin(x: number, y: number, r: number): void {
-    ctx.fillStyle = '#f9c74f';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#c78f16';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#c78f16';
-    ctx.fillRect(x - r * 0.15, y - r * 0.5, r * 0.3, r);
-  }
-
-  function drawStar(x: number, y: number, r: number, on: boolean): void {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rr = i % 2 ? r * 0.45 : r;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fillStyle = on ? '#ffd166' : 'rgba(255,255,255,0.25)';
-    ctx.fill();
-    ctx.strokeStyle = on ? '#b5651d' : 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = Math.max(1.5, r / 6);
-    ctx.stroke();
-  }
+  // ------------------------------------------------------------ particles
 
   function renderParticles(): void {
     for (const p of particles) {
       const a = Math.max(0, p.life / p.max);
-      ctx.globalAlpha = a;
-      if (p.kind === 'text') {
-        text(ctx, p.text!, p.x, p.y, p.size, p.color, { stroke: '#5b3a29', strokeWidth: 4 });
-      } else if (p.kind === 'heart') {
+      ctx.globalAlpha = Math.min(1, a * 1.5);
+      if (p.kind === 'coin') {
+        const spin = Math.cos((p.max - p.life) * 7);
+        coin(ctx, p.x, p.y, p.size, p.text, spin);
+        if (Math.abs(spin) < 0.6) txt(ctx, p.text!, p.x + 20, p.y + 5, 14, C.goldSh, { stroke: '#fffaf0', sw: 3, align: 'left', weight: '900' });
+      } else if (p.kind === 'sparkle') {
+        const s = p.size * 0.5 * a;
         ctx.fillStyle = p.color;
-        const s = p.size * 0.6;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y + s);
-        ctx.bezierCurveTo(p.x - s * 2, p.y - s * 0.5, p.x - s * 0.6, p.y - s * 1.8, p.x, p.y - s * 0.6);
-        ctx.bezierCurveTo(p.x + s * 0.6, p.y - s * 1.8, p.x + s * 2, p.y - s * 0.5, p.x, p.y + s);
+        ctx.moveTo(p.x, p.y - s);
+        ctx.quadraticCurveTo(p.x, p.y, p.x + s, p.y);
+        ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + s);
+        ctx.quadraticCurveTo(p.x, p.y, p.x - s, p.y);
+        ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - s);
         ctx.fill();
       } else if (p.kind === 'confetti') {
         ctx.fillStyle = p.color;
@@ -984,6 +1354,9 @@ export function mount(el: HTMLElement): void {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.life * 8);
         ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        ctx.strokeStyle = 'rgba(58,36,24,0.6)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
         ctx.restore();
       } else if (p.kind === 'spark') {
         ctx.fillStyle = p.color;
@@ -998,270 +1371,461 @@ export function mount(el: HTMLElement): void {
     ctx.globalAlpha = 1;
   }
 
-  function paintTitleBg(): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d')!;
-    const sky = g.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#ff9a76');
-    sky.addColorStop(0.45, '#ffd29d');
-    sky.addColorStop(1, '#fff1d6');
-    g.fillStyle = sky;
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(255,255,255,0.35)';
-    g.beginPath();
-    g.arc(760, 250, 110, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#fff4c2';
-    g.beginPath();
-    g.arc(760, 250, 76, 0, Math.PI * 2);
-    g.fill();
-    return c;
-  }
+  // ------------------------------------------------------------ cards and screens
 
-  function renderTitle(): void {
-    if (!titleBg) titleBg = paintTitleBg();
-    ctx.drawImage(titleBg, 0, 0);
-    // parallax hills
-    const layers: [string, number, number, number][] = [
-      ['#e8a07c', 360, 60, 8],
-      ['#c9785f', 400, 50, 20],
-      ['#2a9d8f', 440, 40, 45],
-    ];
-    for (const [color, base, amp, speed] of layers) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(0, H);
-      const off = t * speed;
-      for (let x = 0; x <= W; x += 10) {
-        const wx = x + off;
-        ctx.lineTo(x, base - amp * (0.5 + 0.35 * Math.sin(wx / 130 + base) + 0.15 * Math.sin(wx / 47 + base * 2)));
-      }
-      ctx.lineTo(W, H);
-      ctx.fill();
-    }
-    // palms / posts sliding by
-    for (let i = 0; i < 5; i++) {
-      const px = ((i * 260 - t * 90) % (W + 260) + W + 260) % (W + 260) - 130;
-      ctx.fillStyle = '#5b3a29';
-      ctx.fillRect(px - 4, 380, 8, 90);
-      ctx.fillStyle = '#21867a';
-      for (let k = 0; k < 5; k++) {
-        const a = -Math.PI + (k / 4) * Math.PI;
-        ctx.beginPath();
-        ctx.ellipse(px + Math.cos(a) * 26, 380 + Math.sin(a) * 10, 30, 9, a, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // road
-    ctx.fillStyle = '#495057';
-    ctx.fillRect(0, 470, W, 130);
-    ctx.fillStyle = '#6c757d';
-    ctx.fillRect(0, 470, W, 8);
-    ctx.fillStyle = '#ffd166';
-    for (let x = -((t * 300) % 120); x < W; x += 120) ctx.fillRect(x, 540, 60, 8);
-    drawTruck(ctx, 290, 300, t, true);
-
-    // logo
-    ctx.save();
-    ctx.translate(W / 2 + 130, 96);
-    ctx.rotate(-0.04 + Math.sin(t * 1.5) * 0.015);
-    ctx.font = `900 80px ${FONT}`;
-    const wBun = ctx.measureText('BUN ').width;
-    const wAll = wBun + ctx.measureText('VOYAGE').width;
-    text(ctx, 'BUN', -wAll / 2, 10, 80, '#fff1d6', { align: 'left', stroke: '#5b3a29', strokeWidth: 14, weight: '900' });
-    text(ctx, 'VOYAGE', -wAll / 2 + wBun, 10, 80, '#e76f51', { align: 'left', stroke: '#5b3a29', strokeWidth: 14, weight: '900' });
-    text(ctx, 'a 12-day food-truck cooking tour', 0, 52, 21, '#5b3a29', { weight: 'bold' });
-    ctx.restore();
-
-    // menu
-    const menu = titleMenu();
-    menu.forEach((item, i) => {
-      const y = MENU_Y + i * 54;
-      const sel = i === menuIndex;
-      ctx.fillStyle = sel ? '#ffd166' : 'rgba(255,241,214,0.92)';
-      rrect(ctx, MENU_X - 170, y - 30, 340, 44, 22);
-      ctx.fill();
-      ctx.strokeStyle = '#5b3a29';
-      ctx.lineWidth = sel ? 4 : 2;
-      ctx.stroke();
-      text(ctx, (sel ? '▶ ' : '') + item.label, MENU_X, y, 22, '#5b3a29');
-    });
-    const blink = (t % 1.2) < 0.85;
-    if (blink) text(ctx, 'Press SPACE to start', MENU_X, MENU_Y + menu.length * 54 - 4, 17, '#fff1d6', { stroke: '#2b1a12', strokeWidth: 4 });
-    if (save.career > 0) {
-      const total = save.stars.reduce((a, b) => a + (b ?? 0), 0);
-      text(ctx, `★ ${total} / ${DAYS.length * 3}   ·   coins earned ${save.career}`, 20, 590, 14, '#fff1d6', { align: 'left', stroke: '#2b1a12', strokeWidth: 4 });
-    }
-    text(ctx, sfx.isMuted ? 'M: sound off' : 'M: sound on', W - 16, 590, 13, '#fff1d6', { align: 'right', stroke: '#2b1a12', strokeWidth: 4 });
+  function dim(a = 0.5): void {
+    ctx.fillStyle = `rgba(40,22,12,${a})`;
+    ctx.fillRect(0, 0, W, H);
   }
 
   function renderIntro(): void {
     renderPlay();
-    ctx.fillStyle = 'rgba(30,18,12,0.55)';
-    ctx.fillRect(0, 0, W, H);
+    dim(0.5);
     const s = shift!;
     const fresh = newOnDay(day);
-    const pw = 600;
-    const ph = 236 + (fresh.dishes.length ? 30 + Math.min(3, fresh.dishes.length) * 46 : 70) + (day === 1 ? 60 : 0);
+    const pw = 520;
+    const ph = 300 + (fresh.dishes.length ? Math.min(3, fresh.dishes.length) * 50 : 30) + (day === 1 ? 44 : 0);
     const px = W / 2 - pw / 2;
-    const py = H / 2 - ph / 2 - 6;
-    panel(ctx, px, py, pw, ph);
-    text(ctx, `DAY ${day} OF ${DAYS.length}`, W / 2, py + 40, 18, '#e76f51');
-    text(ctx, s.cfg.name, W / 2, py + 82, 38, '#5b3a29');
-    const goalText = `Earn ${s.cfg.goal} coins before closing time`;
-    ctx.font = `normal 18px ${FONT}`;
-    coin(W / 2 - ctx.measureText(goalText).width / 2 - 6, py + 112, 11);
-    text(ctx, goalText, W / 2 + 10, py + 118, 18, '#5b3a29', { weight: 'normal' });
-    let y = py + 160;
+    const py = Math.max(16, H / 2 - ph / 2);
+    // an order pad, glued at the top
+    ctx.save();
+    ctx.translate(W / 2, py);
+    ctx.rotate(-0.015);
+    ctx.translate(-W / 2, -py);
+    const pad = paperPath(px, py, pw, ph, day, true);
+    ctx.save();
+    ctx.translate(5, 6);
+    ctx.fillStyle = 'rgba(30,14,6,0.35)';
+    ctx.fill(pad);
+    ctx.restore();
+    ctx.fillStyle = lin(ctx, px, py, px, py + ph, [C.paper, '#f6ecd6']);
+    ctx.fill(pad);
+    ctx.save();
+    ctx.clip(pad);
+    ctx.strokeStyle = 'rgba(80,140,200,0.2)';
+    for (let ly = py + 70; ly < py + ph; ly += 24) {
+      ctx.beginPath();
+      ctx.moveTo(px, ly);
+      ctx.lineTo(px + pw, ly);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(224,72,58,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(px + 44, py);
+    ctx.lineTo(px + 44, py + ph);
+    ctx.stroke();
+    ctx.fillStyle = C.ticketRed;
+    ctx.fillRect(px, py, pw, 24);
+    ctx.restore();
+    line(ctx, pad, 1.75);
+    txt(ctx, `DAY ${day} OF ${DAYS.length}${replaying ? '  ·  REPLAY' : ''}`, W / 2, py + 17, 12, '#fffaf0', { weight: '900' });
+    script(ctx, s.cfg.name, W / 2, py + 86, 26, { align: 'center', fill: C.cream, shadow: C.tomato, lw: 1.6 });
+    // goal on a register tape
+    const goal = `$${s.cfg.goal}`;
+    const gw = lcdWidth(goal, 24) + 18;
+    txt(ctx, 'Take at least', W / 2 - gw / 2 - 10, py + 134, 15, C.text, { align: 'right', weight: 'normal' });
+    cel(ctx, rr(W / 2 - gw / 2, py + 112, gw, 32, 3), '#2a2620', { lw: 1.5 });
+    lcd(ctx, goal, W / 2 - gw / 2 + 9, py + 116, 24);
+    txt(ctx, 'by closing', W / 2 + gw / 2 + 10, py + 134, 15, C.text, { align: 'left', weight: 'normal' });
+    let y = py + 176;
     if (fresh.dishes.length) {
-      text(ctx, day === 1 ? 'ON THE MENU' : 'NEW ON THE MENU', W / 2, y, 15, '#2a9d8f');
-      y += 14;
+      stamp(ctx, day === 1 ? 'ON THE MENU' : 'NEW!', px + 100, y - 6, 14, C.tomato, -0.08, 0.9);
+      y += 16;
       fresh.dishes.slice(0, 3).forEach((dish, i) => {
-        const ry = y + 26 + i * 46;
-        drawItem(ctx, dish.item, px + 70, ry, 34);
-        text(ctx, dish.name, px + 104, ry - 2, 18, '#5b3a29', { align: 'left' });
-        text(ctx, dish.recipe, px + 104, ry + 17, 14, '#7a5a48', { align: 'left', weight: 'normal' });
+        const ry = y + 22 + i * 50;
+        drawItem(ctx, dish.item, px + 90, ry, 40);
+        txt(ctx, dish.name, px + 128, ry - 2, 17, C.text, { align: 'left' });
+        txt(ctx, dish.recipe, px + 128, ry + 17, 13, '#8a6a52', { align: 'left', weight: 'normal' });
+        txt(ctx, `$${dish.price}`, px + pw - 40, ry + 6, 17, C.tomatoSh, { align: 'right', weight: '900' });
+        if (dish.item.kind === 'bao') {
+          ['bun' as const, ...dish.item.comps].forEach((c, k) => drawComp(ctx, c, px + pw - 160 + k * 18, ry + 2, 16));
+        }
       });
-      y += 30 + Math.min(3, fresh.dishes.length) * 46;
+      y += 20 + Math.min(3, fresh.dishes.length) * 50;
     } else {
-      text(ctx, 'Same menu, hungrier crowd. Keep the grill moving!', W / 2, y + 30, 16, '#5b3a29', { weight: 'normal' });
-      y += 70;
+      txt(ctx, 'Same menu, hungrier crowd. Keep the grill moving!', W / 2, y + 10, 15, C.text, { weight: 'normal' });
+      y += 36;
     }
     if (day === 1) {
-      text(ctx, '← → walk  ·  SPACE start / take / add  ·  ↑ serve the guest above you', W / 2, y + 6, 14, '#5b3a29', { weight: 'normal' });
-      text(ctx, 'Steam a bun, grab a patty from the grill, top it, then hand it over.', W / 2, y + 28, 14, '#5b3a29', { weight: 'normal' });
+      txt(ctx, '← → walk  ·  SPACE start / take / add  ·  ↑ hand it to the guest above you', W / 2, y + 4, 13, C.text, { weight: 'normal' });
+      txt(ctx, 'Steam a bun, tuck in a patty from the grill, add greens, then serve.', W / 2, y + 24, 13, C.text, { weight: 'normal' });
     }
-    if ((t % 1.2) < 0.85) text(ctx, 'Press SPACE to open the hatch', W / 2, py + ph - 22, 20, '#e76f51');
+    // the open-hatch ticket
+    const by = py + ph - 52;
+    const pulse = (t % 1.2) < 0.85;
+    cel(ctx, rr(W / 2 - 110, by, 220, 36, 4), pulse ? C.tomato : C.tomatoSh, { shade: C.tomatoSh, dx: 0, dy: -3 });
+    txt(ctx, 'SPACE: open the hatch', W / 2, by + 24, 16, '#fffaf0', { weight: '900' });
+    ctx.restore();
   }
 
   function renderResults(passed: boolean): void {
     renderPlay();
-    ctx.fillStyle = 'rgba(30,18,12,0.6)';
-    ctx.fillRect(0, 0, W, H);
+    dim(0.55);
     const s = shift!;
-    const pw = 540;
-    const ph = 380;
+    // the cash register the receipt prints out of
+    const rx = W / 2 - 170, ry = 452;
+    const reg = rr(rx, ry, 340, 150, [16, 16, 0, 0]);
+    cel(ctx, reg, lin(ctx, rx, ry, rx, ry + 150, ['#e8eef2', C.steel, C.steelSh]), { shade: C.steelSh, dx: -6, dy: -4 });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) cel(ctx, rr(rx + 196 + i * 30, ry + 70 + j * 24, 24, 18, 4), i === 3 ? C.tomato : '#fffaf0', { shade: '#cfc6ae', dx: 0, dy: -2, lw: 1.3 });
+    cel(ctx, rr(rx + 24, ry + 66, 150, 42, 4), '#2a2620', { lw: 1.5 });
+    lcd(ctx, `$${String(lastEarned).padStart(4, ' ')}`, rx + 34, ry + 74, 26);
+    cel(ctx, rr(rx + 40, ry + 4, 260, 14, 4), '#3a3a44', { lw: 1.5 });
+    // receipt rises out of the slot
+    const rows: [string, string][] = [];
+    for (const [id, n] of tally) rows.push([`${n} × ${DISHES[id].name}`, `$${n * DISHES[id].price}`]);
+    const food = [...tally].reduce((a, [id, n]) => a + n * DISHES[id].price, 0);
+    rows.push(['Tips & bonuses', `$${Math.max(0, lastEarned - food)}`]);
+    if (s.walkouts) rows.push([`${s.walkouts} walked out`, '$0']);
+    const pw = 300;
+    const fullH = 196 + rows.length * 20;
+    const shown = Math.min(fullH, sceneT * 220);
+    const top = ry + 10 - shown;
     const px = W / 2 - pw / 2;
-    const py = H / 2 - ph / 2;
-    panel(ctx, px, py, pw, ph, passed ? '#fff7e8' : '#f6e7e2');
-    text(ctx, passed ? 'Hatch closed. Great shift!' : 'Not quite enough coins...', W / 2, py + 52, 30, passed ? '#2a9d8f' : '#c44536');
-    for (let i = 0; i < 3; i++) {
-      const pop = Math.min(1, Math.max(0, (sceneT - 0.25 - i * 0.25) * 4));
-      const on = i < lastStars;
-      drawStar(W / 2 - 70 + i * 70, py + 112, 26 * (on ? 0.6 + 0.4 * pop : 1), on && pop > 0);
-    }
-    const rows: [string, string][] = [
-      ['Coins earned', `${lastEarned}  (goal ${s.cfg.goal})`],
-      ['Dishes served', String(s.served)],
-      ['Guests who walked out', String(s.walkouts)],
-      ['Coins in the tip jar', String(save.wallet)],
-    ];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, ry + 11);
+    ctx.clip();
+    const paper = paperPath(px, top, pw, fullH, 41, true);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fill(paper);
+    line(ctx, paper, 1.5);
+    const mono = (str: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left', color = '#3a3a3a') =>
+      txt(ctx, str, x, y, size, color, { align, weight: 'normal' });
+    script(ctx, TITLE, W / 2, top + 36, 15, { align: 'center', fill: C.tomato, line: 'none', weight: 1.1 });
+    mono(`${s.cfg.name.toUpperCase()}  ·  DAY ${day}`, W / 2, top + 56, 11, 'center');
+    mono('- - - - - - - - - - - - - - - - - - - - - - -', W / 2, top + 70, 10, 'center', '#9a9a9a');
     rows.forEach(([k, v], i) => {
-      const ry = py + 180 + i * 32;
-      text(ctx, k, px + 70, ry, 18, '#7a5a48', { align: 'left', weight: 'normal' });
-      text(ctx, v, px + pw - 70, ry, 18, '#5b3a29', { align: 'right' });
+      mono(k, px + 20, top + 92 + i * 20, 13);
+      mono(v, px + pw - 20, top + 92 + i * 20, 13, 'right');
     });
+    const ty = top + 92 + rows.length * 20;
+    mono('- - - - - - - - - - - - - - - - - - - - - - -', W / 2, ty - 4, 10, 'center', '#9a9a9a');
+    txt(ctx, 'TOTAL', px + 20, ty + 16, 15, '#2a2a2a', { align: 'left' });
+    txt(ctx, `$${lastEarned}`, px + pw - 20, ty + 16, 15, '#2a2a2a', { align: 'right' });
+    mono(`goal $${s.cfg.goal}   ·   tip jar $${save.wallet}`, W / 2, ty + 36, 11, 'center');
+    for (let i = 0; i < 3; i++) star(ctx, W / 2 - 40 + i * 40, ty + 64, 14, i < lastStars);
+    mono('thank you · come again', W / 2, ty + 92, 10, 'center', '#9a9a9a');
+    if (shown >= fullH) {
+      const k = Math.min(1, (sceneT - fullH / 220) * 5);
+      if (k > 0) {
+        ctx.save();
+        ctx.translate(W / 2 + 60, top + 140);
+        ctx.scale(1.6 - k * 0.6, 1.6 - k * 0.6);
+        stamp(ctx, passed ? 'GOAL MET' : 'TRY AGAIN', 0, 0, 26, passed ? '#2a8a3a' : C.tomato, -0.2, 0.85 * k);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
     const msg = passed
-      ? day >= DAYS.length ? 'That was the last stop. Press SPACE!' : 'Press SPACE to visit the upgrade shop'
-      : 'You keep your tips. Press SPACE to upgrade and retry';
-    if (sceneT > 0.8 && (t % 1.2) < 0.85) text(ctx, msg, W / 2, py + ph - 26, 18, '#e76f51');
+      ? replaying ? 'SPACE: back to the map' : day >= DAYS.length ? 'That was the last stop. SPACE!' : 'SPACE: on to the upgrade catalogue'
+      : 'You keep your tips. SPACE: upgrade and retry';
+    if (sceneT > 1.2) {
+      ctx.fillStyle = 'rgba(40,22,12,0.85)';
+      ctx.fillRect(0, 0, W, TOP_H);
+      if ((t % 1.2) < 0.85) txt(ctx, msg, W / 2, 27, 17, '#fffaf0', { weight: '900' });
+    }
   }
 
-  const SHOP_TOP = 112;
-  const SHOP_ROW = 40;
+  function upgradeIcon(id: string, x: number, y: number): void {
+    switch (id) {
+      case 'steamer':
+        cel(ctx, rr(x - 20, y - 4, 40, 16, 4), '#d8b07a', { shade: '#b08650', dx: 0, dy: -3 });
+        cel(ctx, curve([[x - 22, y - 4], [x - 14, y - 16], [x + 14, y - 16], [x + 22, y - 4]], true), '#e0c08a', { shade: '#b89058', dx: -2, dy: -2 });
+        steam(ctx, x, y - 18, 14, t);
+        break;
+      case 'grill':
+        cel(ctx, rr(x - 24, y - 4, 48, 12, 2), '#4a4a52', { shade: '#2e2e34', dx: 0, dy: -3 });
+        drawComp(ctx, 'patty', x - 10, y - 6, 18);
+        drawComp(ctx, 'patty', x + 10, y - 6, 18);
+        break;
+      case 'tap':
+        cel(ctx, rr(x - 4, y - 20, 8, 30, 2), C.steel, { shade: C.steelSh, lw: 1.4 });
+        drawItem(ctx, { kind: 'fizz', comps: [] }, x - 12, y + 2, 20);
+        drawItem(ctx, { kind: 'fizz', comps: [] }, x + 12, y + 2, 20);
+        break;
+      case 'shoes':
+        for (const k of [-1, 1]) {
+          cel(ctx, curve([[x + k * 12 - 12, y + 4], [x + k * 12 - 10, y - 8], [x + k * 12 + 2, y - 8], [x + k * 12 + 12, y], [x + k * 12 + 12, y + 6]], true), k < 0 ? C.tomato : C.teal, { lw: 1.5 });
+          ctx.fillStyle = '#fffaf0';
+          ctx.fillRect(x + k * 12 - 12, y + 3, 24, 3);
+        }
+        break;
+      case 'fryer':
+        cel(ctx, rr(x - 22, y - 4, 44, 16, 3), C.steel, { shade: C.steelSh, lw: 1.5 });
+        drawItem(ctx, { kind: 'fries', comps: [] }, x - 10, y - 8, 20);
+        drawItem(ctx, { kind: 'fries', comps: [] }, x + 10, y - 8, 20);
+        break;
+      case 'music':
+        cel(ctx, rr(x - 20, y - 10, 40, 24, 5), '#c86a3a', { shade: '#9a4c22', dx: -3, dy: -3 });
+        cel(ctx, ell(x - 8, y + 2, 7, 7), INK, { lw: 0 });
+        txt(ctx, '♪', x + 12, y + 6, 14, '#fffaf0');
+        break;
+      case 'heat':
+        for (let k = -1; k <= 1; k++) {
+          cel(ctx, curve([[x + k * 12, y + 10], [x + k * 12 - 7, y - 2], [x + k * 12, y - 16 - Math.sin(t * 8 + k) * 3], [x + k * 12 + 7, y - 2]], true), '#ff9a3a', { shade: C.tomato, dx: 0, dy: -4, lw: 1.4 });
+        }
+        break;
+      case 'tray':
+        cel(ctx, ell(x, y + 6, 26, 7), C.steel, { shade: C.steelSh, dx: 0, dy: -2 });
+        drawItem(ctx, { kind: 'bao', comps: ['patty'] }, x - 10, y - 4, 22);
+        drawItem(ctx, { kind: 'shake', comps: [] }, x + 12, y - 4, 20);
+        break;
+      case 'jar':
+        cel(ctx, rr(x - 14, y - 14, 28, 28, 7), 'rgba(220,240,245,0.85)', { lw: 1.5 });
+        for (let k = 0; k < 5; k++) cel(ctx, ell(x - 8 + (k % 3) * 8, y + 8 - Math.floor(k / 3) * 6, 5, 2.4), C.gold, { lw: 0.9 });
+        break;
+      case 'blender':
+        cel(ctx, rr(x - 12, y + 2, 24, 10, 2), '#3a3a44', { lw: 1.4 });
+        cel(ctx, poly([[x - 11, y - 22], [x + 11, y - 22], [x + 8, y + 2], [x - 8, y + 2]]), '#ffa53a', { shade: '#e07a1c', dx: -3, dy: 0 });
+        break;
+    }
+  }
 
   function renderShop(): void {
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#2a9d8f');
-    g.addColorStop(1, '#1d6f66');
-    ctx.fillStyle = g;
+    // a ring-bound catalogue lying on the counter
+    ctx.drawImage(steelPlate(W, H, 88, '#c4ccd2'), 0, 0);
+    ctx.fillStyle = 'rgba(40,22,12,0.25)';
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    for (let x = -H; x < W; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 20, 0);
-      ctx.lineTo(x + 20 + H, H);
-      ctx.lineTo(x + H, H);
-      ctx.fill();
+    const bx = 70, by = 56, bw = 820, bh = 520;
+    ctx.fillStyle = 'rgba(30,14,6,0.35)';
+    ctx.fillRect(bx + 8, by + 10, bw, bh);
+    for (const [px, pw] of [[bx, bw / 2], [bx + bw / 2, bw / 2]] as const) {
+      cel(ctx, rr(px, by, pw, bh, 6), lin(ctx, px, by, px + pw, by, [C.paper, '#f3e8d2']), { lw: 1.75 });
     }
-    text(ctx, 'Truck Upgrades', W / 2, 54, 40, '#fff1d6', { stroke: '#18524b', strokeWidth: 8, weight: '900' });
-    const jar = `${save.wallet} coins in the tip jar`;
-    ctx.font = `bold 18px ${FONT}`;
-    const jw = ctx.measureText(jar).width;
-    coin(W / 2 - jw / 2 - 4, 84, 10);
-    text(ctx, jar, W / 2 + 12, 90, 18, '#ffd166', { weight: 'bold' });
-    drawChef(ctx, 90, 120, t, { hop: 0, serving: 0, facing: 1 });
+    rings(ctx, W / 2, by + 20, bh - 40, 7);
+    // masthead
+    cel(ctx, rr(bx + 20, by + 14, bw / 2 - 52, 46, 4), C.teal, { shade: C.tealSh, dx: 0, dy: -4 });
+    script(ctx, 'Truck Upgrades', bx + 34, by + 47, 15, { fill: C.cream, shadow: C.tealSh, lw: 1.4 });
+    txt(ctx, 'SPRING CATALOGUE', bx + bw / 2 - 42, by + 34, 9, C.cream, { align: 'right' });
+    txt(ctx, `for Day ${day}: ${DAYS[day - 1].name}`, bx + bw / 2 - 42, by + 50, 10, C.cream, { align: 'right', weight: 'normal' });
+    // tip jar readout
+    const jar = `$${String(save.wallet).padStart(4, ' ')}`;
+    const jw = lcdWidth(jar, 24) + 18;
+    txt(ctx, 'IN THE TIP JAR', bx + bw - 34 - jw - 12, by + 46, 12, C.text, { align: 'right' });
+    cel(ctx, rr(bx + bw - 34 - jw, by + 18, jw, 36, 4), '#2a2620', { lw: 1.5 });
+    lcd(ctx, jar, bx + bw - 34 - jw + 9, by + 24, 24);
     const rows = shopRows(day);
     rows.forEach((row, i) => {
-      const y = SHOP_TOP + i * SHOP_ROW;
+      const r = shopRect(i);
       const sel = i === shopIndex;
-      const x0 = 150;
-      const w = W - 300;
-      ctx.fillStyle = sel ? '#ffd166' : 'rgba(255,241,214,0.92)';
-      rrect(ctx, x0, y + 3, w, SHOP_ROW - 6, 10);
-      ctx.fill();
-      if (sel) {
-        ctx.strokeStyle = '#5b3a29';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
       if (row.kind === 'start') {
-        text(ctx, `▶  Start Day ${day}: ${DAYS[day - 1].name}`, W / 2, y + 27, 19, '#5b3a29');
+        ticket(ctx, r.x, r.y + (sel ? 4 : 0), r.w, r.h, { header: shopBack === 'title' ? 'READY?' : 'NEXT STOP', seed: 91, selected: sel, clip: true });
+        txt(ctx, `Start Day ${day}  ▶`, r.x + r.w / 2, r.y + r.h - 12 + (sel ? 4 : 0), 15, sel ? C.tomatoSh : C.text, { weight: '900' });
         return;
       }
       const def = row.def;
       const lv = save.upgrades[def.id] ?? 0;
       const maxed = lv >= def.costs.length;
-      text(ctx, def.name, x0 + 16, y + 26, 17, '#5b3a29', { align: 'left' });
-      text(ctx, def.desc, x0 + 170, y + 26, 14, '#7a5a48', { align: 'left', weight: 'normal' });
-      for (let k = 0; k < def.costs.length; k++) {
-        ctx.fillStyle = k < lv ? '#2a9d8f' : 'rgba(91,58,41,0.2)';
-        ctx.beginPath();
-        ctx.arc(x0 + w - 130 + k * 16, y + 20, 6, 0, Math.PI * 2);
-        ctx.fill();
+      if (sel) {
+        ctx.fillStyle = 'rgba(242,182,50,0.25)';
+        ctx.fillRect(r.x - 6, r.y - 2, r.w + 12, r.h + 4);
+        line(ctx, rr(r.x - 6, r.y - 2, r.w + 12, r.h + 4, 4), 2, C.goldSh);
       }
-      if (maxed) text(ctx, 'MAX', x0 + w - 18, y + 26, 16, '#2a9d8f', { align: 'right' });
+      cel(ctx, rr(r.x, r.y + 4, 64, 58, 4), '#fffdf6', { lw: 1.4 });
+      upgradeIcon(def.id, r.x + 32, r.y + 34);
+      txt(ctx, def.name, r.x + 76, r.y + 24, 15, C.text, { align: 'left' });
+      txt(ctx, def.desc, r.x + 76, r.y + 42, 12, '#8a6a52', { align: 'left', weight: 'normal', maxW: 210 });
+      for (let k = 0; k < def.costs.length; k++) cel(ctx, ell(r.x + 82 + k * 14, r.y + 56, 4.5, 4.5), k < lv ? C.teal : '#efe3cc', { lw: 1.2 });
+      // price sticker
+      ctx.save();
+      ctx.translate(r.x + r.w - 34, r.y + 32);
+      ctx.rotate(-0.12 + (i % 3) * 0.06);
+      if (maxed) stamp(ctx, 'OWNED', 0, 0, 12, C.teal, 0, 0.9);
       else {
         const cost = def.costs[lv];
-        coin(x0 + w - 70, y + 20, 8);
-        text(ctx, String(cost), x0 + w - 18, y + 26, 17, save.wallet >= cost ? '#2b7a3d' : '#b04a3a', { align: 'right' });
+        const afford = save.wallet >= cost;
+        const pts: [number, number][] = [];
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          pts.push([Math.cos(a) * (k % 2 ? 24 : 27), Math.sin(a) * (k % 2 ? 24 : 27)]);
+        }
+        cel(ctx, poly(pts), afford ? C.tomato : '#b8aea0', { shade: afford ? C.tomatoSh : '#968c80', dx: -2, dy: -2, lw: 1.4 });
+        txt(ctx, `$${cost}`, 0, 6, cost >= 100 ? 15 : 17, '#fffaf0', { weight: '900' });
       }
+      ctx.restore();
     });
-    text(ctx, '↑ ↓ choose   ·   SPACE buy / start', W / 2, H - 14, 15, '#fff1d6', { weight: 'normal' });
-    if (toast) {
-      ctx.globalAlpha = Math.min(1, toast.t * 2);
-      text(ctx, toast.text, W - 120, 84, 16, '#fff', { stroke: '#18524b', strokeWidth: 4 });
-      ctx.globalAlpha = 1;
+    txt(ctx, '↑ ↓ ← → choose   ·   SPACE buy   ·   pick the ticket to start', W / 2 - 40, H - 12, 12, C.text, { weight: 'bold' });
+    if (shopBack === 'title') {
+      ticket(ctx, 40, 530, 120, 44, { header: 'BACK', seed: 4 });
+      txt(ctx, 'Esc: title', 100, 564, 12, C.text);
     }
+    if (toast) speech(ctx, toast.text, W / 2 + 200, 98, W / 2 + 230, 118);
+  }
+
+  function postcard(d: number): HTMLCanvasElement {
+    let c = postcards.get(d);
+    if (!c) {
+      const src = paintScenery(DAYS[d - 1].scenery, W, OUTSIDE_H);
+      const [pc, g] = makeCanvas(164, 80);
+      g.drawImage(src, 0, 0, W, OUTSIDE_H, 0, 0, 164, 80 * (OUTSIDE_H / W) * (164 / 80) > 80 ? 80 : 36);
+      g.drawImage(src, 120, 0, 720, OUTSIDE_H, 0, 0, 164, 80);
+      c = pc;
+      postcards.set(d, c);
+    }
+    return c;
+  }
+
+  function renderStops(): void {
+    ctx.fillStyle = lin(ctx, 0, 0, 0, H, ['#f3e6cc', '#e6d4b0']);
+    ctx.fillRect(0, 0, W, H);
+    corkboard(ctx, 60, 64, 840, 460);
+    script(ctx, 'The Tour', 76, 44, 19, { fill: C.cream, shadow: C.tomato, lw: 1.6 });
+    txt(ctx, 'twelve stops along the coast, pick one to open the hatch', 270, 40, 13, C.text, { align: 'left', weight: 'normal' });
+    const hi = highestStop();
+    for (let i = 0; i < DAYS.length; i++) {
+      const r = stopRect(i);
+      const d = i + 1;
+      const locked = d > hi;
+      const sel = i === stopIndex;
+      const tilt = ((i * 37) % 7 - 3) * 0.012;
+      ctx.save();
+      ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+      ctx.rotate(tilt + (sel ? 0.02 : 0));
+      if (sel) ctx.scale(1.06, 1.06);
+      ctx.translate(-r.w / 2, -r.h / 2);
+      ctx.fillStyle = 'rgba(30,14,6,0.3)';
+      ctx.fillRect(4, 5, r.w, r.h);
+      cel(ctx, rr(0, 0, r.w, r.h, 2), '#fffdf6', { lw: sel ? 2.4 : 1.5 });
+      ctx.drawImage(postcard(d), 8, 8, r.w - 16, 80);
+      line(ctx, rr(8, 8, r.w - 16, 80, 0), 1.2);
+      if (locked) {
+        ctx.fillStyle = 'rgba(60,50,40,0.55)';
+        ctx.fillRect(8, 8, r.w - 16, 80);
+        padlock(ctx, r.w / 2, 46, 1.2);
+      }
+      txt(ctx, `${d}`, 18, 108, 15, C.tomato, { weight: '900' });
+      txt(ctx, DAYS[i].name, 32, 108, 12, locked ? '#9a8a7a' : C.text, { align: 'left', maxW: r.w - 40 });
+      const stars = save.stars[i] ?? 0;
+      for (let k = 0; k < 3; k++) star(ctx, r.w - 56 + k * 18, 120, 6.5, k < stars);
+      if (d === save.day && !locked) stamp(ctx, 'NEXT', 40, 22, 11, C.tomato, -0.2, 0.95);
+      ctx.restore();
+      pin(ctx, r.x + r.w / 2, r.y + 4, [C.tomato, C.gold, C.teal, '#7a5bb5'][i % 4]);
+    }
+    // new tour plaque
+    const nr = stopRect(DAYS.length);
+    const sel = stopIndex === DAYS.length;
+    cel(ctx, rr(nr.x, nr.y, nr.w, nr.h, 4), sel ? C.tomato : C.cream, { shade: sel ? C.tomatoSh : C.creamSh, dx: 0, dy: -3 });
+    txt(ctx, confirmNew ? 'Erase progress? Again!' : 'Start a new tour', nr.x + nr.w / 2, nr.y + 26, 14, sel ? '#fffaf0' : C.text);
+    ticket(ctx, 20, 540, 120, 44, { header: 'BACK', seed: 6 });
+    txt(ctx, 'Esc: title', 80, 574, 12, C.text);
+    txt(ctx, '← → ↑ ↓ choose  ·  SPACE open the hatch', W - 20, H - 14, 12, C.text, { align: 'right' });
+    if (toast) speech(ctx, toast.text, W / 2 + 230, 40, W / 2 + 250, 60);
+  }
+
+  function renderRecipes(): void {
+    ctx.fillStyle = lin(ctx, 0, 0, 0, H, ['#5a3a26', '#3e2618']);
+    ctx.fillRect(0, 0, W, H);
+    const bx = 60, by = 36, bw = 840, bh = 520;
+    // pink cloth cover peeking out
+    cel(ctx, rr(bx - 12, by - 10, bw + 24, bh + 20, 10), '#e07a8a', { shade: '#c25a6c', dx: -5, dy: -5 });
+    for (const px of [bx, bx + bw / 2]) cel(ctx, rr(px, by, bw / 2, bh, 4), lin(ctx, px, by, px + bw / 2, by, [C.paper, '#f3e8d2']), { lw: 1.5 });
+    line(ctx, poly([[W / 2, by], [W / 2, by + bh]], false), 2);
+    if (recipePage === 0) {
+      script(ctx, "Juno's Recipes", bx + 30, by + 46, 16, { fill: C.tomato, line: 'none', weight: 1.1 });
+      const dishes = Object.values(DISHES);
+      const firstDay = (id: DishId) => DAYS.findIndex((d) => id in d.menu) + 1;
+      const hi = highestStop();
+      dishes.forEach((dish, i) => {
+        const col = i < 5 ? 0 : 1;
+        const row = i < 5 ? i : i - 5;
+        const x = bx + 30 + col * (bw / 2);
+        const y = by + 80 + row * 86 + (col ? -30 : 0);
+        const fd = firstDay(dish.id);
+        const known = fd <= hi;
+        cel(ctx, rr(x, y, 84, 70, 4), '#fffdf6', { lw: 1.3 });
+        if (known) drawItem(ctx, dish.item, x + 42, y + 40, 50);
+        else padlock(ctx, x + 42, y + 38, 1);
+        txt(ctx, known ? dish.name : '???', x + 98, y + 22, 16, C.text, { align: 'left' });
+        txt(ctx, known ? dish.recipe : `Unlocks on Day ${fd}`, x + 98, y + 42, 12, '#8a6a52', { align: 'left', weight: 'normal', maxW: bw / 2 - 150 });
+        if (known) {
+          txt(ctx, `$${dish.price}`, x + bw / 2 - 66, y + 22, 15, C.tomatoSh, { align: 'right', weight: '900' });
+          if (dish.item.kind === 'bao') ['bun' as const, ...dish.item.comps].forEach((c, k) => drawComp(ctx, c, x + 106 + k * 20, y + 58, 16));
+        }
+      });
+    } else {
+      script(ctx, 'The Regulars', bx + 30, by + 46, 16, { fill: C.tomato, line: 'none', weight: 1.1 });
+      CAST.forEach((sp, i) => {
+        const col = i < 6 ? 0 : 1;
+        const row = i % 6;
+        const x = bx + 30 + col * (bw / 2);
+        const y = by + 70 + row * 74;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, 74, 66);
+        ctx.clip();
+        cel(ctx, rr(x, y, 74, 66, 4), '#dff0f4', { lw: 0 });
+        ctx.translate(x + 37, y + 122);
+        ctx.scale(0.62, 0.62);
+        sp.draw(ctx, { t, mood: 2, happy: false, blink: (t + i) % 4 < 0.1, variant: 0 });
+        ctx.restore();
+        line(ctx, rr(x, y, 74, 66, 4), 1.3);
+        txt(ctx, sp.name, x + 86, y + 22, 15, C.text, { align: 'left' });
+        txt(ctx, sp.who, x + 86, y + 39, 12, '#8a6a52', { align: 'left', weight: 'normal', maxW: bw / 2 - 140 });
+        txt(ctx, `favourite: ${DISHES[sp.fav].name}`, x + 86, y + 56, 11, C.teal, { align: 'left', maxW: bw / 2 - 140 });
+      });
+    }
+    txt(ctx, `page ${recipePage + 1} of 2  ·  ← → turn the page  ·  SPACE close`, W / 2, H - 16, 12, C.cream);
+  }
+
+  function renderPaused(): void {
+    renderPlay();
+    dim(0.45);
+    // "back in 5" sign hung in the hatch
+    const sx = W / 2, sy = 150;
+    line(ctx, poly([[sx - 60, 60], [sx - 80, sy - 40]], false), 1.6);
+    line(ctx, poly([[sx + 60, 60], [sx + 80, sy - 40]], false), 1.6);
+    cel(ctx, ell(sx, 60, 5, 5), C.steel, { lw: 1.4 });
+    ctx.save();
+    ctx.translate(sx, sy + 40);
+    ctx.rotate(Math.sin(t * 1.5) * 0.03);
+    cel(ctx, rr(-170, -80, 340, 170, 10), lin(ctx, 0, -80, 0, 90, ['#6a3a24', '#4a2616']), { shade: '#3a1c10', dx: -5, dy: -5 });
+    ctx.strokeStyle = 'rgba(242,182,50,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-160, -70, 320, 150, 6);
+    ctx.stroke();
+    script(ctx, 'Back in five', 0, -12, 24, { align: 'center', fill: C.cream, shadow: C.tomato, lw: 1.6 });
+    txt(ctx, 'PAUSE', 0, 36, 26, '#e0302a', { stroke: C.cream, sw: 5, weight: '900' });
+    txt(ctx, 'SPACE / P resume  ·  Q quit to the title', 0, 68, 12, C.cream, { weight: 'normal' });
+    ctx.restore();
+    ticket(ctx, W / 2 - 160, 380, 150, 60, { header: 'RESUME', seed: 7, selected: true });
+    txt(ctx, 'Back to work', W / 2 - 85, 425, 14, C.text);
+    ticket(ctx, W / 2 + 10, 380, 150, 60, { header: 'QUIT', seed: 8 });
+    txt(ctx, 'To the title', W / 2 + 85, 425, 14, C.text);
   }
 
   function renderWon(): void {
-    renderTitleBgOnly();
-    drawTruck(ctx, 360, 330, t, true);
-    panel(ctx, W / 2 - 300, 40, 600, 170);
-    text(ctx, 'Tour complete!', W / 2, 98, 46, '#e76f51', { weight: '900' });
+    if (!titleLayer) titleLayer = paintTitleLayer();
+    ctx.drawImage(titleLayer, 0, 0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(60 + 150, 0, 300, 384);
+    ctx.clip();
+    ctx.translate(60 + 286, 326);
+    ctx.scale(1.22, 1.22);
+    drawJuno(ctx, 0, 0, t, { wave: true, facing: 1, hatT });
+    ctx.restore();
+    cel(ctx, rr(60 + 140, 382, 320, 16, 3), C.wood, { shade: C.woodSh, dx: 0, dy: -5 });
+    for (let i = 0; i < 5; i++) drawStandingGuest(ctx, [9, 2, 3, 10, 5][i], 690 + i * 60, 590 - (i % 2) * 8, 0.8, t + i, 2, -1);
+    dim(0.1);
+    ribbon(ctx, W / 2 - 250, 462, 400, 62, C.tomato, C.tomatoSh);
+    script(ctx, 'Tour complete!', W / 2 - 50, 506, 23, { align: 'center', fill: C.cream, shadow: C.tomatoSh, lw: 1.8 });
     const total = save.stars.reduce((a, b) => a + (b ?? 0), 0);
-    text(ctx, `Twelve towns, ${save.career} coins, ${total} of ${DAYS.length * 3} stars.`, W / 2, 138, 19, '#5b3a29', { weight: 'normal' });
-    text(ctx, 'Juno and the truck are the talk of the coast.', W / 2, 166, 17, '#7a5a48', { weight: 'normal' });
-    if (sceneT > 1 && (t % 1.2) < 0.85) text(ctx, 'Press SPACE to return to the title', W / 2, 192, 15, '#2a9d8f');
-  }
-
-  function renderTitleBgOnly(): void {
-    if (!titleBg) titleBg = paintTitleBg();
-    ctx.drawImage(titleBg, 0, 0);
-    ctx.fillStyle = '#2a9d8f';
-    ctx.fillRect(0, 440, W, 30);
-    ctx.fillStyle = '#495057';
-    ctx.fillRect(0, 470, W, 130);
+    cel(ctx, rr(W / 2 - 330, 538, 560, 52, 6), C.paper, { shade: C.paperSh, dx: 0, dy: -3 });
+    txt(ctx, `Twelve stops, $${save.career} taken, ${total} of ${DAYS.length * 3} stars. The whole coast knows Juno now.`, W / 2 - 50, 558, 13, C.text, { maxW: 540 });
+    if (sceneT > 1 && (t % 1.2) < 0.85) txt(ctx, 'SPACE: back to the title (an encore tour keeps your upgrades)', W / 2 - 50, 579, 12, C.tomatoSh, { maxW: 540 });
   }
 
   function render(): void {
     switch (scene) {
       case 'title':
         renderTitle();
+        break;
+      case 'stops':
+        renderStops();
+        break;
+      case 'recipes':
+        renderRecipes();
         break;
       case 'intro':
         renderIntro();
@@ -1270,11 +1834,7 @@ export function mount(el: HTMLElement): void {
         renderPlay();
         break;
       case 'paused':
-        renderPlay();
-        ctx.fillStyle = 'rgba(30,18,12,0.6)';
-        ctx.fillRect(0, 0, W, H);
-        text(ctx, 'Paused', W / 2, H / 2 - 10, 48, '#fff1d6', { weight: '900' });
-        text(ctx, 'SPACE or P to resume   ·   Q to quit to the title', W / 2, H / 2 + 30, 18, '#fff1d6', { weight: 'normal' });
+        renderPaused();
         break;
       case 'results':
         renderResults(true);
@@ -1314,6 +1874,7 @@ export function mount(el: HTMLElement): void {
       stations: s ? s.stations.map((st) => ({ id: st.def.id, locked: st.locked, slots: st.slots.map((x) => x?.state ?? 'empty') })) : [],
       menuIndex,
       shopIndex,
+      stopIndex,
       stars: lastStars,
       ticks: loop.ticks,
     };
@@ -1325,19 +1886,12 @@ export function mount(el: HTMLElement): void {
     sfx.dispose();
     clearHooks();
     canvas.removeEventListener('pointerdown', onPointer);
+    canvas.removeEventListener('pointermove', onMove);
     canvas.remove();
   };
-}
-
-function mix(a: string, b: string, k: number): string {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - k) + ((pb >> shift) & 255) * k);
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 
 export function unmount(): void {
   cleanup?.();
   cleanup = null;
 }
-
