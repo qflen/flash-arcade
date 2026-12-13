@@ -9,7 +9,11 @@ import {
   type Controls, type Side, type World, type WorldEvent,
 } from './physics';
 import { DIFFICULTY_NAMES, makeBrain, think, type CpuBrain, type Difficulty } from './cpu';
-import { PALETTES, drawBall, drawGoal, drawPuffer, drawShadow, lerp, logo, panel, paintBackdrop, roundRect, text } from './draw';
+import {
+  CREAM, INK, LIME, PALETTES, SUN, coinButton, drawBall, drawClouds, drawGoal, drawPuffer, drawShadow, drawSpeedLines,
+  drawSun, keyCap, lerp, tulipIcon, paintGarden, paintSky, pip, plank, type PufferPose,
+} from './draw';
+import { button, clamp01, easeOutBack, easeOutElastic, hudText, letters, panel, playButton, spring, sunburst, type Box } from './flash-art';
 import { Particles } from './fx';
 
 const SLUG = 'puffball-pitch';
@@ -55,6 +59,22 @@ const DEFAULT_SAVE: Save = {
 
 const MENU = ['VS CPU', '2 PLAYERS', 'HOW TO PLAY'] as const;
 
+/** Title layout: hero and logo own the centre square (x 210-750); buttons live in the right third. */
+const PLAY_C = { x: 856, y: 150, r: 60 };
+const DIFF_TAG: Box = { x: 772, y: 224, w: 168, h: 46 };
+const DIFF_LEFT: Box = { x: 772, y: 224, w: 52, h: 46 };
+const DIFF_RIGHT: Box = { x: 888, y: 224, w: 52, h: 46 };
+const BTN_2P: Box = { x: 770, y: 296, w: 172, h: 64 };
+const BTN_HOW: Box = { x: 770, y: 380, w: 172, h: 64 };
+const TITLE_HIT: (Box | { x: number; y: number; r: number })[] = [PLAY_C, BTN_2P, BTN_HOW];
+const hitTitle = (pt: { x: number; y: number } | null, h: Box | { x: number; y: number; r: number }) =>
+  !!pt && ('r' in h ? Math.hypot(pt.x - h.x, pt.y - h.y) <= h.r : pt.x >= h.x && pt.x <= h.x + h.w && pt.y >= h.y && pt.y <= h.y + h.h);
+const PAUSE_RESUME: Box = { x: 410, y: 246, w: 220, h: 62 };
+const PAUSE_QUIT: Box = { x: 410, y: 326, w: 220, h: 62 };
+const WON_REMATCH: Box = { x: 262, y: 424, w: 214, h: 66 };
+const WON_MENU: Box = { x: 500, y: 424, w: 198, h: 66 };
+const HOWTO_BACK: Box = { x: 390, y: 446, w: 180, h: 56 };
+
 let cleanup: (() => void) | null = null;
 
 export function mount(el: HTMLElement): void {
@@ -69,7 +89,25 @@ export function mount(el: HTMLElement): void {
   el.append(canvas);
   canvas.focus();
   const ctx = canvas.getContext('2d')!;
-  const backdrop = paintBackdrop(dpr);
+  const skyLayer = paintSky(dpr);
+  const pitchLayer = paintGarden(dpr, true);
+  const titleLayer = paintGarden(dpr, false);
+  const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const springs = Array.from({ length: 8 }, () => ({ x: 0, v: 0 }));
+  let pointer = { x: -1, y: -1 };
+  let click: { x: number; y: number } | null = null;
+  let pointerMoved = false;
+  let iris = 0;
+  const toLogical = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  };
+  const onMove = (e: PointerEvent) => { pointer = toLogical(e); pointerMoved = true; };
+  const onDown = (e: PointerEvent) => { pointer = toLogical(e); click = { ...pointer }; };
+  const onLeave = () => { pointer = { x: -1, y: -1 }; };
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointerleave', onLeave);
 
   const keys = new Keyboard();
   const p1 = keys.player(PLAYER_ONE);
@@ -121,9 +159,14 @@ export function mount(el: HTMLElement): void {
   }
 
   function setScene(next: Scene): void {
+    if (!reduceMotion && (next === 'title' || (next === 'serve' && (scene === 'title' || scene === 'won')))) iris = 1;
     scene = next;
     sceneTime = 0;
   }
+
+  const inBox = (pt: { x: number; y: number } | null, b: Box) => !!pt && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h;
+  const inCircle = (pt: { x: number; y: number } | null, cx: number, cy: number, r: number) => !!pt && Math.hypot(pt.x - cx, pt.y - cy) <= r;
+  const blip = () => sfx.tone({ freq: 760, slideTo: 980, duration: 0.06, type: 'triangle', volume: 0.15 });
 
   /** Pauses without resetting sceneTime, so a serve countdown resumes where it stopped. */
   function setPaused(): void {
@@ -181,9 +224,9 @@ export function mount(el: HTMLElement): void {
   }
 
   function confetti(): void {
-    const colors = ['#ffd24a', '#ff8a6e', '#58d6a0', '#fff', '#c58cff', '#ff6fae'];
+    const colors = [SUN, '#ff6b3d', '#ff5fa2', '#4fc3ff', LIME, PALETTES[0].body];
     fx.add({
-      kind: 'petal', x: Math.random() * W, y: -10 - Math.random() * 200,
+      kind: 'confetti', x: Math.random() * W, y: -10 - Math.random() * 200,
       vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 80, gravity: 30,
       life: 4 + Math.random() * 2, size: 4 + Math.random() * 4, spin: (Math.random() - 0.5) * 8,
       color: colors[(Math.random() * colors.length) | 0],
@@ -194,22 +237,26 @@ export function mount(el: HTMLElement): void {
     switch (e.kind) {
       case 'hop':
         sfx.tone({ freq: 320, slideTo: 620, duration: 0.1, type: 'sine', volume: 0.16 });
-        fx.burst(e.x, e.y, 6, { color: 'rgba(240,255,220,0.8)', size: 3, speed: 90, dir: -Math.PI / 2, spread: Math.PI, life: 0.35 });
+        fx.burst(e.x, e.y, 6, { color: '#fffbe6', size: 3.5, speed: 90, dir: -Math.PI / 2, spread: Math.PI, life: 0.35 });
         break;
       case 'land':
         sfx.noise({ duration: 0.07, filterFreq: 500, volume: Math.min(0.2, e.speed / 4000) });
-        fx.burst(e.x, e.y, 8, { color: 'rgba(230,245,210,0.8)', size: 3, speed: 120, dir: -Math.PI / 2, spread: Math.PI * 0.9, life: 0.35 });
+        fx.burst(e.x, e.y, 8, { color: '#fffbe6', size: 3.5, speed: 120, dir: -Math.PI / 2, spread: Math.PI * 0.9, life: 0.35 });
         break;
       case 'puff': {
         sfx.noise({ duration: 0.2, filterFreq: 2400, filterTo: 300, volume: 0.16, attack: 0.01 });
         for (let i = 0; i < 9; i++) {
           const a = (e.dir > 0 ? 0 : Math.PI) + (e.dir > 0 ? -0.3 : 0.3) + (Math.random() - 0.5) * 0.9;
           const s = 260 + Math.random() * 260;
-          fx.add({ kind: 'swirl', x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, size: 6 + Math.random() * 8, life: 0.45, spin: e.dir * 10, color: 'rgba(255,255,255,0.85)' });
+          fx.add({ kind: 'swirl', x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, size: 6 + Math.random() * 8, life: 0.45, spin: e.dir * 10, color: '#ffffff' });
+        }
+        for (let i = 0; i < 3; i++) {
+          const s = 140 + i * 90;
+          fx.add({ kind: 'cloud', x: e.x + e.dir * (30 + i * 10), y: e.y - 6 + (Math.random() - 0.5) * 10, vx: e.dir * s, vy: -20 - Math.random() * 30, size: 9 - i * 1.5, life: 0.4 + i * 0.05, color: '#ffffff' });
         }
         if (e.hitBall) {
           sfx.tone({ freq: 660, slideTo: 1180, duration: 0.12, type: 'triangle', volume: 0.18 });
-          shake = Math.max(shake, 4);
+          if (!reduceMotion) shake = Math.max(shake, 3);
           const b = world.ball;
           fx.burst(b.x, b.y, 10, { kind: 'seed', color: '#fff', size: 7, speed: 160, life: 0.7 });
         }
@@ -265,7 +312,7 @@ export function mount(el: HTMLElement): void {
       rounds[scorer]++;
       lastScorer = scorer;
       goalFlash[scorer === 0 ? 1 : 0] = 1;
-      shake = 14;
+      if (!reduceMotion) shake = 7;
       if (rounds[scorer] >= WINS_NEEDED) winner = scorer;
       setScene('goal');
     }
@@ -276,7 +323,13 @@ export function mount(el: HTMLElement): void {
       time += dt;
       if (scene !== 'paused') sceneTime += dt;
       bounceCd = Math.max(0, bounceCd - dt);
-      shake = Math.max(0, shake - dt * 40);
+      shake = Math.max(0, shake - dt * 30);
+      iris = Math.max(0, iris - dt * 2.6);
+      if (click && inCircle(click, 926, 34, 26)) {
+        sfx.toggleMuted();
+        blip();
+        click = null;
+      }
       goalFlash[0] = Math.max(0, goalFlash[0] - dt * 1.2);
       goalFlash[1] = Math.max(0, goalFlash[1] - dt * 1.2);
       if (keys.wasPressed('KeyM')) sfx.toggleMuted();
@@ -295,7 +348,23 @@ export function mount(el: HTMLElement): void {
             persist();
             sfx.tone({ freq: 500 + save.difficulty * 160, duration: 0.06, type: 'triangle', volume: 0.15 });
           }
+          const hoverIdx = pointerMoved ? TITLE_HIT.findIndex((h) => hitTitle(pointer, h)) : -1;
+          if (hoverIdx >= 0 && hoverIdx !== menuIndex) {
+            menuIndex = hoverIdx;
+            sfx.tone({ freq: 620, duration: 0.04, type: 'triangle', volume: 0.1 });
+          }
           let pick = confirm() ? menuIndex : -1;
+          if (click) {
+            if (inBox(click, DIFF_LEFT) || inBox(click, DIFF_RIGHT)) {
+              save.difficulty = (((save.difficulty + (inBox(click, DIFF_LEFT) ? -1 : 1)) % 3) + 3) % 3 as Difficulty;
+              menuIndex = 0;
+              persist();
+              sfx.tone({ freq: 500 + save.difficulty * 160, duration: 0.06, type: 'triangle', volume: 0.15 });
+            } else {
+              const hit = TITLE_HIT.findIndex((h) => hitTitle(click, h));
+              if (hit >= 0) pick = hit;
+            }
+          }
           if (keys.wasPressed('Digit1')) pick = 0;
           if (keys.wasPressed('Digit2')) pick = 1;
           if (pick >= 0) {
@@ -312,13 +381,13 @@ export function mount(el: HTMLElement): void {
           break;
         }
         case 'howto':
-          if (confirm() || back()) {
+          if (confirm() || back() || inBox(click, HOWTO_BACK)) {
             setScene('title');
             sfx.tone({ freq: 520, duration: 0.06, type: 'triangle', volume: 0.15 });
           }
           break;
         case 'serve': {
-          if (back() || keys.wasPressed('KeyP')) {
+          if (back() || keys.wasPressed('KeyP') || inCircle(click, 34, 34, 26)) {
             pausedFrom = 'serve';
             setPaused();
             break;
@@ -339,7 +408,7 @@ export function mount(el: HTMLElement): void {
           break;
         }
         case 'playing':
-          if (back() || keys.wasPressed('KeyP')) {
+          if (back() || keys.wasPressed('KeyP') || inCircle(click, 34, 34, 26)) {
             pausedFrom = 'playing';
             setPaused();
             break;
@@ -359,50 +428,105 @@ export function mount(el: HTMLElement): void {
           }
           break;
         case 'paused':
-          if (back() || keys.wasPressed('KeyP') || confirm()) {
+          if (back() || keys.wasPressed('KeyP') || confirm() || inBox(click, PAUSE_RESUME)) {
             scene = pausedFrom;
             sfx.tone({ freq: 420, duration: 0.08, type: 'triangle', volume: 0.15 });
-          } else if (keys.wasPressed('KeyQ')) {
+          } else if (keys.wasPressed('KeyQ') || inBox(click, PAUSE_QUIT)) {
             setScene('title');
           }
           break;
         case 'won':
           if (Math.random() < 0.3) confetti();
           if (sceneTime > 0.8) {
-            if (confirm() || keys.wasPressed('KeyR')) startMatch(mode);
-            else if (back()) setScene('title');
+            if (confirm() || keys.wasPressed('KeyR') || inBox(click, WON_REMATCH)) startMatch(mode);
+            else if (back() || inBox(click, WON_MENU)) setScene('title');
           }
           break;
       }
       keys.endFrame();
+      click = null;
+      pointerMoved = false;
     },
     render(alpha) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.save();
       if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-      ctx.drawImage(backdrop, 0, 0, W, H);
-      drawFireflies();
-      drawGoal(ctx, 0, scene === 'title' || scene === 'howto' ? 270 : world.goalTop, PALETTES[0], goalFlash[0], time);
-      drawGoal(ctx, 1, scene === 'title' || scene === 'howto' ? 270 : world.goalTop, PALETTES[1], goalFlash[1], time);
-
-      if (scene === 'title') drawTitle();
-      else if (scene === 'howto') drawHowTo();
-      else drawMatch(scene === 'paused' || scene === 'won' ? 1 : alpha);
+      ctx.drawImage(skyLayer, 0, 0, W, H);
+      if (scene === 'title') {
+        sunburst(ctx, W / 2, 150, 760, 20, '#ffffff', reduceMotion ? 0 : time * 0.15, 0.28);
+        drawClouds(ctx, time);
+        ctx.drawImage(titleLayer, 0, 0, W, H);
+        drawTitle();
+      } else {
+        if (scene === 'won') sunburst(ctx, W / 2, 70, 760, 20, '#ffffff', reduceMotion ? 0 : time * 0.15, 0.28);
+        else drawSun(ctx, 846, 96, 38, time);
+        drawClouds(ctx, time);
+        ctx.drawImage(pitchLayer, 0, 0, W, H);
+        const top = scene === 'howto' ? 270 : world.goalTop;
+        drawGoal(ctx, 0, top, PALETTES[0], goalFlash[0], time);
+        drawGoal(ctx, 1, top, PALETTES[1], goalFlash[1], time);
+        if (scene === 'howto') drawHowTo();
+        else drawMatch(scene === 'paused' || scene === 'won' ? 1 : alpha);
+      }
       ctx.restore();
+      if (iris > 0) drawIris(iris);
     },
   });
 
-  function drawFireflies(): void {
-    ctx.fillStyle = '#fff6a8';
-    for (let i = 0; i < 12; i++) {
-      const x = (i * 97 + Math.sin(time * 0.4 + i) * 60 + time * 8 * ((i % 3) - 1)) % W;
-      const y = 250 + Math.sin(time * 0.7 + i * 2.1) * 90 + (i % 4) * 20;
-      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(time * 3 + i * 1.3);
-      ctx.beginPath();
-      ctx.arc((x + W) % W, y, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+  /** Iris wipe: a circle opening out of solid ink. */
+  function drawIris(t: number): void {
+    const r = Math.pow(1 - t, 1.6) * 620;
+    ctx.save();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(W / 2, H / 2, Math.max(0.1, r), 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+
+  const pose = (side: Side, extra: Partial<PufferPose> = {}): PufferPose => ({
+    side, facing: side === 0 ? 1 : -1, squash: 0, puffAge: 9, blink: 1, stun: 0, onGround: true, vy: 0, vx: 0, ...extra,
+  });
+
+  /** Shared eased hover for a menu object: 0..1 with spring overshoot. */
+  function hoverOf(i: number, on: boolean): number {
+    return spring(springs[i], on ? 1 : 0, 1 / 60);
+  }
+
+  /** Pop-in scale for staggered UI entrance: 0 until delay, then elastic overshoot to 1. */
+  function popIn(delay: number, dur = 0.35): number {
+    if (reduceMotion) return 1;
+    return easeOutElastic(clamp01((sceneTime - delay) / dur));
+  }
+
+  function scaled(cx: number, cy: number, s: number, draw: () => void): void {
+    if (s <= 0.001) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    ctx.translate(-cx, -cy);
+    draw();
+    ctx.restore();
+  }
+
+  function label(str: string, x: number, y: number, size: number, color = INK, align: CanvasTextAlign = 'center'): void {
+    ctx.save();
+    ctx.font = '900 ' + size + 'px "Arial Black", "Arial Rounded MT Bold", "Trebuchet MS", Verdana, "DejaVu Sans", sans-serif';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(str, x, y);
+    ctx.restore();
+  }
+
+  function drawCorners(): void {
+    coinButton(ctx, 34, 34, 22, 'pause', hoverOf(6, inCircle(pointer, 34, 34, 26)));
+    drawSoundCoin();
+  }
+
+  function drawSoundCoin(): void {
+    coinButton(ctx, 926, 34, 22, sfx.isMuted ? 'mute' : 'sound', hoverOf(7, inCircle(pointer, 926, 34, 26)));
   }
 
   function drawMatch(alpha: number): void {
@@ -411,38 +535,29 @@ export function mount(el: HTMLElement): void {
     const by = lerp(b.py, b.y, alpha);
     if (scene === 'won') {
       drawWon();
-      fx.draw(ctx);
       return;
     }
     for (const p of world.players) drawShadow(ctx, lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha), PLAYER_R);
     drawShadow(ctx, bx, by, BALL_R);
-
-    for (let i = 0; i < trail.length; i++) {
-      const speed = Math.hypot(b.vx, b.vy);
-      if (speed < 350) break;
-      ctx.globalAlpha = (i / trail.length) * 0.35;
-      ctx.fillStyle = '#fffbe6';
-      ctx.beginPath();
-      ctx.arc(trail[i].x, trail[i].y, BALL_R * (0.4 + (0.6 * i) / trail.length), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    if (scene === 'playing') drawSpeedLines(ctx, bx, by, b.vx, b.vy);
 
     for (const p of world.players) {
       let x = lerp(p.px, p.x, alpha);
       let y = lerp(p.py, p.y, alpha);
-      if (scene === 'goal' && p.side === lastScorer) y -= Math.abs(Math.sin(sceneTime * 9)) * 26;
+      const cheering = scene === 'goal' && p.side === lastScorer;
+      if (cheering) y -= Math.abs(Math.sin(sceneTime * 9)) * 26;
       x = Math.max(PLAYER_R, Math.min(W - PLAYER_R, x));
-      drawPuffer(ctx, p, x, y, PALETTES[p.side], bx, by, time);
+      const mood = scene === 'goal' ? (cheering ? 'happy' : 'sad') : 'play';
+      drawPuffer(ctx, { ...p, mood, onGround: cheering ? false : p.onGround }, x, y, PALETTES[p.side], bx, by, time);
       if (scene === 'serve' || (scene === 'playing' && world.roundTime < 2.5)) {
         const tag = p.side === 0 ? (mode === 'cpu' ? 'YOU' : 'P1') : mode === 'cpu' ? 'CPU' : 'P2';
-        const ty = y - PLAYER_R - 26 + Math.sin(time * 5) * 2;
-        text(ctx, tag, x, ty, 14, PALETTES[p.side].light, { stroke: PALETTES[p.side].dark, line: 4 });
-        ctx.fillStyle = PALETTES[p.side].dark;
+        const ty = y - PLAYER_R - 46 + Math.sin(time * 5) * 2;
+        hudText(ctx, tag, x, ty, 18, PALETTES[p.side].body, INK, 'center');
+        ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.moveTo(x - 5, ty + 10);
-        ctx.lineTo(x + 5, ty + 10);
-        ctx.lineTo(x, ty + 16);
+        ctx.moveTo(x - 7, ty + 13);
+        ctx.lineTo(x + 7, ty + 13);
+        ctx.lineTo(x, ty + 21);
         ctx.fill();
       }
     }
@@ -452,273 +567,336 @@ export function mount(el: HTMLElement): void {
 
     if (scene === 'serve') {
       const n = 3 - Math.floor(sceneTime / 0.5);
-      const label = n > 0 ? String(n) : 'PUFF!';
+      const lbl = n > 0 ? String(n) : 'PUFF!';
       const k = (sceneTime % 0.5) / 0.5;
       const round = rounds[0] + rounds[1] + 1;
-      text(ctx, round === 5 ? 'FINAL ROUND' : `ROUND ${round}`, W / 2, 200, 30, '#fff4c0', { stroke: '#2a1540', line: 7 });
-      text(ctx, label, W / 2, 262, 64 + (1 - k) * 24, '#fff', { stroke: '#2a1540', line: 10 });
+      scaled(W / 2, 364, reduceMotion ? 1 : easeOutBack(clamp01(sceneTime * 4), 2.4), () => {
+        letters(ctx, round === 5 ? 'FINAL ROUND' : 'ROUND ' + round, W / 2, 364, { size: 40, fill: SUN, ink: INK, seed: 21, tracking: -4, depth: 10 });
+      });
+      scaled(W / 2, 252, reduceMotion ? 1 : easeOutBack(clamp01(k * 3.5), 2.6), () => {
+        letters(ctx, lbl, W / 2, 252, { size: n > 0 ? 96 : 76, fill: n > 0 ? '#ffffff' : LIME, ink: INK, seed: 5 + n, depth: 14 });
+      });
+      drawBall(ctx, b, bx, by, time);
     }
     if (scene === 'goal') {
-      const s = PALETTES[lastScorer === -1 ? 0 : lastScorer];
-      const pop = Math.min(1, sceneTime * 5);
-      const scale = 0.6 + 0.4 * pop + Math.sin(sceneTime * 8) * 0.03;
-      ctx.save();
-      ctx.translate(W / 2, 220);
-      ctx.scale(scale, scale);
-      logo(ctx, 'GOAL!', 0, 0, 92, time, [s.body, s.light]);
-      ctx.restore();
-      const who = lastScorer === 0 ? (mode === 'cpu' ? 'YOU score' : 'FERN scores') : mode === 'cpu' ? 'CPU scores' : 'POPPY scores';
-      text(ctx, `${who}  ·  ${rounds[0]} – ${rounds[1]}`, W / 2, 292, 26, '#fff', { stroke: '#2a1540', line: 6 });
-      if (winner !== -1) text(ctx, 'MATCH POINT WON!', W / 2, 330, 20, '#ffd24a', { stroke: '#2a1540', line: 5 });
+      const side = lastScorer === -1 ? 0 : lastScorer;
+      const pal = PALETTES[side];
+      sunburst(ctx, W / 2, 210, 420, 18, '#ffffff', reduceMotion ? 0 : time * 0.4, 0.3 * clamp01(sceneTime * 4));
+      letters(ctx, 'GOAL!', W / 2, 206, { size: 104, fill: pal.body, ink: INK, seed: 41, tracking: -6, depth: 16, appear: reduceMotion ? 1 : clamp01(sceneTime * 2.2), time });
+      const who = side === 0 ? (mode === 'cpu' ? 'YOU SCORE!' : 'FERN SCORES!') : mode === 'cpu' ? 'CPU SCORES!' : 'POPPY SCORES!';
+      scaled(W / 2, 312, popIn(0.3), () => {
+        hudText(ctx, who, W / 2, 300, 26, '#ffffff', INK, 'center');
+        letters(ctx, rounds[0] + ' - ' + rounds[1], W / 2, 352, { size: 48, fill: [PALETTES[0].body, '#ffffff', PALETTES[1].body], ink: INK, seed: 9, depth: 10 });
+      });
+      if (winner !== -1) scaled(W / 2, 410, popIn(0.6), () => hudText(ctx, "THAT'S THE MATCH!", W / 2, 410, 24, SUN, INK, 'center'));
     }
     if (scene === 'paused') drawPause();
   }
 
   function drawHud(): void {
-    const w = 380;
+    const w = 400;
     const x = W / 2 - w / 2;
-    panel(ctx, x, 10, w, 56);
+    plank(ctx, { x, y: 6, w, h: 68 }, 4);
     const names = [mode === 'cpu' ? 'YOU' : 'FERN', mode === 'cpu' ? 'CPU' : 'POPPY'];
     for (const side of [0, 1] as const) {
       const pal = PALETTES[side];
-      const cx = side === 0 ? x + 72 : x + w - 72;
-      text(ctx, names[side], cx, 28, 17, pal.dark);
+      const cx = side === 0 ? x + 78 : x + w - 78;
+      hudText(ctx, names[side], cx, 26, 18, pal.body, INK, 'center');
       for (let i = 0; i < WINS_NEEDED; i++) {
-        const px = cx + (i - 1) * 24;
-        const filled = rounds[side] > (side === 0 ? i : WINS_NEEDED - 1 - i);
-        ctx.fillStyle = filled ? pal.body : 'rgba(120,90,60,0.2)';
-        ctx.strokeStyle = filled ? pal.dark : 'rgba(120,90,60,0.5)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(px, 50, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const slot = side === 0 ? i : WINS_NEEDED - 1 - i;
+        const filled = rounds[side] > slot;
+        const fresh = scene === 'goal' && lastScorer === side && rounds[side] - 1 === slot;
+        const pop = fresh && !reduceMotion ? Math.sin(clamp01(sceneTime / 0.4) * Math.PI) : 0;
+        pip(ctx, cx + (i - 1) * 27, 54, 11, filled, pal.petal, pop);
       }
     }
     const round = Math.min(5, rounds[0] + rounds[1] + (scene === 'goal' || scene === 'won' ? 0 : 1));
-    text(ctx, `ROUND ${round}`, W / 2, 26, 15, '#7a5235');
-    text(ctx, 'BEST OF 5', W / 2, 42, 10, '#a07a55');
+    hudText(ctx, 'ROUND ' + round, W / 2, 26, 17, CREAM, INK, 'center');
     const bloom = Math.min(1, world.roundTime / BLOOM_AFTER);
-    ctx.fillStyle = 'rgba(120,90,60,0.2)';
-    roundRect(ctx, W / 2 - 34, 52, 68, 6, 3);
+    const bar = { x: W / 2 - 38, y: 47, w: 76, h: 14 };
+    ctx.save();
+    ctx.fillStyle = '#7a4a22';
+    ctx.beginPath();
+    ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 7);
     ctx.fill();
-    ctx.fillStyle = bloom >= 1 ? '#ff6fae' : '#e0b25c';
-    roundRect(ctx, W / 2 - 34, 52, 68 * bloom, 6, 3);
-    ctx.fill();
-    if (world.roundTime > BLOOM_AFTER && world.roundTime < BLOOM_AFTER + 2.5 && scene === 'playing') {
-      text(ctx, 'BLOOM! The tulips open wide', W / 2, 96, 22, '#ffd6ec', { stroke: '#5a1f4a', line: 6 });
+    if (bloom > 0.02) {
+      ctx.fillStyle = bloom >= 1 ? '#ff5fa2' : SUN;
+      ctx.beginPath();
+      ctx.roundRect(bar.x, bar.y, Math.max(14, bar.w * bloom), bar.h, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillRect(bar.x + 5, bar.y + 3, Math.max(4, bar.w * bloom - 10), 3);
     }
-    text(ctx, sfx.isMuted ? 'M: sound off' : 'M: sound on', W - 12, 16, 11, 'rgba(255,255,255,0.6)', { align: 'right', weight: 'normal' });
-    text(ctx, 'Esc: pause', 12, 16, 11, 'rgba(255,255,255,0.6)', { align: 'left', weight: 'normal' });
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    ctx.beginPath();
+    ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 7);
+    ctx.stroke();
+    ctx.restore();
+    if (world.roundTime > BLOOM_AFTER && world.roundTime < BLOOM_AFTER + 2.5 && scene === 'playing') {
+      const t = world.roundTime - BLOOM_AFTER;
+      scaled(W / 2, 124, reduceMotion ? 1 : easeOutBack(clamp01(t * 3), 2.4), () => {
+        letters(ctx, 'BLOOM!', W / 2, 122, { size: 46, fill: '#ff5fa2', ink: INK, seed: 17, tracking: -4, depth: 10, time });
+        hudText(ctx, 'THE TULIPS OPEN WIDE', W / 2, 168, 18, '#ffffff', INK, 'center');
+      });
+    }
+    drawCorners();
   }
 
   function dim(a: number): void {
-    ctx.fillStyle = `rgba(25,12,40,${a})`;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = INK;
     ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   function drawPause(): void {
-    dim(0.55);
-    panel(ctx, W / 2 - 170, 170, 340, 170);
-    text(ctx, 'PAUSED', W / 2, 212, 38, '#7a5235');
-    text(ctx, 'Esc / P / Space: resume', W / 2, 262, 17, '#5a3d27', { weight: 'normal' });
-    text(ctx, 'Q: quit to menu', W / 2, 292, 17, '#5a3d27', { weight: 'normal' });
+    dim(0.4);
+    {
+      panel(ctx, { x: 310, y: 122, w: 340, h: 296 }, { color: CREAM, ink: INK, tilt: -0.02, seed: 8 });
+      letters(ctx, 'PAUSED', W / 2, 186, { size: 52, fill: SUN, ink: INK, seed: 13, tracking: -4, depth: 10 });
+      button(ctx, PAUSE_RESUME, 'RESUME', { color: LIME, ink: INK, hover: hoverOf(3, inBox(pointer, PAUSE_RESUME)), seed: 3, labelSize: 26 });
+      button(ctx, PAUSE_QUIT, 'QUIT', { color: '#ff9f1c', ink: INK, hover: hoverOf(4, inBox(pointer, PAUSE_QUIT)), seed: 5, labelSize: 26 });
+      keyCap(ctx, 368, PAUSE_RESUME.y + 28, 'ESC', 34);
+      keyCap(ctx, 368, PAUSE_QUIT.y + 28, 'Q', 34);
+    }
   }
 
   function drawWon(): void {
-    dim(Math.min(0.5, sceneTime));
     const side = winner === -1 ? 0 : winner;
     const pal = PALETTES[side];
-    const humanWon = mode === 'pvp' || side === 0;
-    const headline = mode === 'cpu' ? (side === 0 ? 'YOU WIN!' : 'CPU WINS') : `${pal.name} WINS!`;
-    const pw = 500;
-    const px = W / 2 - pw / 2;
+    const headline = mode === 'cpu' ? (side === 0 ? 'YOU WIN!' : 'CPU WINS!') : pal.name + ' WINS!';
     for (const s of [0, 1] as const) {
       const won = s === side;
-      const x = s === 0 ? 125 : W - 125;
-      const hop = won ? Math.abs(Math.sin(sceneTime * 6)) * 34 : 0;
-      drawShadow(ctx, x, FLOOR - hop, PLAYER_R * 1.5);
-      drawPuffer(
-        ctx,
-        { side: s, facing: s === 0 ? 1 : -1, squash: won ? 0 : 0.5, puffAge: won && hop < 6 ? 0.14 : 9, blink: 1, stun: won ? 0 : 1, onGround: hop < 2, vy: 0 },
-        x, FLOOR - PLAYER_R * 1.5 - hop, PALETTES[s], W / 2, 200, time, 1.5,
-      );
+      const x = s === 0 ? 128 : W - 128;
+      const hopT = (sceneTime * 2.2) % 1;
+      const hop = won && !reduceMotion ? Math.sin(hopT * Math.PI) * 44 : 0;
+      const sc = 2;
+      drawShadow(ctx, x, FLOOR - hop, PLAYER_R * sc);
+      drawPuffer(ctx, pose(s, {
+        mood: won ? 'happy' : 'sad', onGround: hop < 2, vy: won ? (hopT < 0.5 ? -400 : 400) : 0,
+        squash: won && hop < 2 ? 0.6 : 0, blink: 1,
+      }), x, FLOOR - PLAYER_R * sc - hop, PALETTES[s], W / 2, 200, time, sc);
     }
-    const rows = Math.max(1, Math.min(5, save.history.length));
-    const footY = 288 + rows * 24 + 14;
-    panel(ctx, px, 112, pw, footY + 30 - 112);
-    ctx.save();
-    ctx.translate(W / 2, 98);
-    const pop = Math.min(1, sceneTime * 4);
-    ctx.scale(0.5 + 0.5 * pop, 0.5 + 0.5 * pop);
-    logo(ctx, headline, 0, 0, 64, time, humanWon ? [pal.body, '#ffd24a'] : [pal.body, pal.light]);
-    ctx.restore();
-    text(ctx, `${rounds[0]}  –  ${rounds[1]}`, W / 2, 166, 46, '#4a2f1d');
-    const mins = Math.floor(matchTime / 60);
-    const secs = Math.floor(matchTime % 60).toString().padStart(2, '0');
-    const sub = mode === 'cpu' ? `vs CPU (${DIFFICULTY_NAMES[save.difficulty]})` : 'Fern vs Poppy';
-    text(ctx, `${sub}  ·  match time ${mins}:${secs}`, W / 2, 204, 15, '#7a5235', { weight: 'normal' });
-
-    const statLine = mode === 'cpu'
-      ? `Record vs CPU: ${save.cpuWins}W ${save.cpuLosses}L  ·  streak ${save.streak}  ·  best ${save.bestStreak}`
-      : `Head to head: Fern ${save.pvpWins[0]} – ${save.pvpWins[1]} Poppy`;
-    text(ctx, statLine, W / 2, 232, 15, '#4a2f1d');
-
-    ctx.strokeStyle = 'rgba(122,82,53,0.3)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(px + 30, 250);
-    ctx.lineTo(px + pw - 30, 250);
-    ctx.stroke();
-    text(ctx, 'RECENT MATCHES', W / 2, 266, 12, '#a07a55');
-    drawHistory(px + 40, 288, pw - 80, 5);
-    if (sceneTime > 0.8) {
-      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time * 5);
-      text(ctx, 'Space / Enter: rematch     Esc: menu', W / 2, footY, 18, '#2f8a5a');
-      ctx.globalAlpha = 1;
-    }
+    fx.draw(ctx);
+    const panelPop = reduceMotion ? 1 : easeOutBack(clamp01(sceneTime * 3.2), 1.8);
+    scaled(W / 2, 260, panelPop, () => {
+      panel(ctx, { x: 250, y: 112, w: 460, h: 296 }, { color: CREAM, ink: INK, tilt: 0.012, seed: 12 });
+      letters(ctx, rounds[0] + ' - ' + rounds[1], W / 2, 162, { size: 58, fill: [PALETTES[0].body, '#ffffff', PALETTES[1].body], ink: INK, seed: 9, depth: 12 });
+      const mins = Math.floor(matchTime / 60);
+      const secs = Math.floor(matchTime % 60).toString().padStart(2, '0');
+      const sub = mode === 'cpu' ? 'VS ' + DIFFICULTY_NAMES[save.difficulty].toUpperCase() + ' CPU IN ' + mins + ':' + secs : 'FERN VS POPPY IN ' + mins + ':' + secs;
+      label(sub, W / 2, 228, 17, '#7a4a22');
+      const stat = mode === 'cpu'
+        ? 'RECORD ' + save.cpuWins + 'W ' + save.cpuLosses + 'L    STREAK ' + save.streak + '    BEST ' + save.bestStreak
+        : 'HEAD TO HEAD  FERN ' + save.pvpWins[0] + ' - ' + save.pvpWins[1] + ' POPPY';
+      hudText(ctx, stat, W / 2, 258, 17, SUN, INK, 'center');
+      label('RECENT MATCHES', W / 2, 292, 16, '#a0642d');
+      drawHistory(282, 320, 396, 3);
+    });
+    letters(ctx, headline, W / 2, 62, { size: 58, fill: side === 0 ? PALETTES[0].body : PALETTES[1].body, ink: INK, seed: 33, tracking: -5, depth: 12, appear: reduceMotion ? 1 : clamp01(sceneTime * 1.8), time });
+    const pop = popIn(0.8, 0.45);
+    scaled(WON_REMATCH.x + WON_REMATCH.w / 2, WON_REMATCH.y + WON_REMATCH.h / 2, pop, () => {
+      button(ctx, WON_REMATCH, 'REMATCH', { color: LIME, ink: INK, hover: hoverOf(3, inBox(pointer, WON_REMATCH) || (sceneTime > 0.8 && Math.sin(time * 4) > 0.6)), seed: 7, labelSize: 26 });
+      keyCap(ctx, WON_REMATCH.x + WON_REMATCH.w / 2, WON_REMATCH.y + 96, 'SPACE', 30);
+    });
+    scaled(WON_MENU.x + WON_MENU.w / 2, WON_MENU.y + WON_MENU.h / 2, popIn(0.9, 0.45), () => {
+      button(ctx, WON_MENU, 'MENU', { color: '#ff9f1c', ink: INK, hover: hoverOf(4, inBox(pointer, WON_MENU)), seed: 2, labelSize: 26 });
+      keyCap(ctx, WON_MENU.x + WON_MENU.w / 2, WON_MENU.y + 96, 'ESC', 30);
+    });
+    drawSoundCoin();
   }
 
   function drawHistory(x: number, y: number, w: number, max: number): void {
     const rows = save.history.slice(0, max);
     if (rows.length === 0) {
-      text(ctx, 'No matches yet', x + w / 2, y, 14, '#a07a55', { weight: 'normal' });
+      label('PLAY A MATCH TO START YOUR RECORD', x + w / 2, y, 16, '#7a4a22');
       return;
     }
     rows.forEach((r, i) => {
-      const ry = y + i * 24;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(122,82,53,0.08)' : 'rgba(0,0,0,0)';
-      roundRect(ctx, x, ry - 10, w, 21, 6);
-      ctx.fill();
-      const pal = PALETTES[r.winner];
-      ctx.fillStyle = pal.body;
-      ctx.beginPath();
-      ctx.arc(x + 14, ry, 6, 0, Math.PI * 2);
-      ctx.fill();
-      const who = r.mode === 'cpu' ? (r.winner === 0 ? 'You beat CPU' : 'CPU beat you') : `${pal.name === 'FERN' ? 'Fern' : 'Poppy'} won`;
-      const extra = r.mode === 'cpu' ? ` (${DIFFICULTY_NAMES[r.difficulty] ?? ''})` : ' (2P)';
-      text(ctx, who + extra, x + 28, ry, 13, '#4a2f1d', { align: 'left', weight: 'normal' });
-      text(ctx, `${r.score[0]} – ${r.score[1]}`, x + w - 110, ry, 14, '#4a2f1d', { align: 'center' });
-      text(ctx, ago(r.at), x + w - 10, ry, 12, '#a07a55', { align: 'right', weight: 'normal' });
+      const ry = y + i * 28;
+      if (i % 2 === 0) {
+        ctx.fillStyle = 'rgba(160,100,45,0.14)';
+        ctx.beginPath();
+        ctx.roundRect(x, ry - 12, w, 25, 8);
+        ctx.fill();
+      }
+      pip(ctx, x + 16, ry, 9, true, PALETTES[r.winner].body);
+      const who = r.mode === 'cpu' ? (r.winner === 0 ? 'YOU BEAT CPU' : 'CPU BEAT YOU') : PALETTES[r.winner].name + ' WON';
+      const extra = r.mode === 'cpu' ? ' (' + (DIFFICULTY_NAMES[r.difficulty] ?? '').toUpperCase() + ')' : ' (2P)';
+      label(who + extra, x + 34, ry + 1, 16, INK, 'left');
+      label(r.score[0] + ' - ' + r.score[1], x + w - 96, ry + 1, 16, INK, 'center');
+      label(ago(r.at), x + w - 8, ry + 1, 14, '#7a4a22', 'right');
     });
   }
 
   function ago(at: number): string {
     const s = Math.max(0, (Date.now() - at) / 1000);
-    if (s < 60) return 'just now';
-    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-    return `${Math.floor(s / 86400)} d ago`;
+    if (s < 60) return 'NOW';
+    if (s < 3600) return Math.floor(s / 60) + ' MIN';
+    if (s < 86400) return Math.floor(s / 3600) + ' H';
+    return Math.floor(s / 86400) + ' D';
   }
 
-  /** Title: the two puffers volley the puffball over the menu sign. */
+  /** Title: the two puffers volley the puffball under the logo, buttons in the right third. */
   function drawTitle(): void {
-    const period = 1.6;
+    const appear = reduceMotion ? 1 : clamp01(sceneTime / 0.6);
+    // Hero volley in the centre square.
+    const period = 1.25;
     const phase = (time % (period * 2)) / period;
     const leg = Math.floor(phase);
     const t = phase - leg;
-    const fromX = 168;
-    const toX = W - 168;
-    const ax = leg === 0 ? fromX : toX;
-    const bx2 = leg === 0 ? toX : fromX;
-    const ballX = lerp(ax, bx2, t);
-    const ballY = 360 - Math.sin(t * Math.PI) * 120;
+    const fromX = 414;
+    const toX = W - 414;
+    const ballX = lerp(leg === 0 ? fromX : toX, leg === 0 ? toX : fromX, t);
+    const ballY = 300 - Math.sin(t * Math.PI) * 52;
     const hit = (side: Side) => {
       const near = side === 0 ? (leg === 0 ? t : 1 - t) : leg === 0 ? 1 - t : t;
-      return Math.max(0, 1 - near * 6);
+      return Math.max(0, 1 - near * 5);
     };
+    const sc = 2.55;
     for (const side of [0, 1] as const) {
-      const x = side === 0 ? 150 : W - 150;
+      const x = side === 0 ? 326 : W - 326;
       const k = hit(side);
-      const hop = Math.abs(Math.sin(time * 2.2 + side * 1.4)) * 10 + k * 24;
-      drawShadow(ctx, x, FLOOR - hop, PLAYER_R * 1.7);
-      drawPuffer(
-        ctx,
-        { side, facing: side === 0 ? 1 : -1, squash: 0, puffAge: k > 0 ? 0.14 : 9, blink: Math.sin(time * 0.9 + side * 3) > 0.97 ? -1 : 1, stun: 0, onGround: hop < 2, vy: 0 },
-        x, FLOOR - PLAYER_R * 1.7 - hop, PALETTES[side], ballX, ballY, time, 1.7,
-      );
+      const hop = k * 14;
+      const foot = 492;
+      drawShadow(ctx, x, FLOOR + 14 - hop * 0.2, PLAYER_R * sc * 0.95);
+      const blinking = ((time + side * 1.7) % 3.4) < 0.13;
+      drawPuffer(ctx, pose(side, { puffAge: k > 0 ? 0.14 : 9, blink: blinking ? -1 : 1, onGround: hop < 2, vy: -hop * 40 }),
+        x, foot - PLAYER_R * sc - hop, PALETTES[side], ballX, ballY, time, sc);
     }
+    drawBall(ctx, { angle: time * 3, lastTouch: leg === 0 ? 0 : 1 }, ballX, ballY, time, 1.9);
 
-    logo(ctx, 'PUFFBALL', W / 2, 86, 88, time, ['#7ff0bd', '#ffa08a']);
-    logo(ctx, 'PITCH', W / 2, 158, 62, time + 1, ['#ffd24a', '#ffd24a']);
+    // Logo: two bubble lines, each its own colour, inside the top of the centre square.
+    letters(ctx, 'PUFFBALL', W / 2, 74, { size: 78, fill: '#ffffff', ink: INK, seed: 3, tracking: -7, depth: 14, appear, time: reduceMotion ? 0 : time });
+    letters(ctx, 'PITCH', W / 2, 170, { size: 80, fill: SUN, ink: INK, seed: 12, tracking: -6, depth: 14, appear: reduceMotion ? 1 : clamp01((sceneTime - 0.12) / 0.55), time: reduceMotion ? 0 : time + 1 });
 
-    // Ribbon tagline.
-    ctx.fillStyle = '#5a1f4a';
-    roundRect(ctx, W / 2 - 230, 194, 460, 26, 13);
-    ctx.fill();
-    text(ctx, 'A garden duel for two puffers on one keyboard', W / 2, 207, 15, '#ffe7f3', { weight: 'normal' });
-
-    // The puffball sails behind the menu sign.
-    drawBall(ctx, { angle: time * 3, lastTouch: leg === 0 ? 0 : 1 }, ballX, ballY, time, 1.2);
-
-    const mx = W / 2 - 170;
-    const my = 236;
-    panel(ctx, mx, my, 340, 152);
-    MENU.forEach((label, i) => {
-      const y = my + 30 + i * 44;
-      const sel = i === menuIndex;
-      if (sel) {
-        ctx.fillStyle = '#58d6a0';
-        roundRect(ctx, mx + 22, y - 17, 296, 34, 17);
-        ctx.fill();
-        ctx.strokeStyle = '#1d7a58';
-        ctx.lineWidth = 2.5;
+    // Right third: PLAY (vs CPU) with its difficulty tag, then 2 PLAYERS and HOW TO.
+    const sel = (i: number) => menuIndex === i;
+    scaled(PLAY_C.x, PLAY_C.y, popIn(0.25), () => {
+      playButton(ctx, PLAY_C.x, PLAY_C.y + (sel(0) ? Math.sin(time * 5) * 2 : 0), PLAY_C.r, LIME, hoverOf(0, sel(0)), INK);
+    });
+    scaled(DIFF_TAG.x + DIFF_TAG.w / 2, DIFF_TAG.y + DIFF_TAG.h / 2, popIn(0.32), () => {
+      plank(ctx, DIFF_TAG, 6);
+      hudText(ctx, DIFFICULTY_NAMES[save.difficulty].toUpperCase(), DIFF_TAG.x + DIFF_TAG.w / 2, DIFF_TAG.y + DIFF_TAG.h / 2, 19, CREAM, INK, 'center');
+      for (const dir of [-1, 1]) {
+        const ax = DIFF_TAG.x + DIFF_TAG.w / 2 + dir * 66 + (sel(0) ? dir * Math.abs(Math.sin(time * 5)) * 3 : 0);
+        const ay = DIFF_TAG.y + DIFF_TAG.h / 2;
+        ctx.beginPath();
+        ctx.moveTo(ax + dir * 9, ay);
+        ctx.lineTo(ax - dir * 6, ay - 10);
+        ctx.lineTo(ax - dir * 6, ay + 10);
+        ctx.closePath();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = INK;
         ctx.stroke();
-        drawBall(ctx, { angle: time * 2, lastTouch: -1 }, mx + 40 + Math.sin(time * 6) * 3, y, time, 0.7);
-      }
-      const color = sel ? '#103d2b' : '#7a5235';
-      if (i === 0) {
-        text(ctx, label, mx + 150, y, 22, color);
-        const d = DIFFICULTY_NAMES[save.difficulty];
-        text(ctx, sel ? `◀ ${d} ▶` : d, mx + 255, y, 15, sel ? '#103d2b' : '#a07a55');
-      } else {
-        text(ctx, label, mx + 170, y, 22, color);
+        ctx.fillStyle = sel(0) ? SUN : '#f2d9a8';
+        ctx.fill();
       }
     });
+    scaled(PLAY_C.x, 70, popIn(0.3), () => hudText(ctx, 'VS CPU', PLAY_C.x, 70, 18, CREAM, INK, 'center'));
+    scaled(BTN_2P.x + BTN_2P.w / 2, BTN_2P.y + BTN_2P.h / 2, popIn(0.4), () => {
+      button(ctx, BTN_2P, '2 PLAYERS', { color: '#4fc3ff', ink: INK, hover: hoverOf(1, sel(1)), seed: 4, labelSize: 22 });
+    });
+    scaled(BTN_HOW.x + BTN_HOW.w / 2, BTN_HOW.y + BTN_HOW.h / 2, popIn(0.48), () => {
+      button(ctx, BTN_HOW, 'HOW TO', { color: '#ff9f1c', ink: INK, hover: hoverOf(2, sel(2)), seed: 6, labelSize: 24 });
+    });
+    // Bouncing pointer beside the selected button.
+    const target = menuIndex === 0 ? { x: PLAY_C.x - PLAY_C.r - 12, y: PLAY_C.y } : menuIndex === 1 ? { x: BTN_2P.x - 10, y: BTN_2P.y + 28 } : { x: BTN_HOW.x - 10, y: BTN_HOW.y + 28 };
+    if (sceneTime > 0.5 || reduceMotion) {
+      const ax = target.x - 6 - Math.abs(Math.sin(time * 6)) * 6;
+      ctx.beginPath();
+      ctx.moveTo(ax, target.y);
+      ctx.lineTo(ax - 18, target.y - 13);
+      ctx.lineTo(ax - 18, target.y + 13);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.fillStyle = SUN;
+      ctx.fill();
+    }
 
+    // Left third: the record board on a garden stake.
+    drawRecordBoard();
+    drawSoundCoin();
+  }
 
-    text(ctx, 'Fern: A D move · W hop · S puff        Poppy: ← → move · ↑ hop · ↓ puff', W / 2, 412, 14, '#fff', { stroke: 'rgba(30,20,50,0.85)', line: 4, weight: 'normal' });
-    const blink = Math.sin(time * 4) > -0.4;
-    if (blink) text(ctx, 'Space / Enter to play', W / 2, 438, 18, '#ffd24a', { stroke: '#2a1540', line: 5 });
-
-    const played = save.history.length;
-    const summary = played === 0
-      ? 'No matches yet: the lawn awaits!'
-      : `2P: Fern ${save.pvpWins[0]} – ${save.pvpWins[1]} Poppy   ·   vs CPU: ${save.cpuWins}W ${save.cpuLosses}L (best streak ${save.bestStreak})   ·   ${save.goals} goals`;
-    ctx.fillStyle = 'rgba(20,50,25,0.55)';
-    roundRect(ctx, W / 2 - 330, 496, 660, 30, 15);
+  function drawRecordBoard(): void {
+    const b = { x: 22, y: 168, w: 168, h: 148 };
+    ctx.save();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = '#a0642d';
+    ctx.beginPath();
+    ctx.rect(b.x + b.w / 2 - 9, b.y + b.h - 6, 18, FLOOR + 6 - (b.y + b.h));
     ctx.fill();
-    text(ctx, summary, W / 2, 511, 14, '#f4ffe8', { weight: 'normal' });
-    text(ctx, sfx.isMuted ? 'M: sound off' : 'M: sound on', W - 12, 16, 11, 'rgba(255,255,255,0.65)', { align: 'right', weight: 'normal' });
+    ctx.stroke();
+    ctx.restore();
+    plank(ctx, b, 9);
+    const cx = b.x + b.w / 2;
+    if (save.history.length === 0) {
+      hudText(ctx, 'NO MATCHES', cx, b.y + 46, 17, CREAM, INK, 'center');
+      hudText(ctx, 'YET!', cx, b.y + 74, 17, CREAM, INK, 'center');
+      pip(ctx, cx, b.y + 112, 14, true, PALETTES[0].petal);
+      return;
+    }
+    hudText(ctx, '2P', cx, b.y + 26, 16, CREAM, INK, 'center');
+    pip(ctx, b.x + 30, b.y + 56, 11, true, PALETTES[0].body);
+    hudText(ctx, save.pvpWins[0] + ' - ' + save.pvpWins[1], cx, b.y + 56, 20, '#ffffff', INK, 'center');
+    pip(ctx, b.x + b.w - 30, b.y + 56, 11, true, PALETTES[1].body);
+    hudText(ctx, 'VS CPU', cx, b.y + 90, 16, CREAM, INK, 'center');
+    hudText(ctx, save.cpuWins + 'W  ' + save.cpuLosses + 'L', cx, b.y + 120, 20, SUN, INK, 'center');
   }
 
   function drawHowTo(): void {
-    dim(0.35);
-    panel(ctx, 110, 30, W - 220, 486);
-    text(ctx, 'HOW TO PLAY', W / 2, 70, 34, '#7a5235');
-    const lines: [string, string][] = [
-      ['Goal', 'Bop or blow the puffball into the tulip on the other side.'],
-      ['Match', 'Each goal wins a round. First to 3 rounds takes the best of 5.'],
-      ['Puff', 'Blow a gust forward: launches the puffball and shoves your rival.'],
-      ['Hop', 'Jump to head the ball. Hold longer to hop higher.'],
-      ['Bloom', 'After 25 s without a goal, both tulips open wider.'],
-      ['Sprout', 'A puffball left sitting still springs back into the air.'],
-    ];
-    lines.forEach(([k, v], i) => {
-      const y = 120 + i * 31;
-      text(ctx, k, 200, y, 17, '#2f8a5a', { align: 'right' });
-      text(ctx, v, 216, y, 16, '#4a2f1d', { align: 'left', weight: 'normal' });
+    dim(0.3);
+    const pop = reduceMotion ? 1 : easeOutBack(clamp01(sceneTime * 3.5), 1.8);
+    scaled(W / 2, H / 2, pop, () => {
+      panel(ctx, { x: 92, y: 22, w: 776, h: 496 }, { color: CREAM, ink: INK, tilt: -0.008, seed: 14 });
+      letters(ctx, 'HOW TO PLAY', W / 2, 74, { size: 46, fill: SUN, ink: INK, seed: 19, tracking: -5, depth: 10 });
+      const cols: [Side, string[][], string][] = [
+        [0, [['A', 'D'], ['W'], ['S', 'F']], 'FERN'],
+        [1, [['arrowleft', 'arrowright'], ['arrowup'], ['arrowdown', 'K']], 'POPPY'],
+      ];
+      const verbs = ['MOVE', 'HOP', 'PUFF'];
+      for (const [side, rows, name] of cols) {
+        const ox = side === 0 ? 150 : 520;
+        const pal = PALETTES[side];
+        drawPuffer(ctx, pose(side, { blink: ((time + side) % 3) < 0.12 ? -1 : 1, puffAge: (time % 2) < 0.28 ? (time % 2) : 9 }), ox + 50, 176, pal, ox + 300, 176, time, 1.45);
+        hudText(ctx, name, ox + 50, 246, 20, pal.body, INK, 'center');
+        rows.forEach((keysRow, i) => {
+          const y = 136 + i * 50;
+          keysRow.forEach((k, j) => keyCap(ctx, ox + 140 + j * 46, y, k, 38));
+          label(verbs[i], ox + 234, y, 18, INK, 'left');
+        });
+      }
+      ctx.strokeStyle = '#d9b98a';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(130, 284);
+      ctx.lineTo(830, 284);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const rules: [string, (x: number, y: number) => void][] = [
+        ["PUFF THE BALL INTO YOUR RIVAL'S TULIP", (x, y) => drawBall(ctx, { angle: time, lastTouch: -1 }, x, y, time, 0.85)],
+        ['FIRST TO 3 GOALS WINS THE MATCH', (x, y) => pip(ctx, x, y, 14, true, PALETTES[1].petal)],
+        ['NO GOAL FOR 25 S? THE TULIPS BLOOM WIDER', (x, y) => tulipIcon(ctx, x, y - 2, 14, '#ff5fa2')],
+        ['SOLO VS CPU: YOU ARE FERN, SPACE PUFFS TOO', (x, y) => keyCap(ctx, x - 10, y, 'SPACE', 30)],
+      ];
+      rules.forEach(([txt, icon], i) => {
+        const y = 314 + i * 34;
+        icon(190, y);
+        label(txt, 226, y + 1, 17, INK, 'left');
+      });
+      button(ctx, HOWTO_BACK, 'BACK', { color: LIME, ink: INK, hover: hoverOf(5, true), seed: 9, labelSize: 24 });
+      keyCap(ctx, HOWTO_BACK.x + HOWTO_BACK.w + 34, HOWTO_BACK.y + 26, 'ESC', 32);
     });
-    const cy = 392;
-    for (const side of [0, 1] as const) {
-      const pal = PALETTES[side];
-      const x = side === 0 ? 300 : W - 300;
-      drawPuffer(ctx, { side, facing: side === 0 ? 1 : -1, squash: 0, puffAge: 9, blink: 1, stun: 0, onGround: true, vy: 0 }, x, cy - 36, pal, W / 2, cy, time, 1);
-      text(ctx, side === 0 ? 'FERN (left)' : 'POPPY (right)', x, cy + 40, 16, pal.dark);
-      text(ctx, side === 0 ? 'A / D move · W hop' : '← / → move · ↑ hop', x, cy + 62, 14, '#4a2f1d', { weight: 'normal' });
-      text(ctx, side === 0 ? 'S or F puff' : '↓ or K puff', x, cy + 82, 14, '#4a2f1d', { weight: 'normal' });
-    }
-    text(ctx, 'Solo vs CPU: you are Fern and may use either set of keys (Space puffs too).', W / 2, 494, 13, '#7a5235', { weight: 'normal' });
+    drawSoundCoin();
   }
 
   loop.start();
@@ -742,6 +920,9 @@ export function mount(el: HTMLElement): void {
     keys.dispose();
     sfx.dispose();
     clearHooks();
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointerleave', onLeave);
     canvas.remove();
   };
 }

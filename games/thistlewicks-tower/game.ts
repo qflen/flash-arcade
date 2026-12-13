@@ -5,7 +5,13 @@ import { createLoop, type Loop } from '@shared/loop';
 import { exposeTestHooks } from '@shared/harness';
 import { ITEMS, findCombo, type ItemId } from './items';
 import type { Api, Hotspot, Rect, RoomDef, RoomState, Sfx } from './types';
-import { SANS, SERIF, gear, glow, rng, rr, vignette, wrap } from './art';
+import { boards, cached, rng } from './art';
+import {
+  BODY_FONT, BRASS, CREAM, INK, ball, button as kitButton, clamp01, coinButton, easeOutBack, easeOutElastic, flat, hudText,
+  letters, lettersWidth, panel, playButton, poly, slab, spring, starPath, sunburst, wobblyRect, wrapText,
+} from './flash-art';
+import { airship, clockTower, titleFrontLayer, titleSkyLayer, wonFrontLayer, wonSkyLayer } from './scenery';
+import { blinkAt, drawWren, drawWrenCached, wrenBadge } from './wren';
 import { workshop } from './room-workshop';
 import { parlour } from './room-parlour';
 import { starroom } from './room-starroom';
@@ -19,6 +25,8 @@ const INV_Y = 494;
 const SLOT = { x: 14, y: 504, w: 80, h: 84, gap: 8, count: 8 };
 const ROOMS: RoomDef[] = [workshop, parlour, starroom];
 const POINTS_PER_STEP = 100;
+const MUTE_COIN = { x: 912, y: 46, r: 26 };
+const SPARK_COLORS = ['#ffcf2e', '#ff9f1c', '#ff5fa2', '#4fc3ff', '#7bd23a'];
 const ROOM_BONUS = 250;
 
 type Scene = 'title' | 'story' | 'playing' | 'roomDone' | 'won';
@@ -43,6 +51,16 @@ interface Spark {
   vx: number;
   vy: number;
   life: number;
+  color: string;
+}
+
+interface Confetto {
+  x: number;
+  y: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  flip: number;
   color: string;
 }
 
@@ -82,6 +100,27 @@ export function mount(el: HTMLElement): void {
   let focusId: string | null = null;
   let cursor = '';
   const sparks: Spark[] = [];
+  const confetti: Confetto[] = [];
+  const hoverSprings = new Map<string, { v: number; x: number }>();
+  const itemAt = new Map<ItemId, number>();
+  const strips = new Map<string, HTMLCanvasElement>();
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let sceneAt = 0;
+  let viewAt = -10;
+  let pressedId = '';
+  let pressedAt = -10;
+  let shownScore = 0;
+  let irisX = W / 2;
+  let irisY = H / 2;
+  let muteHover = 0;
+  const muteSpring = { v: 0, x: 0 };
+  let lastHot: string | null = null;
+  let titleCache: HTMLCanvasElement | null = null;
+
+  function setScene(next: Scene): void {
+    scene = next;
+    sceneAt = t;
+  }
 
   function room(): RoomDef {
     return ROOMS[roomIdx];
@@ -92,8 +131,14 @@ export function mount(el: HTMLElement): void {
     return { flags: init.flags, nums: init.nums, since: {}, view: 'main', inv: [] };
   }
 
-  function play(kind: Sfx | 'combine' | 'win' | 'select' | 'whoosh'): void {
+  function play(kind: Sfx | 'combine' | 'win' | 'select' | 'whoosh' | 'pop' | 'hover'): void {
     switch (kind) {
+      case 'pop':
+        sfx.tone({ freq: 420, slideTo: 980, duration: 0.07, type: 'triangle', volume: 0.16 });
+        break;
+      case 'hover':
+        sfx.tone({ freq: 1180, duration: 0.025, type: 'sine', volume: 0.05 });
+        break;
       case 'click':
       case 'select':
         sfx.tone({ freq: 660, duration: 0.05, type: 'triangle', volume: 0.15 });
@@ -149,13 +194,25 @@ export function mount(el: HTMLElement): void {
     messageAt = t;
   }
 
-  function burst(x: number, y: number, color = '255,220,140'): void {
+  function burst(x: number, y: number, color?: string): void {
     const r = rng(Math.floor(t * 1000) + 1);
-    for (let i = 0; i < 18; i++) {
-      const a = r() * Math.PI * 2;
-      const v = 40 + r() * 120;
-      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.6 + r() * 0.5, color });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + r() * 0.5;
+      const v = 90 + r() * 90;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.5 + r() * 0.3, color: color ?? SPARK_COLORS[i % SPARK_COLORS.length] });
     }
+  }
+
+  function spawnConfetto(anywhere: boolean): void {
+    confetti.push({
+      x: Math.random() * W,
+      y: anywhere ? Math.random() * -H : -20,
+      vy: 60 + Math.random() * 80,
+      rot: Math.random() * 6,
+      vr: (Math.random() - 0.5) * 8,
+      flip: Math.random() * 6,
+      color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)],
+    });
   }
 
   function slotRect(i: number): Rect {
@@ -172,6 +229,7 @@ export function mount(el: HTMLElement): void {
     say,
     give(item) {
       if (!rs.inv.includes(item)) rs.inv.push(item);
+      itemAt.set(item, t);
       play('pickup');
       const r = slotRect(rs.inv.indexOf(item));
       burst(r.x + r.w / 2, r.y + r.h / 2);
@@ -190,12 +248,13 @@ export function mount(el: HTMLElement): void {
     sfx: (k) => play(k),
     goto(view) {
       rs.view = view;
-      fade = 0.5;
+      viewAt = t;
       focusId = null;
     },
     complete() {
       if (completeAt < 0) completeAt = t + 1.1;
-      burst(480, 220, '255,240,180');
+      burst(480, 220);
+      burst(420, 200);
     },
   };
 
@@ -207,12 +266,14 @@ export function mount(el: HTMLElement): void {
   function spots(): Spot[] {
     switch (scene) {
       case 'title': {
-        const list: Spot[] = [{ id: 'new', x: 380, y: 318, w: 200, h: 46, label: 'New game' }];
-        if (save.unlocked > 1) list.push({ id: 'continue', x: 380, y: 374, w: 200, h: 46, label: `Continue: Room ${save.unlocked}` });
-        for (let i = 0; i < save.unlocked && save.unlocked > 1; i++) {
-          const n = save.unlocked;
-          list.push({ id: `room-${i + 1}`, x: 480 - (n * 132 - 12) / 2 + i * 132, y: 446, w: 120, h: 34, label: ROOMS[i].name });
-        }
+        // buttons live in the right third, so the square icon crop (x 180-780) holds only title and hero
+        if (save.unlocked <= 1) return [{ id: 'new', x: 806, y: 222, w: 128, h: 128, label: 'New game' }];
+        const n = save.unlocked;
+        const list: Spot[] = [
+          { id: 'new', x: 796, y: 334, w: 148, h: 56, label: 'New game' },
+          { id: 'continue', x: 816, y: 152, w: 108, h: 108, label: `Continue: Room ${n}` },
+        ];
+        for (let i = 0; i < n; i++) list.push({ id: `room-${i + 1}`, x: 870 - (n * 54 - 8) / 2 + i * 54, y: 450, w: 46, h: 54, label: ROOMS[i].name });
         return list;
       }
       case 'story':
@@ -220,11 +281,11 @@ export function mount(el: HTMLElement): void {
       case 'roomDone':
         return [{ id: 'next', x: 0, y: 0, w: W, h: H, label: 'Continue' }];
       case 'won':
-        return [{ id: 'again', x: 380, y: 528, w: 200, h: 46, label: 'Back to title' }];
+        return [{ id: 'again', x: 520, y: 520, w: 240, h: 62, label: 'Back to title' }];
       case 'playing': {
         const view = room().views[rs.view] ?? [];
         const list: Spot[] = view.filter((h) => !h.when || h.when(rs)).map((h) => ({ id: h.id, x: h.x, y: h.y, w: h.w, h: h.h, label: labelOf(h) }));
-        if (rs.view !== 'main') list.push({ id: 'back', x: 400, y: 388, w: 160, h: 34, label: 'Step back' });
+        if (rs.view !== 'main') list.push({ id: 'back', x: 400, y: 376, w: 160, h: 44, label: 'Step back' });
         rs.inv.forEach((item, i) => list.push({ id: `inv:${item}`, ...slotRect(i), label: ITEMS[item].name }));
         list.push({ id: 'hint', x: 738, y: SLOT.y, w: 98, h: SLOT.h, label: 'Hint' });
         list.push({ id: 'mute', x: 846, y: SLOT.y, w: 100, h: SLOT.h, label: sfx.isMuted ? 'Sound off' : 'Sound on' });
@@ -251,8 +312,11 @@ export function mount(el: HTMLElement): void {
     completeAt = -1;
     message = '';
     focusId = null;
-    scene = 'story';
-    fade = 1;
+    setScene('story');
+    fade = reduceMotion ? 0 : 1;
+    irisX = W / 2;
+    irisY = 220;
+    rs.since = {};
     save.roomScore[i] = carriedScore;
     save.unlocked = Math.max(save.unlocked, i + 1);
     store.save(save);
@@ -264,14 +328,15 @@ export function mount(el: HTMLElement): void {
     completeAt = -1;
     held = null;
     focusId = null;
-    fade = 1;
+    fade = reduceMotion ? 0 : 1;
     if (roomIdx === ROOMS.length - 1) {
-      scene = 'won';
+      setScene('won');
+      for (let i = 0; i < 70; i++) spawnConfetto(true);
       save.cleared = true;
       save.best = Math.max(save.best, score);
       play('win');
     } else {
-      scene = 'roomDone';
+      setScene('roomDone');
       save.unlocked = Math.max(save.unlocked, roomIdx + 2);
       save.roomScore[roomIdx + 1] = score;
       play('combine');
@@ -291,6 +356,7 @@ export function mount(el: HTMLElement): void {
     switch (scene) {
       case 'title':
         hintsUsed = 0;
+        play('pop');
         if (id === 'new') startRoom(0, 0);
         else if (id === 'continue') startRoom(save.unlocked - 1, save.roomScore[save.unlocked - 1] ?? 0);
         else if (id.startsWith('room-')) {
@@ -299,8 +365,8 @@ export function mount(el: HTMLElement): void {
         }
         return;
       case 'story':
-        scene = 'playing';
-        fade = 0.8;
+        setScene('playing');
+        fade = 0;
         say(roomIdx === 0 ? 'Right. The stair door is locked. Let\'s see what the master left lying about.' : `${room().name}. Let's have a look around.`);
         play('click');
         return;
@@ -308,8 +374,10 @@ export function mount(el: HTMLElement): void {
         startRoom(roomIdx + 1, score);
         return;
       case 'won':
-        scene = 'title';
-        fade = 1;
+        setScene('title');
+        fade = reduceMotion ? 0 : 1;
+        irisX = W / 2;
+        irisY = H / 2;
         save = store.load();
         play('click');
         return;
@@ -350,8 +418,9 @@ export function mount(el: HTMLElement): void {
           held = null;
           api.solve(`combo:${combo.out}`);
           rs.inv.push(combo.out);
+          itemAt.set(combo.out, t);
           const r = slotRect(rs.inv.length - 1);
-          burst(r.x + r.w / 2, r.y + r.h / 2, '180,230,255');
+          burst(r.x + r.w / 2, r.y + r.h / 2);
           play('combine');
           say(combo.text);
         } else {
@@ -421,8 +490,17 @@ export function mount(el: HTMLElement): void {
       return;
     }
     if (e.button !== 0) return;
+    if (scene === 'title' && Math.hypot(p.x - MUTE_COIN.x, p.y - MUTE_COIN.y) < MUTE_COIN.r + 4) {
+      sfx.toggleMuted();
+      play('pop');
+      return;
+    }
     const s = spotAt(p.x, p.y);
-    if (s) activate(s.id);
+    if (s) {
+      pressedId = s.id;
+      pressedAt = t;
+      activate(s.id);
+    }
     else if (scene === 'playing' && held) held = null;
   };
   const onContext = (e: Event) => e.preventDefault();
@@ -435,6 +513,26 @@ export function mount(el: HTMLElement): void {
   function update(dt: number): void {
     t += dt;
     fade = Math.max(0, fade - dt * 2.5);
+    shownScore += (score - shownScore) * Math.min(1, dt * 8);
+    if (Math.abs(score - shownScore) < 0.5) shownScore = score;
+    const hot = scene === 'story' || scene === 'roomDone' ? null : hoveredId();
+    if (hot !== lastHot && hot && !keyboardMode && (scene === 'title' || scene === 'won')) play('hover');
+    lastHot = hot;
+    for (const s of spots()) {
+      let sp = hoverSprings.get(s.id);
+      if (!sp) hoverSprings.set(s.id, (sp = { v: 0, x: 0 }));
+    }
+    for (const [id, sp] of hoverSprings) spring(sp, id === hot ? 1 : 0, dt);
+    muteHover = spring(muteSpring, scene === 'title' && mouse.inside && Math.hypot(mouse.x - MUTE_COIN.x, mouse.y - MUTE_COIN.y) < MUTE_COIN.r + 4 ? 1 : 0, dt);
+    if (scene === 'won' && !reduceMotion && confetti.length < 90 && Math.random() < dt * 30) spawnConfetto(false);
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.y += c.vy * dt;
+      c.x += Math.sin(t * 2 + c.rot) * 20 * dt;
+      c.rot += c.vr * dt;
+      c.flip += dt * 6;
+      if (c.y > H + 20 || scene !== 'won') confetti.splice(i, 1);
+    }
     for (let i = sparks.length - 1; i >= 0; i--) {
       const p = sparks[i];
       p.x += p.vx * dt;
@@ -475,21 +573,8 @@ export function mount(el: HTMLElement): void {
   }
 
   // --- rendering -------------------------------------------------------------
-  function button(s: Spot, primary: boolean, hot: boolean): void {
-    const grad = g.createLinearGradient(0, s.y, 0, s.y + s.h);
-    grad.addColorStop(0, hot ? '#f4cf72' : primary ? '#d9a944' : '#6b4a2a');
-    grad.addColorStop(1, hot ? '#c48a2c' : primary ? '#9c6b22' : '#4a2e1b');
-    rr(g, s.x, s.y, s.w, s.h, 10);
-    g.fillStyle = grad;
-    g.fill();
-    g.strokeStyle = hot ? '#fff1c4' : '#2a1608';
-    g.lineWidth = 2;
-    g.stroke();
-    g.font = `bold ${s.h > 40 ? 19 : 15}px ${SERIF}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = primary || hot ? '#2a1608' : '#f3e2b8';
-    g.fillText(s.label, s.x + s.w / 2, s.y + s.h / 2 + 1);
+  function hov(id: string): number {
+    return hoverSprings.get(id)?.x ?? 0;
   }
 
   function hoveredId(): string | null {
@@ -498,352 +583,261 @@ export function mount(el: HTMLElement): void {
     return spotAt(mouse.x, mouse.y)?.id ?? null;
   }
 
-  function nightSky(top: string, bottom: string, seed: number): void {
-    const sky = g.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, top);
-    sky.addColorStop(1, bottom);
-    g.fillStyle = sky;
-    g.fillRect(0, 0, W, H);
-    const r = rng(seed);
-    for (let i = 0; i < 160; i++) {
-      const x = r() * W;
-      const y = r() * H * 0.7;
-      const tw = 0.5 + 0.5 * Math.sin(t * (0.8 + r() * 2.5) + i);
-      g.fillStyle = `rgba(255,248,225,${0.2 + 0.8 * tw * r()})`;
-      const s = r() < 0.1 ? 2 : 1;
-      g.fillRect(x, y, s, s);
-    }
+  /** 0..1 entrance progress for something that should pop in `delay` s after `since`. */
+  function enter(since: number, delay: number, dur = 0.3): number {
+    if (reduceMotion) return 1;
+    return clamp01((t - since - delay) / dur);
   }
 
-  function tower(x: number, base: number, lit: boolean, scale: number): void {
+  function popScale(p: number): number {
+    return p >= 1 ? 1 : easeOutBack(p, 2.4);
+  }
+
+  function candy(s: Spot, label: string, color: string, appear = 1): void {
+    if (appear <= 0) return;
     g.save();
-    g.translate(x, base);
-    g.scale(scale, scale);
-    g.translate(-x, -base);
-    g.fillStyle = '#0b0a14';
-    g.beginPath();
-    g.moveTo(x - 60, base);
-    g.lineTo(x - 50, base - 300);
-    g.lineTo(x - 66, base - 300);
-    g.lineTo(x, base - 400);
-    g.lineTo(x + 66, base - 300);
-    g.lineTo(x + 50, base - 300);
-    g.lineTo(x + 60, base);
-    g.closePath();
-    g.fill();
-    g.fillRect(x - 3, base - 440, 6, 44);
-    // weathervane
-    g.beginPath();
-    g.moveTo(x - 18, base - 432);
-    g.lineTo(x + 18, base - 432);
-    g.lineTo(x + 10, base - 438);
-    g.fill();
-    // clock face
-    g.fillStyle = '#f1d38a';
-    g.beginPath();
-    g.arc(x, base - 250, 26, 0, Math.PI * 2);
-    g.fill();
-    g.globalCompositeOperation = 'lighter';
-    glow(g, x, base - 250, 90, '255,200,110', 0.35);
-    g.globalCompositeOperation = 'source-over';
-    g.strokeStyle = '#2a1d12';
-    g.lineWidth = 3;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(x, base - 250);
-    g.lineTo(x, base - 268);
-    g.moveTo(x, base - 250);
-    g.lineTo(x + 12, base - 246);
-    g.stroke();
-    g.lineCap = 'butt';
-    // windows
-    const flick = 0.85 + 0.15 * Math.sin(t * 7) * Math.sin(t * 3.1);
-    for (const [wx, wy, on] of [[x - 14, base - 180, true], [x + 6, base - 120, lit], [x - 10, base - 60, true]] as const) {
-      g.fillStyle = on ? `rgba(255,200,100,${flick})` : '#1a1626';
-      rr(g, wx, wy, 12, 20, 6);
-      g.fill();
-    }
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    g.translate(cx, cy);
+    const k = popScale(appear);
+    g.scale(k, k);
+    g.translate(-cx, -cy);
+    kitButton(g, s, label, { color, ink: INK, hover: hov(s.id), pressed: pressedId === s.id && t - pressedAt < 0.12, seed: s.x + s.y });
     g.restore();
   }
 
-  function townline(y: number, color: string, seed: number): void {
-    const r = rng(seed);
-    g.fillStyle = color;
-    g.beginPath();
-    g.moveTo(0, H);
-    let x = 0;
-    while (x < W) {
-      const w = 40 + r() * 60;
-      const h = 40 + r() * 70;
-      g.lineTo(x, y - h);
-      g.lineTo(x + w / 2, y - h - 24);
-      g.lineTo(x + w, y - h);
-      x += w;
-    }
-    g.lineTo(W, H);
-    g.closePath();
-    g.fill();
-    const r2 = rng(seed + 1);
-    for (let i = 0; i < 30; i++) {
-      g.fillStyle = r2() < 0.5 ? 'rgba(255,200,110,0.75)' : 'rgba(255,220,150,0.35)';
-      g.fillRect(r2() * W, y - 10 - r2() * 50, 5, 7);
-    }
+  function drawFocusRing(s: Spot): void {
+    g.save();
+    g.lineJoin = 'round';
+    const p = wobblyRect(s.x - 4, s.y - 4, s.w + 8, s.h + 8, 10, 0, 1);
+    g.strokeStyle = INK;
+    g.lineWidth = 7;
+    g.stroke(p);
+    g.strokeStyle = BRASS;
+    g.lineWidth = 4;
+    g.setLineDash([12, 8]);
+    g.lineDashOffset = -t * 30;
+    g.stroke(p);
+    g.restore();
+    // a bouncing arrow over the focused thing
+    const ax = s.x + s.w / 2, ay = Math.max(16, s.y - 14 - Math.abs(Math.sin(t * 6)) * 8);
+    flat(g, poly([ax - 11, ay - 14, ax + 11, ay - 14, ax, ay]), BRASS, 3);
+  }
+
+  /** The hand-lettered two-line logo, sized so THISTLEWICK'S fits the square icon crop. */
+  function titleLetters(cg: CanvasRenderingContext2D, appear: number, time: number): void {
+    const base = { ink: INK, weight: 27, outline: 9, depth: 14, tracking: -6, time };
+    const w1 = lettersWidth('THISTLEWICK\'S', { size: 100, fill: BRASS, ...base });
+    const s1 = Math.min(84, (590 / w1) * 100);
+    letters(cg, 'THISTLEWICK\'S', 480, 70, { size: s1, fill: BRASS, seed: 21, appear, ...base });
+    letters(cg, 'TOWER', 480, 178, { size: 112, fill: '#ff9f1c', seed: 8, appear: clamp01(appear * 1.25 - 0.1), ...base, depth: 16 });
   }
 
   function drawTitle(): void {
-    nightSky('#070a1e', '#2a2350', 11);
-    // moon
-    g.globalCompositeOperation = 'lighter';
-    glow(g, 96, 72, 130, '200,210,255', 0.25);
-    g.globalCompositeOperation = 'source-over';
-    g.fillStyle = '#f2eedc';
-    g.beginPath();
-    g.arc(96, 72, 36, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(180,175,160,0.5)';
-    for (const [x, y, r] of [[86, 62, 7], [106, 82, 5], [101, 58, 3]]) {
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
+    const since = sceneAt;
+    g.drawImage(titleSkyLayer(), 0, 0);
+    sunburst(g, 480, 360, 760, 20, '#fff6d8', reduceMotion ? 0 : t * 0.15, 0.32);
+    g.drawImage(titleFrontLayer(), 0, 0);
+    const look = mouse.inside && !keyboardMode ? clamp01((mouse.x - 100) / 860) * 2 - 1 : 0.6;
+    clockTower(g, t, look, blinkAt(t, 3.3));
+    // the hero, centred in the square crop
+    const lx = mouse.inside && !keyboardMode ? Math.max(-1, Math.min(1, (mouse.x - 480) / 300)) : 0.15;
+    const ly = mouse.inside && !keyboardMode ? Math.max(-1, Math.min(1, (mouse.y - 360) / 200)) : 0;
+    const hop = enter(since, 0.05, 0.5);
+    const land = reduceMotion ? 0 : hop < 1 ? -0.18 * Math.sin(hop * Math.PI) : 0;
+    drawWrenCached(g, 480, 590, 1.0, { t, blink: blinkAt(t), lookX: lx, lookY: ly, mouth: 0.45, key: true, squash: land });
+    // the hand-lettered title
+    const appear = enter(since, 0, 0.6);
+    if (appear < 1) titleLetters(g, appear, reduceMotion ? 0 : t);
+    else {
+      titleCache ??= cached(W, 270, (cg) => titleLetters(cg, 1, 0));
+      g.drawImage(titleCache, 0, reduceMotion ? 0 : Math.sin(t * 2.4) * 3);
     }
-    // drifting clouds
-    for (let i = 0; i < 3; i++) {
-      const cx = ((t * (6 + i * 3) + i * 340) % (W + 300)) - 150;
-      g.fillStyle = 'rgba(60,60,100,0.35)';
-      g.beginPath();
-      g.ellipse(cx, 70 + i * 55, 110, 16, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    tower(866, 560, true, 0.82);
-    townline(560, '#120f22', 4);
-    g.fillStyle = '#0b0a14';
-    g.fillRect(0, 556, W, 44);
-    // gears
-    gear(g, 60, 560, 70, 14, t * 0.25, 'rgba(201,162,90,0.16)');
-    gear(g, 160, 590, 44, 10, -t * 0.4, 'rgba(201,162,90,0.14)');
-    // title
-    g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-    g.font = `italic 26px ${SERIF}`;
-    g.fillStyle = 'rgba(243,226,184,0.85)';
-    g.fillText('a clockwork escape in three rooms', 480, 248);
-    g.font = `bold 76px ${SERIF}`;
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    g.fillText(TITLE, 484, 196);
-    const grad = g.createLinearGradient(0, 130, 0, 200);
-    grad.addColorStop(0, '#fff1c4');
-    grad.addColorStop(0.5, '#e6b44c');
-    grad.addColorStop(1, '#9c6b22');
-    g.fillStyle = grad;
-    g.fillText(TITLE, 480, 192);
-    g.strokeStyle = 'rgba(60,30,10,0.6)';
-    g.lineWidth = 1.5;
-    g.strokeText(TITLE, 480, 192);
-    // ornament line
-    g.strokeStyle = 'rgba(230,180,76,0.6)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(300, 270);
-    g.lineTo(450, 270);
-    g.moveTo(510, 270);
-    g.lineTo(660, 270);
-    g.stroke();
-    g.save();
-    g.translate(480, 270);
-    g.rotate(Math.PI / 4);
-    g.fillStyle = '#e6b44c';
-    g.fillRect(-6, -6, 12, 12);
-    g.restore();
 
-    const hot = hoveredId();
-    for (const s of spots()) button(s, s.id === defaultAction(), s.id === hot);
-    g.font = `13px ${SANS}`;
-    g.textAlign = 'center';
-    g.fillStyle = 'rgba(243,226,184,0.7)';
-    if (save.cleared) g.fillText(`You escaped the tower! Best score: ${save.best}`, 480, 300);
-    g.fillText('Click to explore  ·  or arrows/Tab + Enter  ·  H for a hint  ·  M mutes', 480, 584);
+    // right third: play, new game, rooms
+    for (const s of spots()) {
+      const k = s.id === 'new' ? 0 : s.id === 'continue' ? 1 : 2 + Number(s.id.slice(5));
+      const a = enter(since, 0.35 + k * 0.06, 0.3);
+      const round = (s.id === 'continue') || (s.id === 'new' && save.unlocked <= 1);
+      if (round) {
+        g.save();
+        const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+        const sc = a >= 1 ? 1 : easeOutElastic(a);
+        g.translate(cx, cy);
+        g.scale(sc, sc);
+        g.rotate(Math.sin(t * 2.2) * 0.03 * hov(s.id));
+        playButton(g, 0, 0, s.w / 2 - 4, '#7bd23a', hov(s.id), INK);
+        g.restore();
+        hudText(g, s.id === 'new' ? 'PLAY' : `ROOM ${save.unlocked}`, cx, s.y + s.h + 22, 22, '#ffffff', INK, 'center');
+      } else if (s.id === 'new') candy(s, 'NEW GAME', '#ff9f1c', a);
+      else {
+        const n = Number(s.id.slice(5));
+        candy(s, String(n), ['#4fc3ff', '#ff5fa2', '#8a5cff'][n - 1], a);
+      }
+    }
+    if (save.unlocked > 1) hudText(g, 'ROOMS', 870, 430, 16, CREAM, INK, 'center');
+    if (save.cleared) {
+      flat(g, starPath(806, 556, 16), BRASS, 3);
+      hudText(g, `BEST ${save.best}`, 828, 556, 18, '#ffffff', INK, 'left');
+    }
+    coinButton(g, MUTE_COIN.x, MUTE_COIN.y, MUTE_COIN.r, sfx.isMuted ? 'mute' : 'sound', muteHover);
   }
 
-  function parchment(x: number, y: number, w: number, h: number): void {
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,0.6)';
-    g.shadowBlur = 30;
-    const grad = g.createLinearGradient(x, y, x, y + h);
-    grad.addColorStop(0, '#f3e6c4');
-    grad.addColorStop(1, '#dcc799');
-    rr(g, x, y, w, h, 8);
-    g.fillStyle = grad;
-    g.fill();
-    g.restore();
-    g.strokeStyle = '#9c6b22';
-    g.lineWidth = 2;
-    rr(g, x + 8, y + 8, w - 16, h - 16, 4);
-    g.stroke();
-  }
-
+  /** A story or room-cleared card: a stitched parchment that drops in, with a drawn button. */
   function card(kicker: string, title: string, body: string, footer: string): void {
-    g.fillStyle = 'rgba(6,4,2,0.7)';
+    g.fillStyle = 'rgba(43,21,8,0.42)';
     g.fillRect(0, 0, W, H);
-    parchment(170, 70, 620, 440);
+    const a = enter(sceneAt, 0, 0.38);
+    const drop = (1 - easeOutBack(a, 1.6)) * -560;
+    g.save();
+    g.translate(0, drop);
+    panel(g, { x: 190, y: 52, w: 580, h: 476 }, { color: CREAM, ink: INK, tilt: -0.012, seed: 7 });
+    hudText(g, kicker, 480, 104, 18, '#ff9f1c', INK, 'center');
+    letters(g, title, 480, 156, { size: Math.min(50, (500 / lettersWidth(title, { size: 100, fill: '#4fc3ff', tracking: -4 })) * 100), fill: '#4fc3ff', ink: INK, tracking: -4, depth: 10, seed: 5 });
+    g.fillStyle = INK;
+    g.font = `bold 16px ${BODY_FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
-    g.fillStyle = '#7a4a1a';
-    g.font = `italic 18px ${SERIF}`;
-    g.fillText(kicker, 480, 118);
-    g.fillStyle = '#2a1608';
-    g.font = `bold 40px ${SERIF}`;
-    g.fillText(title, 480, 164);
-    g.font = `18px ${SERIF}`;
-    g.fillStyle = '#3a2410';
     let y = 214;
-    for (const line of wrap(g, body, 540)) {
+    for (const line of wrapText(g, body, 500)) {
       g.fillText(line, 480, y);
-      y += line ? 26 : 12;
+      y += line ? 23 : 10;
     }
-    const pulse = 0.6 + 0.4 * Math.sin(t * 3);
-    g.fillStyle = `rgba(122,74,26,${pulse})`;
-    g.font = `italic 16px ${SERIF}`;
-    g.fillText(footer, 480, 482);
+    const bob = reduceMotion ? 0 : Math.sin(t * 4) * 0.25 + 0.25;
+    kitButton(g, { x: 380, y: 452, w: 200, h: 58 }, footer, { color: '#7bd23a', ink: INK, hover: bob, seed: 4 });
+    g.restore();
   }
 
   function drawRoom(): void {
     room().draw(g, rs, t);
-    vignette(g, W, SCENE_H, 0.55);
-    if (rs.view !== 'main') room().drawCloseup(g, rs, t);
-  }
-
-  function drawHotspotFocus(s: Spot): void {
-    g.save();
-    g.strokeStyle = `rgba(255,226,140,${0.6 + 0.4 * Math.sin(t * 6)})`;
-    g.setLineDash([8, 6]);
-    g.lineDashOffset = -t * 30;
-    g.lineWidth = 2;
-    rr(g, s.x - 2, s.y - 2, s.w + 4, s.h + 4, 8);
-    g.stroke();
-    g.restore();
+    if (rs.view !== 'main') {
+      const a = enter(viewAt, 0, 0.26);
+      g.save();
+      if (a < 1) {
+        const k = 0.6 + 0.4 * easeOutBack(a, 2);
+        g.translate(480, 220);
+        g.scale(k, k);
+        g.translate(-480, -220);
+      }
+      room().drawCloseup(g, rs, t);
+      const back = spots().find((s) => s.id === 'back');
+      if (back) candy(back, 'BACK', '#ff9f1c');
+      g.restore();
+    }
   }
 
   function drawUi(): void {
-    // caption bar
-    const bar = g.createLinearGradient(0, SCENE_H, 0, INV_Y);
-    bar.addColorStop(0, '#1d120a');
-    bar.addColorStop(1, '#140c06');
-    g.fillStyle = bar;
-    g.fillRect(0, SCENE_H, W, INV_Y - SCENE_H);
-    g.fillStyle = '#c9a25a';
-    g.fillRect(0, SCENE_H, W, 2);
+    // caption shelf: Wren's badge and her speech bubble
+    boardsStrip(SCENE_H, INV_Y - SCENE_H, '#c98a4b', 1);
     const age = t - messageAt;
-    g.globalAlpha = Math.min(1, age * 5);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = message.startsWith('Hint:') ? '#a9e3ff' : '#f3e2b8';
-    let size = 17;
-    g.font = `italic ${size}px ${SERIF}`;
-    let lines = wrap(g, message, 900);
-    if (lines.length > 2) {
-      size = 14;
-      g.font = `italic ${size}px ${SERIF}`;
-      lines = wrap(g, message, 920);
+    const hint = message.startsWith('Hint:');
+    const talking = message && age < Math.min(2.2, message.length * 0.03) ? 0.2 + 0.5 * Math.abs(Math.sin(t * 13)) : 0.3;
+    wrenBadge(g, 34, 466, 24, t, talking);
+    if (message) {
+      const a = enter(messageAt, 0, 0.18);
+      g.save();
+      const k = 0.92 + 0.08 * popScale(a);
+      g.translate(72, 467);
+      g.scale(k, k);
+      g.translate(-72, -467);
+      const bub = wobblyRect(72, 444, 878, 46, 14, 1, 3);
+      g.fillStyle = hint ? '#c8efff' : CREAM;
+      g.fill(bub);
+      g.fill(poly([76, 458, 60, 470, 76, 474]));
+      g.lineWidth = 3;
+      g.lineJoin = 'round';
+      g.strokeStyle = INK;
+      g.stroke(bub);
+      g.fillStyle = hint ? '#c8efff' : CREAM;
+      g.fillRect(70, 458, 10, 18);
+      g.beginPath();
+      g.moveTo(73, 457); g.lineTo(58, 470); g.lineTo(73, 477);
+      g.stroke();
+      let size = 16;
+      g.font = `bold ${size}px ${BODY_FONT}`;
+      let lines = wrapText(g, message, 850);
+      if (lines.length > 2) {
+        size = 13;
+        g.font = `bold ${size}px ${BODY_FONT}`;
+        lines = wrapText(g, message, 860);
+      }
+      const lh = size + 3;
+      g.fillStyle = INK;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      const y0 = 467 - ((Math.min(3, lines.length) - 1) * lh) / 2;
+      lines.slice(0, 3).forEach((line, i) => g.fillText(line, 90, y0 + i * lh + 1));
+      g.restore();
     }
-    const lh = size + 4;
-    const y0 = SCENE_H + 1 + (INV_Y - SCENE_H) / 2 - ((lines.length - 1) * lh) / 2;
-    lines.slice(0, 3).forEach((line, i) => g.fillText(line, W / 2, y0 + i * lh));
-    g.globalAlpha = 1;
 
-    // inventory
-    const inv = g.createLinearGradient(0, INV_Y, 0, H);
-    inv.addColorStop(0, '#3a2414');
-    inv.addColorStop(1, '#24160c');
-    g.fillStyle = inv;
-    g.fillRect(0, INV_Y, W, H - INV_Y);
-    g.fillStyle = '#c9a25a';
-    g.fillRect(0, INV_Y, W, 2);
-    const hot = hoveredId();
+    // the inventory shelf
+    boardsStrip(INV_Y, H - INV_Y, '#b8743a', 2);
+    g.fillStyle = BRASS;
+    g.fillRect(0, INV_Y, W, 6);
+    g.lineWidth = 3;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.moveTo(0, INV_Y); g.lineTo(W, INV_Y);
+    g.moveTo(0, INV_Y + 6); g.lineTo(W, INV_Y + 6);
+    g.stroke();
     for (let i = 0; i < SLOT.count; i++) {
       const r = slotRect(i);
       const item = rs.inv[i];
-      const isHeld = item && item === held;
-      const isHot = item && hot === `inv:${item}`;
-      rr(g, r.x, r.y, r.w, r.h, 10);
-      g.fillStyle = isHeld ? '#6b4a2a' : '#1a100a';
-      g.fill();
-      g.strokeStyle = isHeld ? '#f4cf72' : isHot ? '#e6b44c' : '#5a3a22';
-      g.lineWidth = isHeld || isHot ? 3 : 2;
-      g.stroke();
-      g.fillStyle = 'rgba(201,162,90,0.4)';
-      g.font = `11px ${SANS}`;
-      g.textAlign = 'left';
-      g.textBaseline = 'top';
-      g.fillText(String(i + 1), r.x + 6, r.y + 5);
+      const isHeld = !!item && item === held;
+      const hv = item ? hov(`inv:${item}`) : 0;
+      g.save();
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      g.translate(cx, cy - (isHeld ? 4 : 0));
+      g.scale(1 + hv * 0.06, 1 + hv * 0.06);
+      g.translate(-cx, -cy);
+      g.fillStyle = 'rgba(43,21,8,0.3)';
+      g.fill(wobblyRect(r.x + 3, r.y + 6, r.w - 4, r.h - 6, 12, 1, i + 1));
+      slab(g, r.x, r.y + 2, r.w - 4, r.h - 6, isHeld ? '#ffe36b' : item ? CREAM : '#9c5a2a', { r: 12, line: 3, wobble: 1, seed: i + 1, shade: item ? 0.1 : 0.2 });
+      ball(g, r.x + 12, r.y + 13, 9, 9, BRASS, { line: 2, gloss: false, shade: 0 });
+      g.fillStyle = INK;
+      g.font = `900 13px ${BODY_FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(String(i + 1), r.x + 12, r.y + 14);
       if (item && !(isHeld && !keyboardMode && mouse.inside)) {
         g.save();
-        g.translate(r.x + r.w / 2, r.y + r.h / 2 + 2);
+        g.translate(r.x + r.w / 2 - 2, r.y + r.h / 2 + 2);
+        const born = itemAt.get(item) ?? -9;
+        const pop = enter(born, 0, 0.3);
+        g.scale(popScale(pop), popScale(pop));
         ITEMS[item].draw(g, t);
         g.restore();
       }
+      g.restore();
     }
     for (const s of spots()) {
       if (s.id !== 'hint' && s.id !== 'mute') continue;
-      const isHot = hot === s.id;
-      rr(g, s.x, s.y, s.w, s.h, 10);
-      g.fillStyle = isHot ? '#5a3a22' : '#1a100a';
-      g.fill();
-      g.strokeStyle = isHot ? '#e6b44c' : '#5a3a22';
-      g.lineWidth = 2;
-      g.stroke();
       const cx = s.x + s.w / 2;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      if (s.id === 'hint') {
-        g.fillStyle = '#f4cf72';
-        g.beginPath();
-        g.arc(cx, s.y + 32, 13, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#9c8a6a';
-        g.fillRect(cx - 6, s.y + 44, 12, 8);
-        g.fillStyle = '#2a1608';
-        g.font = `bold 16px ${SERIF}`;
-        g.fillText('?', cx, s.y + 33);
-      } else {
-        g.fillStyle = '#f3e2b8';
-        g.beginPath();
-        g.moveTo(cx - 14, s.y + 26);
-        g.lineTo(cx - 6, s.y + 26);
-        g.lineTo(cx + 4, s.y + 17);
-        g.lineTo(cx + 4, s.y + 47);
-        g.lineTo(cx - 6, s.y + 38);
-        g.lineTo(cx - 14, s.y + 38);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = '#f3e2b8';
-        g.lineWidth = 2;
-        if (sfx.isMuted) {
-          g.beginPath();
-          g.moveTo(cx + 9, s.y + 25);
-          g.lineTo(cx + 19, s.y + 39);
-          g.moveTo(cx + 19, s.y + 25);
-          g.lineTo(cx + 9, s.y + 39);
-          g.stroke();
-        } else {
-          g.beginPath();
-          g.arc(cx + 4, s.y + 32, 10, -0.7, 0.7);
-          g.stroke();
-        }
-      }
-      g.fillStyle = '#f3e2b8';
-      g.font = `13px ${SANS}`;
-      g.fillText(s.id === 'hint' ? `Hint (H)` : s.label, cx, s.y + s.h - 14);
+      coinButton(g, cx, s.y + 30, 25, s.id === 'hint' ? 'hint' : sfx.isMuted ? 'mute' : 'sound', hov(s.id), s.id === 'hint' ? '#4fc3ff' : BRASS);
+      hudText(g, s.id === 'hint' ? 'HINT' : sfx.isMuted ? 'MUTED' : 'SOUND', cx, s.y + 70, 15, '#ffffff', INK, 'center');
     }
     if (rs.view !== 'main') return;
-    // score and room
-    g.textAlign = 'right';
-    g.textBaseline = 'top';
-    g.font = `bold 14px ${SERIF}`;
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    rr(g, W - 236, 8, 226, 26, 13);
-    g.fill();
-    g.fillStyle = '#f3e2b8';
-    g.fillText(`Room ${roomIdx + 1}/3 · ${room().name} · ${score}`, W - 22, 14);
+    // room plate and score
+    slab(g, W - 262, 6, 252, 36, CREAM, { r: 10, line: 3, wobble: 1, seed: 9, shade: 0.12 });
+    hudText(g, room().name.toUpperCase(), W - 248, 25, 15, '#ff9f1c', INK, 'left');
+    flat(g, starPath(W - 92, 24, 11), BRASS, 2.5);
+    hudText(g, String(Math.round(shownScore)), W - 76, 25, 17, '#ffffff', INK, 'left');
+  }
+
+  function boardsStrip(y: number, h: number, wood: string, seed: number): void {
+    const key = `${y}:${h}:${wood}`;
+    let c = strips.get(key);
+    if (!c) {
+      c = cached(W, h, (cg) => {
+        boards(cg, 0, 0, W, h, wood, false, h > 60 ? 35 : 27, seed);
+      });
+      strips.set(key, c);
+    }
+    g.drawImage(c, 0, y);
+    g.lineWidth = 3;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.moveTo(0, y); g.lineTo(W, y);
+    g.stroke();
   }
 
   function tooltip(): void {
@@ -861,101 +855,115 @@ export function mount(el: HTMLElement): void {
     const inScene = s.y < SCENE_H;
     const ax = keyboardMode ? s.x + s.w / 2 : mouse.x;
     const ay = keyboardMode ? (inScene ? s.y + 10 : s.y) : mouse.y;
-    g.font = `bold 14px ${SANS}`;
-    const w = g.measureText(text).width + 20;
+    g.font = `bold 15px ${BODY_FONT}`;
+    const w = g.measureText(text).width + 26;
     const x = Math.max(6, Math.min(W - w - 6, ax - w / 2));
-    const y = Math.max(6, ay - 44);
-    rr(g, x, y, w, 26, 13);
-    g.fillStyle = 'rgba(20,12,6,0.88)';
-    g.fill();
-    g.strokeStyle = '#c9a25a';
-    g.lineWidth = 1;
-    g.stroke();
-    g.fillStyle = '#f3e2b8';
+    const y = Math.max(6, ay - 48);
+    g.fillStyle = 'rgba(43,21,8,0.3)';
+    g.fill(wobblyRect(x + 3, y + 4, w, 30, 10, 0, 2));
+    slab(g, x, y, w, 30, '#ffe36b', { r: 10, line: 3, shade: 0.1, seed: 2 });
+    g.fillStyle = INK;
+    g.font = `bold 15px ${BODY_FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, x + w / 2, y + 13);
+    g.fillText(text, x + w / 2, y + 16);
   }
 
   function drawPlaying(): void {
     drawRoom();
     const id = keyboardMode ? focusId : null;
     const focused = id ? spots().find((s) => s.id === id) : null;
-    if (rs.view !== 'main') {
-      const back = spots().find((s) => s.id === 'back');
-      if (back) button(back, false, hoveredId() === 'back');
-    }
-    if (focused) drawHotspotFocus(focused);
+    if (focused) drawFocusRing(focused);
     drawUi();
     tooltip();
     if (held) {
       const f = keyboardMode ? focused : null;
-      const x = f ? f.x + f.w / 2 + 26 : mouse.x + 22;
-      const y = f ? f.y + f.h / 2 + 18 : mouse.y + 22;
+      const x = f ? f.x + f.w / 2 + 26 : mouse.x + 20;
+      const y = f ? f.y + f.h / 2 + 18 : mouse.y + 20;
       if (f || mouse.inside) {
         g.save();
         g.translate(x, y);
+        g.rotate(Math.sin(t * 5) * 0.08);
         g.scale(0.8, 0.8);
-        g.shadowColor = 'rgba(0,0,0,0.6)';
-        g.shadowBlur = 8;
         ITEMS[held].draw(g, t);
         g.restore();
         if (!f) {
-          g.fillStyle = '#f3e2b8';
-          g.beginPath();
-          g.arc(mouse.x, mouse.y, 3, 0, Math.PI * 2);
-          g.fill();
+          flat(g, starPath(mouse.x, mouse.y, 7, 0.45, 4, 0), '#ffffff', 2.5);
         }
       }
     }
   }
 
   function drawWon(): void {
-    nightSky('#0a1030', '#3a2f5a', 21);
-    // airship drifting away
-    const ax = 700 + Math.sin(t * 0.2) * 30;
-    g.fillStyle = '#c9b48a';
-    g.beginPath();
-    g.ellipse(ax, 90, 60, 22, 0, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = '#5a3a22';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(ax - 30, 108);
-    g.lineTo(ax - 14, 126);
-    g.moveTo(ax + 30, 108);
-    g.lineTo(ax + 14, 126);
-    g.stroke();
-    g.fillStyle = '#5a3a22';
-    g.fillRect(ax - 16, 124, 32, 12);
-    if (Math.sin(t * 3) > -0.2) {
-      g.globalCompositeOperation = 'lighter';
-      glow(g, ax, 140, 26, '255,210,120', 0.9);
-      g.globalCompositeOperation = 'source-over';
-    }
-    townline(600, '#120f22', 9);
-    parchment(180, 170, 600, 290);
+    g.drawImage(wonSkyLayer(), 0, 0);
+    sunburst(g, 150, 640, 900, 22, '#fff6d8', reduceMotion ? 0 : t * 0.12, 0.35);
+    ball(g, 150, 600, 110, 110, '#ffcf2e', { line: 5, shade: 0.08, gloss: false });
+    airship(g, 260 - ((t * 6) % 400) * 0.4, 120 + Math.sin(t * 0.7) * 6, 0.8, t);
+    g.drawImage(wonFrontLayer(), 0, 0);
+    const hopPh = reduceMotion ? 0.5 : (t * 1.4) % 1;
+    const hop = Math.max(0, Math.sin(hopPh * Math.PI * 2)) * 26;
+    const sq = reduceMotion ? 0 : hopPh > 0.5 && hopPh < 0.62 ? -0.2 : hop > 2 ? 0.12 : 0;
+    drawWren(g, 160, 530 - hop, 0.78, { t, blink: blinkAt(t), lookX: 0.6, lookY: -0.3, mouth: 0.8, wave: true, letter: true, squash: sq });
+
+    letters(g, 'YOU ESCAPED!', 640, 66, { size: 62, fill: ['#ffcf2e', '#ff9f1c', '#ff5fa2', '#4fc3ff', '#7bd23a'], ink: INK, tracking: -5, depth: 14, seed: 12, appear: enter(sceneAt, 0, 0.6), time: reduceMotion ? 0 : t });
+    const a = enter(sceneAt, 0.2, 0.4);
+    g.save();
+    g.translate((1 - easeOutBack(a, 1.6)) * 700, 0);
+    panel(g, { x: 360, y: 126, w: 560, h: 370 }, { color: CREAM, ink: INK, tilt: 0.014, seed: 4 });
+    g.fillStyle = INK;
+    g.font = `bold 17px ${BODY_FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
-    g.fillStyle = '#2a1608';
-    g.font = `bold 36px ${SERIF}`;
-    g.fillText('You escaped the tower!', 480, 220);
-    g.font = `italic 17px ${SERIF}`;
-    g.fillStyle = '#3a2410';
     const letter =
       'Tied to the weathervane is an envelope with your name on it:\n' +
       '"Dear Wren, every clockmaker must once find her way out of a stopped clock. You have. ' +
       'The shop and all its keys are yours now; I am off to chase the southern stars. Wind everything on Sundays. Fondly, Odo Thistlewick."';
-    let y = 262;
-    for (const line of wrap(g, letter, 520)) {
-      g.fillText(line, 480, y);
-      y += line ? 24 : 10;
+    let y = 172;
+    for (const line of wrapText(g, letter, 490)) {
+      g.fillText(line, 640, y);
+      y += line ? 25 : 10;
     }
-    g.font = `bold 20px ${SERIF}`;
-    g.fillStyle = '#7a4a1a';
-    g.fillText(`Score ${score}  ·  Hints used ${hintsUsed}  ·  Best ${save.best}`, 480, 430);
-    const hot = hoveredId();
-    for (const s of spots()) button(s, true, s.id === hot);
+    const stats: Array<[string, string]> = [['SCORE', String(score)], ['HINTS', String(hintsUsed)], ['BEST', String(save.best)]];
+    stats.forEach(([k, v], i) => {
+      const sx = 470 + i * 170;
+      const pop = popScale(enter(sceneAt, 0.6 + i * 0.12, 0.25));
+      g.save();
+      g.translate(sx, 440);
+      g.scale(pop, pop);
+      hudText(g, k, 0, -16, 15, '#ff9f1c', INK, 'center');
+      hudText(g, v, 0, 12, 26, '#ffffff', INK, 'center');
+      g.restore();
+    });
+    g.restore();
+    const appearBtn = enter(sceneAt, 0.8, 0.3);
+    for (const s of spots()) candy(s, 'BACK TO TITLE', '#7bd23a', appearBtn);
+    for (const c of confetti) {
+      g.save();
+      g.translate(c.x, c.y);
+      g.rotate(c.rot);
+      g.scale(1, Math.cos(c.flip));
+      flat(g, poly([-6, -3, 6, -3, 6, 3, -6, 3]), c.color, 2);
+      g.restore();
+    }
+  }
+
+  function drawSparks(): void {
+    for (const p of sparks) {
+      const k = Math.min(1, p.life * 2.5);
+      flat(g, starPath(p.x, p.y, 7 * k, 0.45, 5, p.life * 4), p.color, 2);
+    }
+  }
+
+  function drawIris(): void {
+    if (fade <= 0) return;
+    const r = (1 - Math.min(1, fade)) * 620;
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, W, H);
+    g.arc(irisX, irisY, Math.max(0.1, r), 0, Math.PI * 2, true);
+    g.fillStyle = INK;
+    g.fill('evenodd');
+    g.restore();
   }
 
   function render(): void {
@@ -967,7 +975,7 @@ export function mount(el: HTMLElement): void {
       case 'story':
         drawRoom();
         drawUi();
-        card(`Room ${roomIdx + 1} of 3`, room().name, room().intro, 'Click or press Enter to begin');
+        card(`ROOM ${roomIdx + 1} OF 3`, room().name, room().intro, 'BEGIN');
         break;
       case 'playing':
         drawPlaying();
@@ -975,23 +983,18 @@ export function mount(el: HTMLElement): void {
       case 'roomDone':
         drawRoom();
         drawUi();
-        card('Escaped!', `${room().name}: solved`, `${room().outro}\n\nScore so far: ${score}. Progress saved.`, 'Click or press Enter to climb on');
+        card('ESCAPED!', `${room().name} solved`, `${room().outro}\n\nScore so far: ${score}. Progress saved.`, 'CLIMB ON');
         break;
       case 'won':
         drawWon();
         break;
     }
-    for (const p of sparks) {
-      g.fillStyle = `rgba(${p.color},${Math.min(1, p.life * 2)})`;
-      g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
-    }
-    if (fade > 0) {
-      g.fillStyle = `rgba(0,0,0,${Math.min(1, fade)})`;
-      g.fillRect(0, 0, W, H);
-    }
+    drawSparks();
+    drawIris();
     g.restore();
     const hover = !keyboardMode && mouse.inside ? spotAt(mouse.x, mouse.y) : null;
-    const wanted = scene === 'playing' && held && mouse.inside ? 'none' : hover && scene !== 'story' && scene !== 'roomDone' ? 'pointer' : 'default';
+    const overCoin = scene === 'title' && mouse.inside && Math.hypot(mouse.x - MUTE_COIN.x, mouse.y - MUTE_COIN.y) < MUTE_COIN.r + 4;
+    const wanted = scene === 'playing' && held && mouse.inside ? 'none' : (hover && scene !== 'story' && scene !== 'roomDone') || overCoin ? 'pointer' : 'default';
     if (wanted !== cursor) {
       cursor = wanted;
       canvas.style.cursor = wanted;

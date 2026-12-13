@@ -1,285 +1,231 @@
 import type { RoomDef, RoomState } from './types';
-import { SERIF, cached, caption, closeupPanel, dust, glow, planks, rng, rr, shade } from './art';
+import { BRASS, CREAM, INK, boards, cached, caption, closeupPanel, door, floorBoards, halo, rng, wall } from './art';
+import { ball, ellipsePath, eyes, flat, inked, mix, poly, rod, shadowOf, slab, sky, starPath, wobblyRect } from './flash-art';
 
 /** Dial symbols, in the order a dial cycles through them. */
 export const SYMBOLS = ['sun', 'moon', 'star'] as const;
 const TARGET = [1, 2, 0]; // moon, star, sun
+const WALL = '#ff8f7a';
+const WOOD = '#c0603a';
+const STONE = '#ddd0f0';
+const IRON = '#7d8aa3';
 
 let bg: HTMLCanvasElement | null = null;
 
+const ALCOVE = (): Path2D => {
+  const p = new Path2D();
+  p.moveTo(604, 392);
+  p.lineTo(604, 150);
+  p.quadraticCurveTo(675, 70, 746, 150);
+  p.lineTo(746, 392);
+  p.closePath();
+  return p;
+};
+
+/** Sun (orange, rays, sleepy face), moon (cream crescent) or star (pale blue): never confused at a glance. */
 export function drawSymbol(g: CanvasRenderingContext2D, kind: (typeof SYMBOLS)[number], x: number, y: number, r: number, t = 0): void {
   g.save();
   g.translate(x, y);
+  const line = Math.max(2, Math.min(4, r * 0.1));
   if (kind === 'sun') {
-    g.fillStyle = '#f2b544';
-    g.strokeStyle = '#f2b544';
-    g.lineWidth = Math.max(1.5, r * 0.12);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + t * 0.2;
+    g.rotate(t * 0.2);
+    flat(g, starPath(0, 0, r, 0.62, 10), '#ff9f1c', line);
+    g.rotate(-t * 0.2);
+    ball(g, 0, 0, r * 0.56, r * 0.56, BRASS, { line, shade: 0.12, gloss: r > 12 });
+    if (r > 16) {
+      g.lineWidth = line;
+      g.strokeStyle = INK;
+      g.lineCap = 'round';
       g.beginPath();
-      g.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
-      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      g.arc(-r * 0.2, -r * 0.06, r * 0.1, 0.2, Math.PI - 0.2);
+      g.moveTo(r * 0.3, -r * 0.06);
+      g.arc(r * 0.2, -r * 0.06, r * 0.1, 0.2, Math.PI - 0.2);
+      g.moveTo(-r * 0.16, r * 0.2);
+      g.quadraticCurveTo(0, r * 0.34, r * 0.16, r * 0.2);
       g.stroke();
     }
-    g.beginPath();
-    g.arc(0, 0, r * 0.48, 0, Math.PI * 2);
-    g.fill();
   } else if (kind === 'moon') {
-    g.fillStyle = '#e8e6d8';
-    g.beginPath();
-    g.arc(0, 0, r * 0.8, Math.PI * 0.35, Math.PI * 1.65, false);
-    g.arc(r * 0.35, -r * 0.08, r * 0.62, Math.PI * 1.5, Math.PI * 0.5, true);
-    g.closePath();
-    g.fill();
+    const p = new Path2D();
+    p.arc(0, 0, r * 0.82, Math.PI * 0.32, Math.PI * 1.68, false);
+    p.arc(r * 0.36, -r * 0.08, r * 0.62, Math.PI * 1.45, Math.PI * 0.55, true);
+    p.closePath();
+    inked(g, p, CREAM, { b: { x: -r * 0.82, y: -r * 0.82, w: r * 1.2, h: r * 1.64 }, ink: INK, line, shade: 0.12, gloss: false });
+    if (r > 16) flat(g, ellipsePath(-r * 0.44, -r * 0.05, r * 0.09, r * 0.11), INK, 0);
   } else {
-    g.fillStyle = '#bfe0ff';
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      const rad = i % 2 === 0 ? r * 0.9 : r * 0.38;
-      g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    g.closePath();
-    g.fill();
+    inked(g, starPath(0, 0, r * 0.95, 0.45), '#9fe4ff', { b: { x: -r, y: -r, w: r * 2, h: r * 2 }, ink: INK, line, shade: 0.12, gloss: r > 12 });
   }
   g.restore();
 }
 
+/** Master Odo, painted: white puff of hair, round spectacles, a fat moustache. */
+function portrait(g: CanvasRenderingContext2D): void {
+  slab(g, 188, 44, 128, 138, BRASS, { r: 6, line: 4, shade: 0.16, seed: 2 });
+  slab(g, 200, 56, 104, 114, '#4fc3ff', { r: 3, line: 3, shade: 0 });
+  g.save();
+  g.beginPath();
+  g.rect(200, 56, 104, 114);
+  g.clip();
+  ball(g, 252, 186, 48, 40, '#8a5cff', { line: 3.5, gloss: false, shade: 0.12 });
+  flat(g, poly([238, 150, 252, 168, 266, 150]), '#ffffff', 3);
+  for (const [x, y, r] of [[222, 92, 18], [282, 92, 18], [252, 76, 22], [232, 72, 14], [272, 72, 14]]) ball(g, x, y, r, r, '#ffffff', { line: 3.5, gloss: false, shade: 0.12 });
+  ball(g, 252, 110, 32, 34, '#ffd0a6', { line: 3.5, gloss: false, shade: 0.12 });
+  eyes(g, 252, 104, 8, { lookX: 0.4, lookY: 0.2, ink: INK, line: 2.5 });
+  g.lineWidth = 3;
+  g.strokeStyle = INK;
+  g.beginPath();
+  g.arc(244, 106, 11, 0, Math.PI * 2);
+  g.moveTo(271, 106);
+  g.arc(260, 106, 11, 0, Math.PI * 2);
+  g.stroke();
+  ball(g, 252, 120, 7, 6, '#ff9a8a', { line: 2.5, gloss: false, shade: 0 });
+  const tache = new Path2D();
+  tache.moveTo(252, 126);
+  tache.quadraticCurveTo(236, 120, 228, 134);
+  tache.quadraticCurveTo(242, 134, 252, 130);
+  tache.quadraticCurveTo(262, 134, 276, 134);
+  tache.quadraticCurveTo(268, 120, 252, 126);
+  flat(g, tache, '#ffffff', 2.5);
+  g.restore();
+  slab(g, 230, 170, 44, 10, BRASS, { r: 2, line: 2.5, shade: 0.2 });
+}
+
 function background(): HTMLCanvasElement {
   bg ??= cached(960, 440, (g) => {
-    // striped burgundy wallpaper
-    g.fillStyle = '#4a2027';
-    g.fillRect(0, 0, 960, 300);
-    for (let x = 0; x < 960; x += 34) {
-      g.fillStyle = '#56262e';
-      g.fillRect(x, 0, 14, 300);
-      g.fillStyle = 'rgba(214,170,90,0.12)';
-      g.fillRect(x + 16, 0, 2, 300);
-    }
-    planks(g, 0, 300, 960, 84, '#3f2418', 21, true, 52);
-    g.fillStyle = '#22120b';
-    g.fillRect(0, 294, 960, 10);
-    g.fillRect(0, 380, 960, 6);
-    g.fillStyle = '#22140b';
-    g.fillRect(0, 0, 960, 22);
-    planks(g, 0, 386, 960, 54, '#5a3620', 23, false, 18);
-    // rug
-    g.fillStyle = '#6e2a2a';
-    g.beginPath();
-    g.moveTo(330, 396);
-    g.lineTo(640, 396);
-    g.lineTo(680, 440);
-    g.lineTo(290, 440);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = '#d6aa5a';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(342, 402);
-    g.lineTo(628, 402);
-    g.lineTo(660, 436);
-    g.lineTo(310, 436);
-    g.closePath();
-    g.stroke();
-
-    // portrait of the master
-    g.fillStyle = '#b8862f';
-    g.fillRect(190, 46, 124, 134);
-    g.fillStyle = '#2c3a33';
-    g.fillRect(200, 56, 104, 114);
-    g.fillStyle = '#3d2a3e';
-    g.beginPath();
-    g.moveTo(214, 170);
-    g.quadraticCurveTo(252, 120, 290, 170);
-    g.fill();
-    g.fillStyle = '#e8c4a0';
-    g.beginPath();
-    g.ellipse(252, 104, 22, 27, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#f1efe8';
-    g.beginPath();
-    g.ellipse(232, 114, 9, 16, 0.2, 0, Math.PI * 2);
-    g.ellipse(272, 114, 9, 16, -0.2, 0, Math.PI * 2);
-    g.fill();
-    g.beginPath();
-    g.ellipse(252, 80, 20, 8, 0, Math.PI, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = '#b8862f';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.arc(243, 102, 6, 0, Math.PI * 2);
-    g.moveTo(267, 102);
-    g.arc(261, 102, 6, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = '#9a5a4a';
-    g.fillRect(246, 118, 12, 3);
-    g.fillStyle = '#d6aa5a';
-    g.fillRect(232, 172, 40, 6);
-
-    // fireplace
-    g.fillStyle = '#6c6a66';
-    g.fillRect(176, 220, 170, 166);
-    const r = rng(31);
-    for (let y = 220; y < 386; y += 18) {
-      for (let x = 176 + ((y / 18) % 2) * 14; x < 346; x += 28) {
-        g.fillStyle = shade('#77736d', 0.85 + r() * 0.3);
-        g.fillRect(x + 1, y + 1, Math.min(26, 345 - x), 16);
+    wall(g, 0, 0, 960, 300, WALL, '#f98470', 56, 28);
+    g.fillStyle = '#ffd1a0';
+    for (let x = 28; x < 960; x += 56) {
+      for (let y = 30; y < 290; y += 46) {
+        g.beginPath();
+        g.arc(x, y + ((x / 56) % 2) * 23, 3.5, 0, Math.PI * 2);
+        g.fill();
       }
     }
-    g.fillStyle = '#3b2418';
-    g.fillRect(168, 210, 186, 14);
-    g.fillStyle = '#0d0806';
+    boards(g, 0, 300, 960, 84, '#b8683a', true, 52, 21);
+    slab(g, -10, 292, 980, 14, '#8a3f22', { r: 3, line: 3, shade: 0.25 });
+    floorBoards(g, 384, 56, '#d08a46');
+    slab(g, -10, 0, 980, 22, '#8a3f22', { r: 0, line: 4, shade: 0.3 });
+    // rug
+    const rug = poly([330, 396, 640, 396, 680, 440, 290, 440]);
+    inked(g, rug, '#2fb0a0', { b: { x: 290, y: 396, w: 390, h: 44 }, ink: INK, line: 3.5, shade: 0.1, gloss: false });
+    g.lineWidth = 4;
+    g.strokeStyle = BRASS;
+    g.stroke(poly([344, 403, 626, 403, 656, 436, 314, 436]));
+
+    portrait(g);
+
+    // fireplace of big rounded stones
+    slab(g, 176, 220, 170, 166, STONE, { r: 6, line: 4, shade: 0.08, seed: 9 });
+    const r = rng(31);
+    g.save();
     g.beginPath();
-    g.moveTo(204, 386);
-    g.lineTo(204, 280);
-    g.quadraticCurveTo(261, 244, 318, 280);
-    g.lineTo(318, 386);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#56524d';
-    g.beginPath();
-    g.ellipse(261, 386, 52, 18, 0, Math.PI, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#6f6a63';
-    for (let i = 0; i < 18; i++) g.fillRect(218 + r() * 84, 372 + r() * 12, 3, 2);
-    // charred log
-    g.fillStyle = '#211510';
-    rr(g, 224, 362, 70, 12, 6);
-    g.fill();
+    g.rect(176, 220, 170, 166);
+    g.clip();
+    for (let y = 224; y < 386; y += 22) {
+      for (let x = 180 + ((y / 22) % 2) * 16; x < 346; x += 36) {
+        flat(g, wobblyRect(x, y, 32, 18, 7, 1.5, x * y), mix(STONE, r() < 0.5 ? '#ffffff' : '#b9a8e0', 0.25), 2.5);
+      }
+    }
+    g.restore();
+    slab(g, 166, 208, 190, 18, WOOD, { r: 4, line: 4, shade: 0.25 });
+    const mouthP = new Path2D();
+    mouthP.moveTo(204, 386);
+    mouthP.lineTo(204, 282);
+    mouthP.quadraticCurveTo(261, 242, 318, 282);
+    mouthP.lineTo(318, 386);
+    mouthP.closePath();
+    flat(g, mouthP, '#5a2a5e', 4);
+    g.save();
+    g.clip(mouthP);
+    g.fillStyle = '#4a2050';
+    g.fillRect(290, 250, 40, 140);
+    g.restore();
+    // ash heap and a charred log
+    const heap = new Path2D();
+    heap.moveTo(208, 388);
+    heap.quadraticCurveTo(230, 356, 262, 360);
+    heap.quadraticCurveTo(296, 356, 314, 388);
+    heap.closePath();
+    inked(g, heap, '#c9bfd8', { b: { x: 208, y: 356, w: 106, h: 32 }, ink: INK, line: 3, shade: 0.18, gloss: false });
+    slab(g, 226, 358, 64, 12, '#6b3a2a', { r: 6, line: 3, shade: 0.2 });
     // fire tool stand
-    g.fillStyle = '#2f2f33';
-    g.fillRect(366, 250, 4, 136);
-    g.fillRect(356, 380, 24, 6);
+    rod(g, [368, 252, 368, 384], 4, IRON);
+    slab(g, 356, 380, 26, 8, IRON, { r: 3, line: 3 });
 
-    // coat stand
-    g.fillStyle = '#3a2214';
-    g.fillRect(100, 100, 8, 284);
-    g.fillRect(78, 378, 52, 8);
-    g.fillStyle = '#2a2430';
-    g.beginPath();
-    g.ellipse(104, 104, 30, 8, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillRect(84, 80, 40, 24);
-    g.fillStyle = '#7a4a2b';
-    g.beginPath();
-    g.moveTo(88, 118);
-    g.lineTo(120, 118);
-    g.lineTo(140, 300);
-    g.lineTo(122, 320);
-    g.lineTo(86, 320);
-    g.lineTo(68, 300);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#5e3820';
-    g.fillRect(102, 120, 4, 196);
-    g.fillRect(76, 240, 22, 22);
-    g.strokeStyle = '#3d2414';
-    g.lineWidth = 2;
-    g.strokeRect(76, 240, 22, 22);
+    // coat stand with the master's coat and hat
+    rod(g, [104, 100, 104, 382], 7, '#8a3f22');
+    slab(g, 78, 376, 52, 10, '#8a3f22', { r: 4, line: 3 });
+    const coat = poly([88, 116, 120, 116, 142, 300, 124, 322, 84, 322, 66, 300]);
+    inked(g, coat, '#2fb0a0', { b: { x: 66, y: 116, w: 76, h: 206 }, ink: INK, line: 4, shade: 0.14, gloss: false });
+    rod(g, [104, 122, 104, 312], 2, shadowOf('#2fb0a0', 0.3), INK);
+    slab(g, 74, 238, 26, 24, shadowOf('#2fb0a0', 0.18), { r: 4, line: 3, shade: 0 });
+    for (const y of [150, 190, 230, 270]) ball(g, 112, y, 4, 4, BRASS, { line: 2, gloss: false });
+    ball(g, 104, 106, 32, 9, '#8a5cff', { line: 3.5, gloss: false });
+    slab(g, 84, 76, 40, 30, '#8a5cff', { r: 6, line: 3.5, shade: 0.14 });
+    slab(g, 84, 94, 40, 7, '#ff5fa2', { r: 2, line: 2.5, shade: 0 });
 
-    // bookshelf
-    g.fillStyle = '#3a2214';
-    g.fillRect(380, 40, 200, 230);
-    g.fillStyle = '#1e110a';
-    g.fillRect(390, 50, 180, 212);
-    const colors = ['#7c2b2b', '#2b5a7c', '#2d6b46', '#8a6a2a', '#5a3a6e', '#7a4a2b', '#3d4f5c'];
+    // bookshelf of bright books
+    slab(g, 378, 38, 204, 232, WOOD, { r: 4, line: 4, shade: 0.1, seed: 4 });
+    flat(g, wobblyRect(390, 50, 180, 212, 2), '#7a3220', 3);
+    const colors = ['#ff5fa2', '#4fc3ff', '#7bd23a', '#ffcf2e', '#8a5cff', '#ff9f1c', '#2fb0a0'];
     for (let row = 0; row < 4; row++) {
       const y = 50 + row * 53;
-      g.fillStyle = '#3a2214';
-      g.fillRect(390, y + 47, 180, 6);
-      let x = 392;
+      slab(g, 386, y + 46, 188, 8, WOOD, { r: 2, line: 3, shade: 0.3 });
+      let x = 394;
       while (x < 560) {
-        const w = 8 + Math.floor(r() * 8);
-        const h = 30 + Math.floor(r() * 14);
+        const w = 11 + Math.floor(r() * 8);
+        const h = 30 + Math.floor(r() * 12);
         if (x + w > 568) break;
-        g.fillStyle = colors[Math.floor(r() * colors.length)];
-        g.fillRect(x, y + 47 - h, w, h);
-        g.fillStyle = 'rgba(230,200,140,0.5)';
-        g.fillRect(x + 1, y + 47 - h + 5, w - 2, 2);
-        x += w + 1;
+        const lean = r() < 0.12 && x + w + 8 < 560;
+        const c = colors[Math.floor(r() * colors.length)];
+        g.save();
+        if (lean) {
+          g.translate(x, y + 46);
+          g.rotate(0.18);
+          g.translate(-x, -(y + 46));
+        }
+        slab(g, x, y + 46 - h, w, h, c, { r: 2, line: 2.5, shade: 0.2 });
+        g.fillStyle = CREAM;
+        g.fillRect(x + 2, y + 46 - h + 6, w - 4, 3);
+        g.restore();
+        x += w + (lean ? 6 : 1);
       }
     }
 
     // writing desk
-    g.fillStyle = '#5e3b22';
-    g.fillRect(372, 300, 16, 86);
-    g.fillRect(552, 300, 16, 86);
-    g.fillStyle = '#4a2e1b';
-    g.fillRect(380, 286, 180, 38);
-    g.fillStyle = '#b8862f';
-    g.fillRect(410, 302, 24, 5);
-    g.fillRect(506, 302, 24, 5);
-    planks(g, 360, 270, 220, 18, '#7a5030', 4, false, 18);
-    // ink and quill
-    g.fillStyle = '#1b1b24';
-    rr(g, 520, 254, 18, 16, 3);
-    g.fill();
-    g.strokeStyle = '#f3ead2';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(530, 256);
-    g.quadraticCurveTo(540, 230, 556, 220);
-    g.stroke();
-    g.fillStyle = '#efe2c0';
+    for (const x of [372, 552]) slab(g, x, 304, 16, 84, WOOD, { r: 3, line: 3, shade: 0.25 });
+    slab(g, 380, 286, 180, 38, '#d08a46', { r: 4, line: 3, shade: 0.2 });
+    for (const x of [410, 506]) slab(g, x, 300, 24, 8, BRASS, { r: 3, line: 2.5, shade: 0.2 });
+    slab(g, 360, 268, 220, 22, '#e0a060', { r: 5, line: 4, shade: 0.3, seed: 5 });
+    // ink pot, quill and the half-written letter
+    slab(g, 520, 252, 18, 18, '#3b2a8f', { r: 4, line: 3, shade: 0.2 });
+    const quill = new Path2D();
+    quill.moveTo(530, 256);
+    quill.quadraticCurveTo(536, 226, 560, 212);
+    quill.quadraticCurveTo(552, 236, 530, 256);
+    flat(g, quill, '#ffffff', 2.5);
     g.save();
-    g.translate(478, 264);
+    g.translate(478, 262);
     g.rotate(0.06);
-    g.fillRect(-20, -6, 40, 12);
+    flat(g, wobblyRect(-22, -7, 44, 14, 2), CREAM, 2.5);
     g.restore();
 
-    // alcove arch
-    g.fillStyle = '#2a120f';
-    g.beginPath();
-    g.moveTo(604, 392);
-    g.lineTo(604, 150);
-    g.quadraticCurveTo(675, 70, 746, 150);
-    g.lineTo(746, 392);
-    g.closePath();
-    g.fill();
+    // alcove frame
+    g.lineWidth = 14;
+    g.strokeStyle = INK;
+    g.stroke(ALCOVE());
+    g.lineWidth = 8;
+    g.strokeStyle = STONE;
+    g.stroke(ALCOVE());
 
-    // tower door
-    g.fillStyle = '#1e120a';
-    g.fillRect(784, 74, 142, 312);
-    g.fillStyle = '#4a2c18';
-    g.beginPath();
-    g.moveTo(794, 386);
-    g.lineTo(794, 130);
-    g.quadraticCurveTo(855, 64, 916, 130);
-    g.lineTo(916, 386);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.lineWidth = 2;
-    for (let x = 816; x < 916; x += 22) {
-      g.beginPath();
-      g.moveTo(x, 110);
-      g.lineTo(x, 386);
-      g.stroke();
-    }
-    g.fillStyle = '#2f2f33';
+    // tower door with iron bands and the lock plate
+    door(g, 784, 74, 142, 312, '#a85a2e', true, 6);
     for (const y of [150, 330]) {
-      g.fillRect(794, y, 122, 10);
-      for (let x = 802; x < 916; x += 26) {
-        g.fillStyle = '#5b5e63';
-        g.beginPath();
-        g.arc(x, y + 5, 2.5, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#2f2f33';
-      }
+      slab(g, 794, y, 122, 12, IRON, { r: 3, line: 3, shade: 0.2 });
+      for (let x = 804; x < 916; x += 26) ball(g, x, y + 6, 3.5, 3.5, '#c9d4e8', { line: 2, gloss: false, shade: 0 });
     }
-    // lock plate
-    g.fillStyle = '#9a7a3a';
-    rr(g, 822, 208, 66, 62, 8);
-    g.fill();
-    g.strokeStyle = '#5a4520';
-    g.stroke();
-    // bare spindle
-    g.fillStyle = '#8a7a5a';
-    g.beginPath();
-    g.arc(812, 296, 8, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#2e2a24';
-    g.fillRect(808, 292, 8, 8);
+    slab(g, 820, 206, 70, 66, BRASS, { r: 10, line: 4, shade: 0.16 });
+    ball(g, 812, 296, 9, 9, '#c9d4e8', { line: 3, gloss: false });
+    flat(g, wobblyRect(808, 292, 8, 8, 1), INK, 0);
   });
   return bg;
 }
@@ -447,166 +393,116 @@ export const parlour: RoomDef = {
     // alcove contents
     if (s.flags.lit) {
       g.save();
-      g.beginPath();
-      g.moveTo(604, 392);
-      g.lineTo(604, 150);
-      g.quadraticCurveTo(675, 70, 746, 150);
-      g.lineTo(746, 392);
-      g.closePath();
-      g.clip();
-      const sky = g.createLinearGradient(0, 100, 0, 390);
-      sky.addColorStop(0, '#1a2550');
-      sky.addColorStop(0.55, '#5a4a7a');
-      sky.addColorStop(1, '#d98a4a');
-      g.fillStyle = sky;
-      g.fillRect(604, 90, 142, 302);
-      drawSymbol(g, 'moon', 650, 150, 18);
-      drawSymbol(g, 'star', 700, 200, 10);
-      drawSymbol(g, 'star', 640, 222, 8);
-      drawSymbol(g, 'star', 690, 246, 7);
-      drawSymbol(g, 'sun', 675, 318, 24, t);
-      g.globalCompositeOperation = 'lighter';
-      glow(g, 675, 372, 140, '255,180,90', 0.3 + 0.04 * Math.sin(t * 11));
-      g.globalCompositeOperation = 'source-over';
+      g.clip(ALCOVE());
+      sky(g, 960, 392, '#6a4fd8', '#ffb38a');
       g.restore();
-      g.fillStyle = '#b8862f';
-      g.fillRect(660, 372, 30, 6);
-      g.fillStyle = '#f3ead2';
-      g.fillRect(669, 356, 12, 16);
-      g.fillStyle = '#ffb33b';
+      drawSymbol(g, 'moon', 650, 150, 20);
+      drawSymbol(g, 'star', 700, 198, 11);
+      drawSymbol(g, 'star', 640, 222, 9);
+      drawSymbol(g, 'star', 692, 246, 8);
+      drawSymbol(g, 'sun', 675, 312, 26, t);
+      halo(g, 675, 350, 36, '#fff2a8', 0.25);
+      slab(g, 660, 372, 30, 7, BRASS, { r: 3, line: 2.5 });
+      slab(g, 668, 354, 14, 19, CREAM, { r: 3, line: 2.5, shade: 0.2 });
       const f = Math.sin(t * 13) * 1.5;
-      g.beginPath();
-      g.moveTo(675, 340 - f);
-      g.quadraticCurveTo(681, 350, 675, 355);
-      g.quadraticCurveTo(669, 350, 675, 340 - f);
-      g.fill();
+      const fl = new Path2D();
+      fl.moveTo(675, 336 - f);
+      fl.quadraticCurveTo(684, 348, 675, 354);
+      fl.quadraticCurveTo(666, 348, 675, 336 - f);
+      flat(g, fl, '#ff9f1c', 2.5);
     } else {
-      const grad = g.createRadialGradient(675, 260, 10, 675, 260, 150);
-      grad.addColorStop(0, '#0a0504');
-      grad.addColorStop(1, '#2a120f');
-      g.fillStyle = grad;
+      flat(g, ALCOVE(), '#3b2a8f', 0);
+      g.save();
+      g.clip(ALCOVE());
+      g.fillStyle = '#33247c';
       g.beginPath();
-      g.moveTo(610, 392);
-      g.lineTo(610, 152);
-      g.quadraticCurveTo(675, 80, 740, 152);
-      g.lineTo(740, 392);
-      g.closePath();
+      g.ellipse(675, 392, 80, 40, 0, 0, Math.PI * 2);
       g.fill();
+      g.restore();
+      // two shy eyes in the dark: only a cobweb spider, but it reads as "can't see a thing"
+      const bl = (t % 4.2) < 0.15 ? 0.9 : 0;
+      eyes(g, 690, 214, 5, { blink: bl, ink: INK, line: 1.5, lookX: -0.5 });
     }
-    // brass corner peeking from the ashes
+    // brass corner peeking from the ashes, and a warm ember
     if (!s.flags.handle) {
-      g.fillStyle = '#c9a03f';
-      g.fillRect(270, 370, 10, 4);
-      const a = 0.3 + 0.5 * Math.max(0, Math.sin(t * 1.7 + 1));
-      g.fillStyle = `rgba(255,230,150,${a})`;
-      g.fillRect(276, 368, 2, 2);
+      g.save();
+      g.translate(274, 362);
+      g.rotate(-0.4);
+      slab(g, -8, -4, 18, 9, BRASS, { r: 3, line: 2.5, shade: 0.2 });
+      g.restore();
+      const a = Math.max(0, Math.sin(t * 1.7 + 1));
+      if (a > 0.1) flat(g, starPath(284, 356, 7 * a, 0.3, 4, 0), '#ffffff', 2);
+      flat(g, ellipsePath(242, 378, 8, 4), Math.sin(t * 3) > 0 ? '#ff6b3d' : '#ff9f1c', 2);
     }
     if (!s.flags.poker) {
-      g.fillStyle = '#3d3f44';
-      g.fillRect(366, 244, 5, 140);
-      g.fillStyle = '#b8862f';
-      rr(g, 362, 238, 13, 12, 4);
-      g.fill();
-      g.strokeStyle = '#3d3f44';
-      g.lineWidth = 4;
-      g.beginPath();
-      g.moveTo(368, 384);
-      g.lineTo(376, 378);
-      g.stroke();
+      rod(g, [368, 248, 368, 382, 377, 376], 4, IRON);
+      slab(g, 361, 236, 15, 14, BRASS, { r: 5, line: 3, shade: 0.2 });
     }
     if (!s.flags.candle) {
-      g.fillStyle = '#b8862f';
-      rr(g, 434, 262, 32, 7, 3);
-      g.fill();
-      g.fillStyle = '#f3ead2';
-      rr(g, 442, 230, 16, 32, 3);
-      g.fill();
-      g.strokeStyle = '#222';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(450, 230);
-      g.lineTo(450, 224);
-      g.stroke();
+      slab(g, 434, 260, 32, 8, BRASS, { r: 3, line: 2.5, shade: 0.2 });
+      slab(g, 442, 230, 16, 32, CREAM, { r: 4, line: 3, shade: 0.2 });
+      rod(g, [450, 230, 450, 223], 2, INK);
     }
     // the three little dials on the lock plate
     for (let i = 0; i < 3; i++) {
-      g.fillStyle = '#2a1d12';
-      g.beginPath();
-      g.arc(836 + i * 19, 239, 8, 0, Math.PI * 2);
-      g.fill();
-      drawSymbol(g, SYMBOLS[dials(s)[i]], 836 + i * 19, 239, 6, t);
+      ball(g, 836 + i * 19, 239, 9, 9, '#3b2a8f', { line: 2.5, gloss: false, shade: 0 });
+      drawSymbol(g, SYMBOLS[dials(s)[i]], 836 + i * 19, 239, 7, t);
     }
     if (s.flags.fitted) {
-      g.fillStyle = '#d9b250';
-      rr(g, 806, 290, 12, 12, 3);
-      g.fill();
-      rr(g, 812, 292, 26, 8, 4);
-      g.fill();
+      slab(g, 804, 288, 16, 16, BRASS, { r: 4, line: 2.5 });
+      slab(g, 812, 291, 30, 10, '#ffdd55', { r: 5, line: 2.5, shade: 0.25 });
     }
-    // window-less room: one oil lamp on the desk side and the hearth's faint ember
-    g.globalCompositeOperation = 'lighter';
-    glow(g, 480, 150, 360, '255,170,90', 0.1 + 0.015 * Math.sin(t * 7));
-    if (!s.flags.handle) glow(g, 261, 374, 60, '255,90,40', 0.12 + 0.05 * Math.sin(t * 2));
-    g.globalCompositeOperation = 'source-over';
-    dust(g, t, 480, 200, 300, 8);
+    // the oil lamp on the wall between shelf and alcove
+    rod(g, [765, 130, 765, 160], 3, BRASS);
+    halo(g, 765, 122, 34, '#fff2a8', 0.2);
+    flat(g, ellipsePath(765, 122, 8, 11), '#fff3a0', 2.5);
+    slab(g, 756, 130, 18, 10, BRASS, { r: 3, line: 2.5 });
   },
   drawCloseup(g, s, t) {
     if (s.view === 'mural') {
-      closeupPanel(g, '#2a1a24');
-      const sky = g.createLinearGradient(0, 40, 0, 330);
-      sky.addColorStop(0, '#16204a');
-      sky.addColorStop(0.5, '#4d3f70');
-      sky.addColorStop(1, '#e09a52');
-      g.fillStyle = sky;
-      rr(g, 190, 44, 580, 280, 12);
-      g.fill();
-      drawSymbol(g, 'moon', 290, 100, 40);
-      const r = rng(77);
-      for (let i = 0; i < 9; i++) drawSymbol(g, 'star', 380 + r() * 220, 120 + r() * 90, 6 + r() * 10);
-      drawSymbol(g, 'sun', 680, 270, 44, t);
-      g.strokeStyle = 'rgba(255,240,200,0.35)';
-      g.setLineDash([6, 8]);
-      g.lineWidth = 2;
+      closeupPanel(g, '#ff8f7a');
+      g.save();
+      const pane = wobblyRect(190, 44, 580, 250, 14, 1.5, 3);
+      g.clip(pane);
+      sky(g, 960, 320, '#6a4fd8', '#ffb38a');
+      g.restore();
+      g.lineWidth = 4;
+      g.strokeStyle = INK;
+      g.stroke(wobblyRect(190, 44, 580, 250, 14, 1.5, 3));
+      g.setLineDash([4, 14]);
+      g.lineCap = 'round';
+      g.lineWidth = 6;
+      g.strokeStyle = CREAM;
       g.beginPath();
-      g.moveTo(290, 150);
-      g.quadraticCurveTo(480, 120, 660, 230);
+      g.moveTo(300, 150);
+      g.quadraticCurveTo(480, 110, 650, 220);
       g.stroke();
       g.setLineDash([]);
-      g.font = `italic 20px ${SERIF}`;
-      g.textAlign = 'center';
-      g.fillStyle = '#f3e2b8';
-      g.fillText('"First the moon climbs, then the stars wake,', 480, 346);
-      g.fillText('last the sun comes home."', 480, 372);
+      drawSymbol(g, 'moon', 290, 106, 46);
+      const r = rng(77);
+      for (let i = 0; i < 8; i++) drawSymbol(g, 'star', 390 + r() * 200, 120 + r() * 100, 9 + r() * 10);
+      drawSymbol(g, 'sun', 680, 236, 50, t);
+      for (const [x, n] of [[290, '1'], [490, '2'], [680, '3']] as const) {
+        ball(g, x - 52, n === '1' ? 66 : n === '2' ? 74 : 180, 15, 15, CREAM, { line: 3, gloss: false });
+        caption(g, n, x - 52, n === '1' ? 67 : n === '2' ? 75 : 181, 17, '#ff6b3d');
+      }
+      caption(g, 'FIRST THE MOON CLIMBS, THEN THE STARS WAKE,', 480, 322, 17);
+      caption(g, 'LAST THE SUN COMES HOME.', 480, 348, 17);
       return;
     }
     if (s.view !== 'dials') return;
-    closeupPanel(g, '#3a2a1a');
-    g.fillStyle = '#9a7a3a';
-    rr(g, 220, 70, 520, 270, 20);
-    g.fill();
-    g.strokeStyle = '#5a4520';
-    g.lineWidth = 4;
-    g.stroke();
+    closeupPanel(g, '#7a4fd8');
+    slab(g, 220, 56, 520, 266, BRASS, { r: 24, line: 5, shade: 0.1, seed: 4 });
+    for (const [x, y] of [[240, 76], [720, 76], [240, 302], [720, 302]]) ball(g, x, y, 7, 7, '#ffe680', { line: 2.5, gloss: false });
     for (let i = 0; i < 3; i++) {
       const x = 320 + i * 160;
-      g.fillStyle = '#5a4520';
-      g.beginPath();
-      g.arc(x, 200, 66, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#1e1610';
-      g.beginPath();
-      g.arc(x, 200, 58, 0, Math.PI * 2);
-      g.fill();
-      drawSymbol(g, SYMBOLS[dials(s)[i]], x, 200, 40, t);
-      g.fillStyle = '#f1d38a';
-      g.beginPath();
-      g.moveTo(x, 122);
-      g.lineTo(x - 8, 110);
-      g.lineTo(x + 8, 110);
-      g.closePath();
-      g.fill();
-      caption(g, String(i + 1), x, 292, 16);
+      ball(g, x, 192, 68, 68, shadowOf(BRASS, 0.4), { line: 5, gloss: false, shade: 0 });
+      ball(g, x, 186, 68, 68, '#ffdd55', { line: 5, shade: 0.1, gloss: false });
+      flat(g, ellipsePath(x, 186, 54, 54), '#3b2a8f', 4);
+      drawSymbol(g, SYMBOLS[dials(s)[i]], x, 186, 40, t);
+      flat(g, poly([x, 114, x - 11, 98, x + 11, 98]), '#ff6b3d', 3);
+      caption(g, String(i + 1), x, 284, 20);
     }
-    caption(g, s.flags.dials ? 'Unlocked' : 'Click a dial to turn it', 480, 372, 18);
+    caption(g, s.flags.dials ? 'UNLOCKED!' : 'CLICK A DIAL TO TURN IT', 480, 350, 20, s.flags.dials ? '#7bd23a' : '#ffffff');
   },
 };
