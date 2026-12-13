@@ -16,6 +16,9 @@ ring's colour, all at the same time.
 | Space / Enter | Confirm, next level |
 | M | Sound on / off |
 
+The title menu (PLAY, HOW TO, CREDITS, MORE GAMES) works with Up/Down and Enter or a click; MORE GAMES
+goes back to the arcade. Click SOUND: ON in the corner to mute.
+
 On touch screens, swipe on the tray to tilt and tap the buttons under it.
 
 ## The twist: blobs mix paint when they collide
@@ -59,10 +62,25 @@ scored by solution length and by how many reachable positions are dead ends, the
 for a difficulty ramp. `tests/tint-and-tilt.spec.ts` re-solves all 30 levels, checks every par
 is the true optimum, and plays the whole game through by keyboard in the browser.
 
+## Look
+
+2x pixel art in the manner of a small 2009 pixel studio: everything is drawn on a 400x300 back buffer at
+integer coordinates and scaled up with smoothing off. One ink outline colour and a fixed 24-colour palette
+(`pal.ts`); shading is ramps and 2x2 ordered dithering, never gradients. The world is an art-school
+storeroom at night: the tray is an enamel tray with a wooden rim, walls are stacked wooden blocks, stones
+are pebbles from the brush jar, and the level select is 30 paint tins on three shelves.
+
+Blobs are hand-authored 16x16 string maps (idle x2, squash, stretch both ways, fuse x2) with eyes drawn on
+top so they can glance at neighbours, blink, grin on their ring, or sulk as mud (mud gets a fly). For
+colour-blind players every paint carries a mark: red a triangle, yellow a diamond, blue a square, and a
+blend wears both of its parents' marks; rings and gates show the same marks.
+
 ## Files
 
 - `logic.ts`: pure rules (tilt, mixing, pits, gates) and the solver, shared with the tests
 - `levels.ts`: the 30 level maps and pars
-- `game.ts`: rendering, input, sound, scenes and saves
+- `game.ts`: input, sound, scenes, saves and scene drawing
+- `pal.ts`: palette and pixel helpers; `font.ts`: the hand-made 5x7 and 3x5 pixel fonts
+- `sprites.ts`: blob, pebble, fly and star sprites; `world.ts`: room props, tray tiles, buttons, logo
 
 Inspired by the match-3 / sliding-block puzzle genre; all characters, levels and art are original.
