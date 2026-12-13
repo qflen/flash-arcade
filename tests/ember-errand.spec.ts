@@ -99,3 +99,19 @@ test('all 25 hearths can be lit in the browser', async ({ page }) => {
   await game.screenshot(`${SLUG}-complete`);
   game.expectNoErrors();
 });
+
+test('the rail solution tag replays the level without unlocking anything', async ({ page }) => {
+  const game = await openGame(page, SLUG);
+  await toSelect(game);
+  await game.press('Space');
+  await game.waitForState((s) => s.state === 'playing' && s.level === 1);
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  const k = box.width / 960;
+  await page.mouse.click(box.x + 32 * k, box.y + 228 * k);
+  await game.waitForState((s) => (s.levelTick as number) > 150, 15_000);
+  const s = await game.state();
+  expect(s.state).toBe('playing');
+  expect(s.unlocked).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('flash-arcade:ember-errand'))).toBeNull();
+  game.expectNoErrors();
+});
