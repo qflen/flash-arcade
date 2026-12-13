@@ -73,8 +73,7 @@ main { flex: 1; width: 100%; outline: none; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: calc(100vh - 110px);
-  padding: 4px 20px 20px;
+  padding: max(16px, 7vh) 20px 20px;
 }
 .toolbar {
   display: flex;
@@ -111,15 +110,13 @@ main { flex: 1; width: 100%; outline: none; }
 }
 
 .stage {
-  flex: 1;
   width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  align-content: center;
   justify-content: center;
   gap: 18px 26px;
-  padding: 18px 0 10px;
+  padding: 12px 0 10px;
 }
 
 /* ---------- the icon wall ---------- */
@@ -343,7 +340,7 @@ main { flex: 1; width: 100%; outline: none; }
 .footer p { max-width: 75ch; margin: 0 auto; }
 
 @media (max-width: 760px) {
-  .home { padding: 4px 10px 16px; }
+  .home { padding: 12px 10px 16px; }
   .home { --tile: min(26vw, 110px) !important; }
   :root { --gap: 6px; }
   .sign img { width: 180px; }
