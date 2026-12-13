@@ -10,7 +10,7 @@ const RIGHT_ROPE = 'green';
 const P = new Persp(214, 118, 690, 368, 452, 250, 2.1);
 const BRASS = '#c9a04a';
 
-const HATCH: Pt[] = [P.ceil(0.36, 0.42), P.ceil(0.64, 0.42), P.ceil(0.64, 0.82), P.ceil(0.36, 0.82)];
+const HATCH: Pt[] = [P.ceil(0.36, 0.06), P.ceil(0.64, 0.06), P.ceil(0.64, 0.34), P.ceil(0.36, 0.34)];
 const WIN = { cx: 614, cy: 196, r: 50 };
 const CLOCKS = [0, 1, 2, 3].map((i): Pt => [254 + i * 46, 178]);
 const DESK = { x0: 60, x1: 330, top: 338 };
@@ -49,10 +49,10 @@ function background(): HTMLCanvasElement {
     for (const d of [0.25, 0.6, 0.95]) L(g, [P.ceil(-0.3, d), P.ceil(1.3, d)], 2.2, 45 + d * 10);
     inked(g, HATCH, '#6a4024', { alpha: 0.85, seed: 50, w: 2.2 });
     shade(g, HATCH, { angle: 0.1, spacing: 4, w: 0.6, seed: 51 });
-    for (const u of [0.45, 0.55]) L(g, [P.ceil(u, 0.44), P.ceil(u, 0.8)], 0.8, 52 + u * 10);
+    for (const u of [0.45, 0.55]) L(g, [P.ceil(u, 0.08), P.ceil(u, 0.32)], 0.8, 52 + u * 10);
     // bolts with cords running to the pulleys by the ropes
     for (let i = 0; i < 3; i++) {
-      const b = P.ceil(0.4 + i * 0.1, 0.78);
+      const b = P.ceil(0.4 + i * 0.1, 0.3);
       inkCircle(g, b[0], b[1] + 4, 3.4, { w: 1.2, seed: 54 + i });
       L(g, [[b[0], b[1] + 6], [ropeX(i) - 10, ROPE_TOP - 6 + i * 2], [ropeX(i), ROPE_TOP]], 0.8, 57 + i, rgba(INK, 0.8));
       inkCircle(g, ropeX(i), ROPE_TOP, 5, { w: 1.2, seed: 60 + i });
