@@ -64,9 +64,10 @@ rebasing onto earlier ones.
 
 - During the launch build Kimon sent **1 message** (the brief). No human sent a message into any
   build thread, so `humanInterventions` is 0 for every entry in `portal/build-log.json`.
-- That is no longer the whole story: after launch Kimon sent four messages that redirected the art
-  (a more old-school portal, two rounds of "AI slop" feedback, and an approval). They went to the
-  Captain, not into build threads, and the About page's "0 human interventions" does not count them.
+- That is no longer the whole story: after launch Kimon sent five messages that redirected the art
+  (a question about keeping the old style and a "yes" to a portal rework, two rounds of "AI slop"
+  feedback, and an approval). They went to the Captain, not into build threads. The About page now
+  logs them as three art-overhaul entries with 5 human interventions in total.
 - Captain (agent) course-corrections to threads:
   - every game thread got **1 shared note** about the thumbnail title-state hook;
   - Volt & Moss got **1 more** (rebase, plus fixing a level 13 soft-lock);
@@ -163,7 +164,8 @@ and come from thread creation times and GitHub PR open, merge and close times.
 
 ### Round 1: an older-looking portal (2026-12-12)
 
-- Kimon asked for a more old-school portal.
+- **07:46** Kimon: *"did u make sure to keep the old style and make it clean?"* The Captain offered
+  to rework the front page to feel more old-school; at **11:08** Kimon replied *"yes"*.
 - **1 thread.** Created 11:08:15; qflen/flash-arcade#12 (dense square-tile grid) merged 11:38:22:
   **30 minutes**, including one Captain redo (the first pass was a single row of blurred square crops).
 
@@ -255,8 +257,8 @@ and come from thread creation times and GitHub PR open, merge and close times.
 - Rounded canvas corners broke the shared test helper's focus click at (1,1) (Puffball Pitch,
   round 2).
 - The square icon wall cut lettering out of several title screens. Five games now carry a
-  `thumbCrop` in `games.json`. Tint & Tilt's live icon still cuts its logo to "TINT & TIL", and its
-  own thread says the logo is a smudge at 64 px.
+  `thumbCrop` in `games.json`. Tint & Tilt's icon cut its logo to "TINT & TIL" until a follow-up
+  moved its crop onto the whole logo; at 64 px the logo is still small.
 
 **Scope creep in "art-only" rounds**
 - Small gameplay-adjacent changes came along with the art: Bun Voyage gained replaying cleared stops
@@ -277,9 +279,12 @@ and come from thread creation times and GitHub PR open, merge and close times.
 **Found in this pass**
 - No integration bugs. On `main` at 7529475, `npm run check` passed: typecheck, build, thumbnails
   8/8, and 63 Playwright tests.
-- The About page and `portal/build-log.json` cover only the launch build. They still show 10 builds,
+- The About page and `portal/build-log.json` covered only the launch build: 10 builds,
   "6 h 22 min total thread time" and "0 human interventions", with none of the 20 post-launch threads
-  or Kimon's four follow-up messages.
+  or Kimon's five follow-up messages. Fixed in a follow-up: the log now has one entry per art round
+  (Kimon's words as the prompt, 2 + 1 + 2 interventions, wall-clock from GitHub), and the About page's
+  "how the numbers are counted" note explains the round entries. The total (now 25 h 47 min, relabelled
+  "total logged wall-clock") includes round 3's overnight wait, so it is not agent working time.
 - No automated test covers any game's "More games" link; only this live pass checks them.
 - Thumbnails are still not byte-for-byte reproducible. Rendered locally from 7529475, 7 of 8 hashes
   differ from the deployed ones (Tint & Tilt's pixel art is the only match).
