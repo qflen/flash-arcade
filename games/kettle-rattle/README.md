@@ -16,8 +16,11 @@ Score is distance in metres. Your best distance per track is saved.
 | Space / Enter / Z | Steam hop (costs steam, only from the ground) |
 | R | Restart the run |
 | P / Esc | Pause; Esc while paused or on the results screen goes back to track select |
-| M | Sound on/off |
-| ← → on the title | Pick a track |
+| M | Sound on/off (or click the doodled speaker) |
+| ↑ ↓ on the title | Move through Ride / Tracks / How to / More games |
+| ← → on the title | Pick a track (the sticky tabs) |
+
+The mouse works on every menu, the track tabs, the pause options and the results note.
 
 ## Mechanics
 
@@ -37,10 +40,24 @@ Score is distance in metres. Your best distance per track is saved.
 - **Saved progress** in `localStorage` (`flash-arcade:kettle-rattle`): unlocked tracks, best
   distance per track, cleared tracks, total flips.
 
+## Look
+
+The whole game is a doodle in the back of a school maths book, as if a 15-year-old drew it in
+2009 and then learned Flash. The track is a blue ballpoint line on ruled paper (squared paper
+on Biscuit Quarry) that scrolls page by page, with hole punches, a red margin, rubbed-out
+earlier attempts, coffee rings and margin doodles. The ground is pencil shading and the goo is
+green felt-tip scribble. The kettle is coloured in with streaky orange felt-tip, Stickley is
+black felt-tip, and his bobble hat is red. All the lettering uses a hand-built single-stroke
+glyph set (`ink.ts`), and every pen (ballpoint, pencil, felt-tip, highlighter) is drawn in
+code. There are no fonts or image files.
+
 ## Files
+
+- `ink.ts`: the stationery: ballpoint, pencil, felt-tip and highlighter strokes, plus the handwriting glyphs
+- `sprites.ts`: cached doodles: the kettle, pram wheels, bobble hat, steam curls, margin doodles and the title scrawl
 
 - `physics.ts`: Verlet particles, constraints, polyline collision, wheel grip
 - `rig.ts`: the kettle kart and Stickley, controls, crash detection, ragdoll release
 - `track.ts`: seeded track generator, tiers, droplets and props
-- `render.ts`: backdrop, track, kart, effects, HUD, title and results screens
+- `render.ts`: the scrolling page, track, kart, effects, HUD, the exercise-book title and menus, and the sticky-note results
 - `game.ts`: scenes, scoring, saves, audio, test hooks
