@@ -5,8 +5,9 @@
  *   npm run thumbnails -- --dist dist a b         # just slugs a and b
  *
  * Serves dist/ under /flash-arcade/, opens each /<slug>/ in headless Chromium without
- * any input (games show their title screen on load), screenshots the game canvas, fits
- * it into a THUMB_WIDTH x THUMB_HEIGHT PNG at dist/assets/thumbs/<slug>.png, and writes
+ * any input (games show their title screen on load), screenshots the game canvas, crops the
+ * square icon out of it (the centre square, or the game's optional `thumbCrop` in games.json),
+ * scales it to a THUMB_WIDTH x THUMB_HEIGHT PNG at dist/assets/thumbs/<slug>.png, and writes
  * the list of rendered slugs into the <meta name="arcade-thumbs"> tag of dist/index.html.
  * The portal only requests thumbnails listed there and draws a generated tile otherwise,
  * so a game that fails to render never breaks the page. Failures are warnings, not errors.
@@ -21,8 +22,33 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 
 export const BASE = '/flash-arcade/';
 export const THUMB_DIR = 'assets/thumbs';
-export const THUMB_WIDTH = 480;
+export const THUMB_WIDTH = 320;
 export const THUMB_HEIGHT = 320;
+
+/**
+ * Optional per-game square crop, from games.json `thumbCrop`, in fractions of the game canvas:
+ * x and y are the square's top-left corner (fraction of canvas width and height) and size is
+ * its side as a fraction of the canvas's shorter side. Omitted: the centred square of full height.
+ */
+export interface ThumbCrop {
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** Resolves a crop to canvas pixels, clamped inside the canvas. */
+export function cropRect(width: number, height: number, crop?: ThumbCrop | null): { x: number; y: number; size: number } {
+  const short = Math.min(width, height);
+  const valid = crop && [crop.x, crop.y, crop.size].every((v) => typeof v === 'number' && Number.isFinite(v)) && crop.size > 0;
+  const size = Math.round(valid ? Math.min(1, crop.size) * short : short);
+  const x = valid ? crop.x * width : (width - size) / 2;
+  const y = valid ? crop.y * height : (height - size) / 2;
+  return {
+    x: Math.round(Math.min(Math.max(0, x), width - size)),
+    y: Math.round(Math.min(Math.max(0, y), height - size)),
+    size,
+  };
+}
 const META_PATTERN = /<meta name="arcade-thumbs" content="[^"]*"\s*\/?>/;
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,10 +62,17 @@ export interface ThumbResult {
   reason?: string;
 }
 
-/** Fits a PNG data URL into the thumbnail box (contain, padded with the image's border colour) and checks it is not blank. */
-async function fitThumbnail(page: Page, png: Buffer): Promise<{ data: Buffer; blank: boolean }> {
+/** Crops the square icon out of a canvas screenshot, scales it to the thumbnail size and checks it is not blank. */
+async function fitThumbnail(page: Page, png: Buffer, crop?: ThumbCrop | null): Promise<{ data: Buffer; blank: boolean }> {
+  const probeSize = await page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return { width: img.naturalWidth, height: img.naturalHeight };
+  }, `data:image/png;base64,${png.toString('base64')}`);
+  const rect = cropRect(probeSize.width, probeSize.height, crop);
   const result = await page.evaluate(
-    async ({ src, w, h }) => {
+    async ({ src, w, h, rect }) => {
       const img = new Image();
       img.src = src;
       await img.decode();
@@ -49,32 +82,20 @@ async function fitThumbnail(page: Page, png: Buffer): Promise<{ data: Buffer; bl
       const pctx = probe.getContext('2d')!;
       pctx.drawImage(img, 0, 0);
       const px = pctx.getImageData(0, 0, probe.width, probe.height).data;
-      let r = 0, g = 0, b = 0, n = 0;
       const first = [px[0], px[1], px[2]];
       let distinct = false;
-      for (let y = 0; y < probe.height; y++) {
-        for (let x = 0; x < probe.width; x++) {
-          const i = (y * probe.width + x) * 4;
-          if (!distinct && (Math.abs(px[i] - first[0]) > 8 || Math.abs(px[i + 1] - first[1]) > 8 || Math.abs(px[i + 2] - first[2]) > 8)) distinct = true;
-          if (y === 0 || x === 0 || y === probe.height - 1 || x === probe.width - 1) {
-            r += px[i]; g += px[i + 1]; b += px[i + 2]; n++;
-          }
-        }
+      for (let i = 0; i < px.length && !distinct; i += 4) {
+        if (Math.abs(px[i] - first[0]) > 8 || Math.abs(px[i + 1] - first[1]) > 8 || Math.abs(px[i + 2] - first[2]) > 8) distinct = true;
       }
       const out = document.createElement('canvas');
       out.width = w;
       out.height = h;
       const ctx = out.getContext('2d')!;
-      ctx.fillStyle = `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
-      ctx.fillRect(0, 0, w, h);
-      const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-      const dw = img.naturalWidth * scale;
-      const dh = img.naturalHeight * scale;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      ctx.drawImage(img, rect.x, rect.y, rect.size, rect.size, 0, 0, w, h);
       return { url: out.toDataURL('image/png'), blank: !distinct };
     },
-    { src: `data:image/png;base64,${png.toString('base64')}`, w: THUMB_WIDTH, h: THUMB_HEIGHT },
+    { src: `data:image/png;base64,${png.toString('base64')}`, w: THUMB_WIDTH, h: THUMB_HEIGHT, rect },
   );
   return { data: Buffer.from(result.url.split(',')[1], 'base64'), blank: result.blank };
 }
@@ -83,7 +104,7 @@ async function fitThumbnail(page: Page, png: Buffer): Promise<{ data: Buffer; bl
  * Opens a game's page and returns a fitted PNG of its title screen, or a reason it could not.
  * `gameUrl` is the absolute URL of /flash-arcade/<slug>/.
  */
-export async function captureTitleScreen(page: Page, gameUrl: string, slug: string, settleMs = 800): Promise<{ png?: Buffer; reason?: string }> {
+export async function captureTitleScreen(page: Page, gameUrl: string, slug: string, settleMs = 800, crop?: ThumbCrop | null): Promise<{ png?: Buffer; reason?: string }> {
   const response = await page.goto(gameUrl, { waitUntil: 'load' });
   if (!response || !response.ok()) return { reason: `HTTP ${response?.status() ?? 'no response'}` };
 
@@ -120,7 +141,7 @@ export async function captureTitleScreen(page: Page, gameUrl: string, slug: stri
     height: Math.min(box.height, viewport.height - Math.max(0, box.y)),
   };
   const shot = await page.screenshot({ clip });
-  const { data, blank } = await fitThumbnail(page, shot);
+  const { data, blank } = await fitThumbnail(page, shot, crop);
   if (blank) return { reason: 'title screen is a single flat colour' };
   return { png: data };
 }
@@ -172,10 +193,12 @@ export interface RenderOptions {
   /** Origin + base to load games from; defaults to a static server over distDir. */
   baseUrl?: string;
   browser?: Browser;
+  /** Per-slug square crops (games.json `thumbCrop`); slugs without one use the centre square. */
+  crops?: Record<string, ThumbCrop | undefined>;
 }
 
 /** Renders every slug, writes PNGs under distDir/assets/thumbs and the manifest into distDir/index.html. */
-export async function renderThumbnails({ distDir, slugs, baseUrl, browser }: RenderOptions): Promise<ThumbResult[]> {
+export async function renderThumbnails({ distDir, slugs, baseUrl, browser, crops }: RenderOptions): Promise<ThumbResult[]> {
   const server = baseUrl ? null : await serveDist(distDir);
   const ownBrowser = browser ? null : await chromium.launch();
   const outDir = resolve(distDir, THUMB_DIR);
@@ -188,7 +211,7 @@ export async function renderThumbnails({ distDir, slugs, baseUrl, browser }: Ren
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       try {
-        const { png, reason } = await captureTitleScreen(page, new URL(`${slug}/`, baseUrl ?? server!.url).href, slug);
+        const { png, reason } = await captureTitleScreen(page, new URL(`${slug}/`, baseUrl ?? server!.url).href, slug, 800, crops?.[slug]);
         if (png) {
           const file = resolve(outDir, `${slug}.png`);
           writeFileSync(file, png);
@@ -212,9 +235,8 @@ export async function renderThumbnails({ distDir, slugs, baseUrl, browser }: Ren
   return results;
 }
 
-function readSlugs(): string[] {
-  const games = JSON.parse(readFileSync(resolve(ROOT, 'portal/games.json'), 'utf8')) as { slug: string }[];
-  return games.map((g) => g.slug);
+function readGames(): { slug: string; thumbCrop?: ThumbCrop }[] {
+  return JSON.parse(readFileSync(resolve(ROOT, 'portal/games.json'), 'utf8')) as { slug: string; thumbCrop?: ThumbCrop }[];
 }
 
 /** CLI entry: \`[--dist <dir>] [slug...]\`. Run through portal/thumbnails-cli.mjs so it works on every supported Node. */
@@ -223,8 +245,10 @@ export async function main(argv: string[]): Promise<void> {
   const distIndex = args.indexOf('--dist');
   const distDir = resolve(distIndex >= 0 ? args.splice(distIndex, 2)[1] : resolve(ROOT, 'dist'));
   if (!existsSync(resolve(distDir, 'index.html'))) throw new Error(`${distDir}/index.html not found: run npm run build first`);
-  const slugs = args.length ? args : readSlugs();
-  const results = await renderThumbnails({ distDir, slugs });
+  const games = readGames();
+  const slugs = args.length ? args : games.map((g) => g.slug);
+  const crops = Object.fromEntries(games.map((g) => [g.slug, g.thumbCrop]));
+  const results = await renderThumbnails({ distDir, slugs, crops });
   for (const r of results) {
     console.log(r.ok ? `[thumbnails] ${r.slug}: ok (${r.hash})` : `[thumbnails] ${r.slug}: FALLBACK TILE - ${r.reason}`);
   }

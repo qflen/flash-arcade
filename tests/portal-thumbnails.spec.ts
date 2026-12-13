@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { THUMB_HEIGHT, THUMB_WIDTH, injectManifest, renderThumbnails } from '../portal/thumbnails';
+import { THUMB_HEIGHT, THUMB_WIDTH, cropRect, injectManifest, renderThumbnails } from '../portal/thumbnails';
 import { watchPage } from './helpers';
 import { FIXTURE_GAMES, FIXTURE_LOG, setPlays, stubGames, useFixture } from './portal-fixtures';
 
@@ -23,6 +23,16 @@ test('injectManifest writes slug@hash pairs and refuses a page without the tag',
     { slug: 'c-d', ok: true, hash: '222' },
   ])).toBe('<head><meta name="arcade-thumbs" content="a@111,c-d@222" /></head>');
   expect(() => injectManifest('<head></head>', [])).toThrow(/arcade-thumbs/);
+});
+
+test('icons are square, cropped from the centre square or a games.json thumbCrop', () => {
+  expect(THUMB_WIDTH).toBe(THUMB_HEIGHT);
+  expect(cropRect(960, 640)).toEqual({ x: 160, y: 0, size: 640 });
+  expect(cropRect(800, 450)).toEqual({ x: 175, y: 0, size: 450 });
+  expect(cropRect(480, 640)).toEqual({ x: 0, y: 80, size: 480 });
+  expect(cropRect(960, 640, { x: 0.05, y: 0.25, size: 0.5 })).toEqual({ x: 48, y: 160, size: 320 });
+  expect(cropRect(960, 640, { x: 0.9, y: 0.9, size: 1 }), 'clamped inside the canvas').toEqual({ x: 320, y: 0, size: 640 });
+  expect(cropRect(960, 640, { x: Number.NaN, y: 0, size: 1 }), 'invalid crop falls back').toEqual({ x: 160, y: 0, size: 640 });
 });
 
 test('a slug that fails to render is reported and left to the fallback tile', async ({ browser }) => {
@@ -82,3 +92,4 @@ test.describe('thumbnail pipeline on games/_template', () => {
     watch.expectNoErrors();
   });
 });
+
