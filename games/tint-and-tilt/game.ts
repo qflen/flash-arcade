@@ -9,14 +9,23 @@ import {
   type Board, type Dir, type Move, type SolveResult, type State,
 } from './logic';
 import { LEVELS } from './levels';
+import { BH, BW, CREAM, INK, RAMP, WALL, WOOD, box, layer, px } from './pal';
+import { ptext, ptextC, textW, wrap } from './font';
+import { drawBigBlob, drawBlob, drawDrop, drawFly, drawMiniBlob, drawPebble, drawStar, type Eyes, type Frame } from './sprites';
+import {
+  CELL, CHAPTER_COLOR, COOL, GOLD, WARM, brushJar, buildLogo, floorCell, gateCell, hazard, note, padlock, pitCell, plank,
+  pluggedCell, radiator, ringCell, shelf, spider, tin, trayFrame, wallCell, wallpaper, windowMoon, woodButton,
+} from './world';
 
 const SLUG = 'tint-and-tilt';
 const W = 800;
 const H = 600;
 const STEP_TIME = 0.055;
 const TOTAL = LEVELS.length;
+const STUDIO = 'TINPOT PIXELS';
 
 type Scene = 'title' | 'select' | 'playing' | 'stuck' | 'cleared' | 'won';
+type Panel = null | 'howto' | 'credits';
 
 interface Save {
   unlocked: number;
@@ -24,14 +33,6 @@ interface Save {
   best: number[];
 }
 
-const FILL: Record<number, string> = {
-  [STONE]: '#a7a9b4', [RED]: '#ff4f5e', [YELLOW]: '#ffcf3a', [BLUE]: '#3b8cff',
-  [ORANGE]: '#ff9530', [GREEN]: '#38c76a', [PURPLE]: '#a25bff', [MUD]: '#7b5a3f',
-};
-const EDGE: Record<number, string> = {
-  [STONE]: '#6c6f7d', [RED]: '#b8243a', [YELLOW]: '#c98f0e', [BLUE]: '#1d55b8',
-  [ORANGE]: '#c2600b', [GREEN]: '#1d8541', [PURPLE]: '#6a2fc0', [MUD]: '#4b3420',
-};
 const NOTE: Record<number, number> = { [RED]: 523, [YELLOW]: 659, [BLUE]: 392, [ORANGE]: 587, [GREEN]: 698, [PURPLE]: 440, [MUD]: 147, [STONE]: 196 };
 
 const TILT_KEYS: readonly (readonly string[])[] = [
@@ -41,8 +42,9 @@ const TILT_KEYS: readonly (readonly string[])[] = [
   ['ArrowLeft', 'KeyA'],
 ];
 const CONFIRM = ['Space', 'Enter', 'NumpadEnter'];
+const MENU = ['PLAY', 'HOW TO', 'CREDITS', 'MORE GAMES'] as const;
 
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; r: number }
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
 interface Anim {
   dir: Dir;
@@ -50,8 +52,6 @@ interface Anim {
   moves: Move[];
   t: number;
   maxSteps: number;
-  /** Seconds at which each blob's slide ended (for wobble), by id. */
-  landed: Map<number, number>;
   fx: Set<number>;
 }
 
@@ -65,9 +65,12 @@ export function mount(el: HTMLElement): void {
   canvas.height = H;
   canvas.tabIndex = 0;
   canvas.style.touchAction = 'none';
+  canvas.style.imageRendering = 'pixelated';
   el.append(canvas);
   canvas.focus();
   const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const [buf, g] = layer(BW, BH);
 
   const keys = new Keyboard();
   const sfx = new Synth();
@@ -75,6 +78,8 @@ export function mount(el: HTMLElement): void {
   const save = store.load();
 
   let scene: Scene = 'title';
+  let panel: Panel = null;
+  let menuIdx = 0;
   let time = 0;
   let cursor = Math.min(save.unlocked, TOTAL) - 1;
   let levelIndex = cursor;
@@ -86,17 +91,21 @@ export function mount(el: HTMLElement): void {
   let anim: Anim | null = null;
   let queued: Dir | null = null;
   let lastDir: Dir = DOWN;
-  let tiltAmount = 0;
-  let settleWobble = new Map<number, number>();
+  let tiltAt = -10;
+  const landedAt = new Map<number, number>();
+  const fusedAt = new Map<number, number>();
   let particles: Particle[] = [];
   let sceneTime = 0;
   let clearedStars = 0;
   let newBest = false;
-  let tipAlpha = 0;
+  let tipShown = 0;
   let hintDir: Dir | null = null;
   let hintTimer = 0;
   let toast = '';
   let toastTimer = 0;
+  let dial = 0;
+  let pressed: { label: string; until: number } | null = null;
+  let stampsPlayed = 0;
 
   let search: { it: Generator<void, SolveResult>; key: number } | null = null;
   let analysis: SolveResult | null = null;
@@ -104,66 +113,110 @@ export function mount(el: HTMLElement): void {
 
   const totalStars = () => save.stars.reduce((a, b) => a + (b ?? 0), 0);
   const score = () => totalStars() * 100;
-
   const persist = () => store.save(save);
 
-  // ---------- layout ----------
-  let cell = 56;
+  // ---------- layout (all on the 400x300 grid) ----------
   let ox = 0;
   let oy = 0;
   const layout = () => {
-    cell = Math.floor(Math.min(62, 600 / board.w, 430 / board.h));
-    ox = Math.round((W - cell * board.w) / 2);
-    oy = Math.round(88 + (440 - cell * board.h) / 2);
+    ox = Math.round((BW - CELL * board.w) / 2);
+    oy = 34 + Math.round((228 - CELL * board.h) / 2);
   };
   const cellXY = (i: number) => {
     const x = i % board.w;
     return [x, (i - x) / board.w] as const;
   };
 
-  // ---------- background (pre-rendered once) ----------
-  const bg = document.createElement('canvas');
-  bg.width = W;
-  bg.height = H;
+  // ---------- cached static layers ----------
+  const logo = buildLogo();
+  const [wallBg, wg] = layer(BW, BH);
+  wallpaper(wg, BW, BH);
+
+  const [titleBg, tg] = layer(BW, BH);
+  const buildTitleBg = () => {
+    tg.drawImage(wallBg, 0, 0);
+    windowMoon(tg, 14, 14, 56, 44, 12 + Math.min(TOTAL, save.unlocked));
+    shelf(tg, 308, 74, 86);
+    tin(tg, 314, 52, 16, 22, RED);
+    tin(tg, 334, 57, 14, 17, YELLOW, { lid: false });
+    tin(tg, 352, 50, 18, 24, BLUE);
+    tin(tg, 375, 59, 13, 15, GREEN, { lid: false, label: false });
+    radiator(tg, 10, 226, 5, 0);
+    plank(tg, 268, BW, 32);
+    brushJar(tg, 74, 250);
+    // a spilled yellow tin and its puddle on the table
+    tin(tg, 222, 256, 13, 10, YELLOW, { lid: false, label: false });
+    for (let i = 0; i < 26; i++) px(tg, 196 + i, 267 + (i % 5 === 0 ? 1 : 0), i < 4 ? '#e0a81e' : '#ffd84a', 1, 2 + (i > 6 && i < 18 ? 1 : 0));
+    px(tg, 196, 267, INK, 1, 2);
+    ptext(tg, 'V1.0', 4, 3, { tiny: true, color: '#8ac0ff', outline: false });
+    ptext(tg, '(C) 2009 ' + STUDIO, 6, 287, { tiny: true, color: WOOD[0], outline: false });
+  };
+  buildTitleBg();
+
+  const [selectBg, sg] = layer(BW, BH);
   {
-    const b = bg.getContext('2d')!;
-    const g = b.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#2c1f4a');
-    g.addColorStop(1, '#1a1430');
-    b.fillStyle = g;
-    b.fillRect(0, 0, W, H);
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const cols = [FILL[RED], FILL[YELLOW], FILL[BLUE], FILL[GREEN], FILL[PURPLE], FILL[ORANGE]];
-    for (let i = 0; i < 70; i++) {
-      const x = rnd() * W;
-      const y = rnd() * H;
-      const r = 2 + rnd() * rnd() * 34;
-      b.globalAlpha = 0.05 + rnd() * 0.08;
-      b.fillStyle = cols[i % cols.length];
-      b.beginPath();
-      b.arc(x, y, r, 0, Math.PI * 2);
-      b.fill();
-    }
-    b.globalAlpha = 1;
-    for (let i = 0; i < 9; i++) {
-      const x = 40 + rnd() * (W - 80);
-      const len = 30 + rnd() * 70;
-      b.fillStyle = cols[i % cols.length];
-      b.globalAlpha = 0.18;
-      roundRect(b, x - 5, -10, 10, len, 5);
-      b.fill();
-      b.beginPath();
-      b.arc(x, len - 10, 8, 0, Math.PI * 2);
-      b.fill();
-    }
-    b.globalAlpha = 1;
-    const v = b.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 520);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, 'rgba(0,0,0,0.45)');
-    b.fillStyle = v;
-    b.fillRect(0, 0, W, H);
+    sg.drawImage(wallBg, 0, 0);
+    for (const y of [96, 166, 236]) shelf(sg, 12, y, 376);
+    plank(sg, 270, BW, 30);
   }
+
+  const [playBg, pg] = layer(BW, BH);
+  const [boardLayer, bl] = layer(BW, BH);
+  let boardX = 0;
+  const buildPlay = () => {
+    pg.drawImage(wallBg, 0, 0);
+    const gutterL = ox - 8;
+    windowMoon(pg, 12, 40, Math.min(56, gutterL - 22), 38, 8 + levelIndex);
+    // mixing legend note
+    note(pg, 10, 100, 62, 58, RED);
+    ptext(pg, 'MIXING', 22, 104, { tiny: true, outline: false, color: WOOD[0] });
+    const sums: Array<[number, number, number]> = [[RED, YELLOW, ORANGE], [YELLOW, BLUE, GREEN], [RED, BLUE, PURPLE]];
+    sums.forEach(([a, b, c], i) => {
+      const y = 113 + i * 14;
+      drawMiniBlob(pg, 13, y, a);
+      ptext(pg, '+', 22, y, { tiny: true, outline: false, color: INK });
+      drawMiniBlob(pg, 27, y, b);
+      ptext(pg, '=', 36, y, { tiny: true, outline: false, color: INK });
+      drawMiniBlob(pg, 42, y, c);
+    });
+    // the curdle warning, scrawled
+    ptext(pg, 'X3=', 13, 152, { tiny: true, outline: false, color: '#c8323d' });
+    drawMiniBlob(pg, 26, 151, MUD);
+    // right gutter: the big tin with its warning label
+    const rx = ox + board.w * CELL + 10;
+    const rw = BW - rx - 4;
+    if (rw > 50) {
+      shelf(pg, rx, 84, rw);
+      const tx = rx + ((rw - 36) >> 1);
+      tin(pg, tx - 2, 46, 40, 38, ORANGE, { label: false });
+      box(pg, tx + 1, 55, 35, 18, CREAM);
+      ptext(pg, 'MIX AT', tx + 7, 57, { tiny: true, outline: false, color: INK });
+      ptext(pg, 'OWN RISK', tx + 3, 64, { tiny: true, outline: false, color: '#c8323d' });
+      tin(pg, tx - 13, 70, 10, 14, PURPLE, { label: false });
+      tin(pg, tx + 40, 73, 8, 11, GREEN, { lid: false, label: false });
+    }
+    plank(pg, 268, BW, 32);
+    // the board itself
+    bl.clearRect(0, 0, BW, BH);
+    const bw = board.w * CELL;
+    const bh = board.h * CELL;
+    trayFrame(bl, ox, oy, bw, bh);
+    boardX = ox;
+    for (let i = 0; i < board.tiles.length; i++) {
+      const t = board.tiles[i];
+      const [cx, cy] = cellXY(i);
+      const x = ox + cx * CELL;
+      const y = oy + cy * CELL;
+      if (t === Tile.Void) {
+        px(bl, x, y, INK, CELL, CELL);
+        continue;
+      }
+      if (t === Tile.Wall) wallCell(bl, cx, cy, x, y);
+      else floorCell(bl, board, cx, cy, x, y);
+      if (t === Tile.Pit) pitCell(bl, x, y);
+      if (t === Tile.Gate) gateCell(bl, x, y, board.gate[i]);
+    }
+  };
 
   // ---------- level control ----------
   const startLevel = (i: number) => {
@@ -175,13 +228,15 @@ export function mount(el: HTMLElement): void {
     hintsUsed = false;
     anim = null;
     queued = null;
-    settleWobble = new Map();
+    landedAt.clear();
+    fusedAt.clear();
     particles = [];
     hintDir = null;
-    tipAlpha = LEVELS[i].tip ? 1 : 0;
+    tipShown = 0;
     scene = 'playing';
     sceneTime = 0;
     layout();
+    buildPlay();
     analyse();
   };
 
@@ -189,6 +244,12 @@ export function mount(el: HTMLElement): void {
     analysis = null;
     const token = ++searchToken;
     search = { it: solveSteps(board, state, 120_000, 250), key: token };
+  };
+
+  const smudged = () => {
+    scene = 'stuck';
+    sceneTime = 0;
+    sfx.sequence([330, 262, 196, 147], 0.1, { type: 'square', volume: 0.08 });
   };
 
   const runSearch = (budgetMs: number) => {
@@ -199,11 +260,7 @@ export function mount(el: HTMLElement): void {
       if (r.done) {
         if (search.key === searchToken) analysis = r.value;
         search = null;
-        if (analysis && !analysis.path && !analysis.truncated && scene === 'playing' && !anim) {
-          scene = 'stuck';
-          sceneTime = 0;
-          sfx.sequence([330, 262, 196], 0.12, { type: 'triangle', volume: 0.18 });
-        }
+        if (analysis && !analysis.path && !analysis.truncated && scene === 'playing' && !anim) smudged();
         return;
       }
     }
@@ -212,20 +269,23 @@ export function mount(el: HTMLElement): void {
   const doTilt = (dir: Dir) => {
     const r = tilt(board, state, dir);
     lastDir = dir;
-    tiltAmount = 1;
+    tiltAt = time;
     if (!r.changed) {
-      sfx.tone({ freq: 110, duration: 0.06, type: 'sine', volume: 0.12 });
+      sfx.tone({ freq: 98, duration: 0.05, type: 'square', volume: 0.06 });
       return;
     }
     history.push(state);
     const before = state;
     state = r.state;
     hintDir = null;
-    tipAlpha = Math.min(tipAlpha, 0.99);
     const maxSteps = Math.max(1, ...r.moves.map((m) => m.steps));
-    anim = { dir, before, moves: r.moves, t: 0, maxSteps, landed: new Map(), fx: new Set() };
-    sfx.noise({ duration: Math.min(0.35, maxSteps * STEP_TIME + 0.05), filterFreq: 900, filterTo: 300, volume: 0.05 });
+    anim = { dir, before, moves: r.moves, t: 0, maxSteps, fx: new Set() };
+    sfx.noise({ duration: Math.min(0.3, maxSteps * STEP_TIME + 0.04), filterFreq: 1400, filterTo: 380, volume: 0.05 });
     analyse();
+  };
+
+  const press = (label: string) => {
+    pressed = { label, until: time + 0.12 };
   };
 
   const undo = () => {
@@ -233,13 +293,16 @@ export function mount(el: HTMLElement): void {
     state = history.pop()!;
     if (scene === 'stuck') scene = 'playing';
     hintDir = null;
-    sfx.tone({ freq: 440, slideTo: 300, duration: 0.1, type: 'triangle', volume: 0.15 });
+    dial++;
+    press('UNDO');
+    sfx.tone({ freq: 523, slideTo: 330, duration: 0.09, type: 'square', volume: 0.07 });
     analyse();
   };
 
   const restart = () => {
     startLevel(levelIndex);
-    sfx.tone({ freq: 300, slideTo: 500, duration: 0.12, type: 'triangle', volume: 0.15 });
+    press('RESTART');
+    sfx.sequence([262, 392], 0.05, { type: 'square', volume: 0.07 });
   };
 
   const starsFor = (moves: number, par: number) => {
@@ -260,25 +323,23 @@ export function mount(el: HTMLElement): void {
     persist();
     scene = 'cleared';
     sceneTime = 0;
-    sfx.sequence([523, 659, 784, 1047], 0.09, { type: 'triangle', volume: 0.2 });
-    for (let i = 0; i < 60; i++) {
-      const cols = [FILL[RED], FILL[YELLOW], FILL[BLUE], FILL[GREEN], FILL[PURPLE], FILL[ORANGE]];
-      burst(W / 2 + (Math.random() - 0.5) * 300, 230, cols[i % 6], 1, 260);
-    }
+    stampsPlayed = 0;
+    sfx.sequence([523, 659, 784, 1047], 0.07, { type: 'square', volume: 0.07 });
   };
 
-  const burst = (x: number, y: number, color: string, n: number, speed: number) => {
+  /** Eight-pixel paint splash. */
+  const splash = (x: number, y: number, color: number, n = 8, speed = 70) => {
+    const R = RAMP[color];
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = speed * (0.3 + Math.random() * 0.7);
-      const max = 0.5 + Math.random() * 0.5;
-      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: max, max, color, r: 2 + Math.random() * 4 });
+      const a = (i / n) * Math.PI * 2 + 0.3;
+      const v = speed * (0.6 + ((i * 37) % 10) / 25);
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.45 + (i % 3) * 0.08, color: R[i % 3 === 0 ? 3 : i % 2 ? 2 : 1], size: i % 3 === 0 ? 1 : 2 });
     }
   };
 
   const center = (i: number) => {
     const [x, y] = cellXY(i);
-    return [ox + (x + 0.5) * cell, oy + (y + 0.5) * cell] as const;
+    return [ox + x * CELL + 12, oy + y * CELL + 12] as const;
   };
 
   const advanceAnim = (dt: number) => {
@@ -288,50 +349,48 @@ export function mount(el: HTMLElement): void {
     for (const m of anim.moves) {
       if (m.steps === 0 || anim.fx.has(m.id) || progress < m.steps) continue;
       anim.fx.add(m.id);
-      anim.landed.set(m.id, anim.t);
       const [cx, cy] = center(m.to);
       if (m.fate === 'fused') {
-        burst(cx, cy, FILL[m.newColor!], 18, 160);
-        if (m.newColor === MUD) sfx.tone({ freq: 120, slideTo: 70, duration: 0.3, type: 'sawtooth', volume: 0.14 });
-        else sfx.sequence([NOTE[m.color], NOTE[m.newColor!] * 1.5], 0.07, { type: 'sine', volume: 0.22 });
-        settleWobble.set(m.into!, time);
+        splash(cx, cy + 4, m.newColor!);
+        fusedAt.set(m.into!, time);
+        if (m.newColor === MUD) sfx.tone({ freq: 110, slideTo: 55, duration: 0.3, type: 'sawtooth', volume: 0.1 });
+        else {
+          sfx.tone({ freq: NOTE[m.color], slideTo: NOTE[m.newColor!] * 1.5, duration: 0.1, type: 'square', volume: 0.07 });
+          sfx.tone({ freq: NOTE[m.newColor!] * 1.5, duration: 0.12, type: 'triangle', volume: 0.12, delay: 0.08 });
+        }
       } else if (m.fate === 'fell') {
-        burst(cx, cy, '#2a2236', 10, 90);
-        sfx.tone({ freq: 300, slideTo: 80, duration: 0.25, type: 'triangle', volume: 0.2 });
+        splash(cx, cy, STONE, 6, 40);
+        sfx.tone({ freq: 330, slideTo: 70, duration: 0.25, type: 'square', volume: 0.07 });
       } else {
-        settleWobble.set(m.id, time);
-        sfx.tone({ freq: (NOTE[m.color] ?? 300) / 2, duration: 0.05, type: 'sine', volume: 0.1 });
-        if (board.target[m.to] === m.color) sfx.tone({ freq: NOTE[m.color] * 2, duration: 0.18, type: 'sine', volume: 0.12, delay: 0.03 });
+        landedAt.set(m.id, time);
+        sfx.tone({ freq: (NOTE[m.color] ?? 300) / 2, duration: 0.04, type: 'triangle', volume: 0.12 });
+        if (board.target[m.to] === m.color) sfx.tone({ freq: NOTE[m.color] * 2, duration: 0.12, type: 'square', volume: 0.05, delay: 0.03 });
       }
     }
     if (progress >= anim.maxSteps) {
       anim = null;
       if (isSolved(board, state)) onSolved();
-      else if (analysis && !analysis.path && !analysis.truncated) {
-        scene = 'stuck';
-        sceneTime = 0;
-        sfx.sequence([330, 262, 196], 0.12, { type: 'triangle', volume: 0.18 });
-      }
+      else if (analysis && !analysis.path && !analysis.truncated) smudged();
     }
   };
 
-  // ---------- pointer (swipe / tap) ----------
+  // ---------- pointer (swipe / tap), in back-buffer pixels ----------
   let pointerStart: { x: number; y: number } | null = null;
-  const toCanvas = (e: PointerEvent) => {
+  const toBuf = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+    return { x: ((e.clientX - r.left) / r.width) * BW, y: ((e.clientY - r.top) / r.height) * BH };
   };
   const onPointerDown = (e: PointerEvent) => {
     canvas.focus();
-    pointerStart = toCanvas(e);
+    pointerStart = toBuf(e);
   };
   const onPointerUp = (e: PointerEvent) => {
     if (!pointerStart) return;
-    const p = toCanvas(e);
+    const p = toBuf(e);
     const dx = p.x - pointerStart.x;
     const dy = p.y - pointerStart.y;
     pointerStart = null;
-    if (Math.hypot(dx, dy) > 30 && scene === 'playing') {
+    if (Math.hypot(dx, dy) > 15 && scene === 'playing') {
       requestTilt(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : dy > 0 ? DOWN : UP);
       return;
     }
@@ -340,16 +399,39 @@ export function mount(el: HTMLElement): void {
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
 
-  const buttons = () => [
-    { label: 'Undo', key: 'U', x: 196, act: undo },
-    { label: 'Restart', key: 'R', x: 316, act: restart },
-    { label: 'Hint', key: 'H', x: 436, act: () => hint() },
-    { label: 'Levels', key: 'Esc', x: 556, act: () => toSelect() },
-  ];
+  const buttons = () => {
+    const defs: Array<[string, string, number, () => void]> = [
+      ['UNDO', 'U', RED, undo],
+      ['RESTART', 'R', YELLOW, restart],
+      ['HINT', 'H', BLUE, () => hint()],
+      ['LEVELS', 'ESC', GREEN, () => toSelect()],
+    ];
+    const widths = defs.map(([l]) => textW(l) + 21);
+    const gap = 22;
+    let x = Math.round((BW - widths.reduce((a, b) => a + b, 0) - gap * 3) / 2);
+    return defs.map(([label, key, color, act], i) => {
+      const b = { label, key, color, act, x, w: widths[i] };
+      x += widths[i] + gap;
+      return b;
+    });
+  };
+
+  const soundHit = (x: number, y: number) => x > BW - 70 && y > 280;
+  const menuY = (i: number) => 150 + i * 22;
 
   const tap = (x: number, y: number) => {
+    if (soundHit(x, y) && (scene === 'title' || scene === 'select')) return toggleSound();
     if (scene === 'title') {
-      if (y > 515 && y < 565 && Math.abs(x - W / 2) < 160) confirm();
+      if (panel) {
+        panel = null;
+        return;
+      }
+      for (let i = 0; i < MENU.length; i++) {
+        if (x > 258 && x < 400 && y > menuY(i) - 3 && y < menuY(i) + 17) {
+          menuIdx = i;
+          return confirm();
+        }
+      }
       return;
     }
     if (scene === 'select') {
@@ -361,7 +443,7 @@ export function mount(el: HTMLElement): void {
       return;
     }
     if (scene === 'cleared' || scene === 'won') return confirm();
-    if (y > 548 && y < 584) for (const b of buttons()) if (x > b.x && x < b.x + 108) b.act();
+    if (y > 272) for (const b of buttons()) if (x > b.x && x < b.x + b.w) b.act();
   };
 
   const requestTilt = (d: Dir) => {
@@ -371,18 +453,20 @@ export function mount(el: HTMLElement): void {
 
   const hint = () => {
     if (scene !== 'playing' || anim) return;
+    press('HINT');
     if (!analysis?.path?.length) {
-      toast = search ? 'Thinking…' : 'No hint available';
+      toast = search ? 'THINKING...' : 'NO HINT HERE';
       toastTimer = 1.2;
       return;
     }
     hintsUsed = true;
     hintDir = analysis.path[0];
     hintTimer = 0;
-    sfx.tone({ freq: 880, duration: 0.12, type: 'sine', volume: 0.15 });
+    sfx.sequence([880, 1175], 0.06, { type: 'square', volume: 0.06 });
   };
 
   const toSelect = () => {
+    press('LEVELS');
     scene = 'select';
     sceneTime = 0;
     cursor = Math.min(levelIndex, save.unlocked - 1, TOTAL - 1);
@@ -390,12 +474,36 @@ export function mount(el: HTMLElement): void {
     search = null;
   };
 
+  const toggleSound = () => {
+    const m = sfx.toggleMuted();
+    toast = m ? 'SOUND OFF' : 'SOUND ON';
+    toastTimer = 1.2;
+    if (!m) sfx.tone({ freq: 880, duration: 0.06, type: 'square', volume: 0.06 });
+  };
+
+  const blip = () => sfx.tone({ freq: 660, duration: 0.035, type: 'square', volume: 0.05 });
+
   const confirm = () => {
     if (scene === 'title') {
-      sfx.sequence([392, 523, 659], 0.08, { type: 'triangle', volume: 0.2 });
-      scene = 'select';
-      sceneTime = 0;
-      cursor = Math.min(save.unlocked, TOTAL) - 1;
+      if (panel) {
+        panel = null;
+        return;
+      }
+      const item = MENU[menuIdx];
+      if (item === 'PLAY') {
+        sfx.sequence([392, 523, 659], 0.06, { type: 'square', volume: 0.07 });
+        scene = 'select';
+        sceneTime = 0;
+        cursor = Math.min(save.unlocked, TOTAL) - 1;
+      } else if (item === 'HOW TO') {
+        panel = 'howto';
+        blip();
+      } else if (item === 'CREDITS') {
+        panel = 'credits';
+        blip();
+      } else {
+        window.location.href = '../';
+      }
     } else if (scene === 'select') {
       if (cursor < save.unlocked) startLevel(cursor);
     } else if (scene === 'cleared') {
@@ -403,7 +511,7 @@ export function mount(el: HTMLElement): void {
       if (levelIndex === TOTAL - 1) {
         scene = 'won';
         sceneTime = 0;
-        sfx.sequence([523, 659, 784, 1047, 784, 1047, 1319], 0.11, { type: 'triangle', volume: 0.22 });
+        sfx.sequence([523, 659, 784, 1047, 784, 1047, 1319], 0.1, { type: 'square', volume: 0.07 });
       } else startLevel(levelIndex + 1);
     } else if (scene === 'won') {
       if (sceneTime < 0.5) return;
@@ -418,30 +526,43 @@ export function mount(el: HTMLElement): void {
     update(dt) {
       time += dt;
       sceneTime += dt;
-      tiltAmount = Math.max(0, tiltAmount - dt * 4);
       if (toastTimer > 0) toastTimer -= dt;
       if (hintDir !== null) hintTimer += dt;
-      if (keys.wasPressed('KeyM')) {
-        const m = sfx.toggleMuted();
-        toast = m ? 'Sound off' : 'Sound on';
-        toastTimer = 1.2;
-      }
+      if (keys.wasPressed('KeyM')) toggleSound();
 
       if (scene === 'title') {
-        if (anyKey(CONFIRM)) confirm();
+        if (panel) {
+          if (anyKey(CONFIRM) || keys.wasPressed('Escape')) {
+            panel = null;
+            blip();
+          }
+        } else {
+          if (anyKey(TILT_KEYS[DOWN])) {
+            menuIdx = (menuIdx + 1) % MENU.length;
+            blip();
+          }
+          if (anyKey(TILT_KEYS[UP])) {
+            menuIdx = (menuIdx + MENU.length - 1) % MENU.length;
+            blip();
+          }
+          if (anyKey(CONFIRM)) confirm();
+        }
       } else if (scene === 'select') {
-        const cols = 6;
+        const cols = 10;
+        const prev = cursor;
         if (anyKey(TILT_KEYS[RIGHT])) cursor = Math.min(TOTAL - 1, cursor + 1);
         if (anyKey(TILT_KEYS[LEFT])) cursor = Math.max(0, cursor - 1);
         if (anyKey(TILT_KEYS[DOWN])) cursor = Math.min(TOTAL - 1, cursor + cols);
         if (anyKey(TILT_KEYS[UP])) cursor = Math.max(0, cursor - cols);
+        if (cursor !== prev) blip();
         if (anyKey(CONFIRM)) {
           if (cursor < save.unlocked) confirm();
-          else sfx.tone({ freq: 120, duration: 0.1, type: 'square', volume: 0.1 });
+          else sfx.tone({ freq: 110, duration: 0.08, type: 'square', volume: 0.07 });
         }
         if (keys.wasPressed('Escape')) {
           scene = 'title';
           sceneTime = 0;
+          buildTitleBg();
         }
       } else if (scene === 'playing' || scene === 'stuck') {
         if (scene === 'playing') {
@@ -459,417 +580,271 @@ export function mount(el: HTMLElement): void {
             doTilt(q);
           }
         } else queued = null;
-        if (history.length > 0 && tipAlpha < 1) tipAlpha = Math.max(0, tipAlpha - dt * 1.5);
+        if (history.length > 0) tipShown += dt;
         runSearch(4);
       } else if (scene === 'cleared') {
+        const due = Math.min(clearedStars, Math.floor((sceneTime - 0.3) / (10 / 60)) + 1);
+        while (stampsPlayed < due) {
+          stampsPlayed++;
+          sfx.tone({ freq: 90, slideTo: 60, duration: 0.08, type: 'triangle', volume: 0.2 });
+          sfx.tone({ freq: 1200 + stampsPlayed * 200, duration: 0.04, type: 'square', volume: 0.04, delay: 0.02 });
+        }
         if (anyKey(CONFIRM)) confirm();
         if (keys.wasPressed('KeyR')) restart();
         if (keys.wasPressed('Escape')) toSelect();
       } else if (scene === 'won') {
         if (anyKey(CONFIRM) || keys.wasPressed('Escape')) confirm();
-        if (Math.random() < 0.3) {
-          const cols = [FILL[RED], FILL[YELLOW], FILL[BLUE], FILL[GREEN], FILL[PURPLE], FILL[ORANGE]];
-          burst(Math.random() * W, -10, cols[Math.floor(Math.random() * 6)], 1, 60);
-        }
+        if (Math.random() < 0.15) splash(Math.random() * BW, -4, [RED, YELLOW, BLUE, ORANGE, GREEN, PURPLE][Math.floor(Math.random() * 6)], 2, 20);
       }
 
       for (const p of particles) {
         p.life -= dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vy += 420 * dt;
-        p.vx *= 0.99;
+        p.vy += 260 * dt;
       }
-      if (particles.length) particles = particles.filter((p) => p.life > 0);
+      if (particles.length) particles = particles.filter((p) => p.life > 0 && p.y < BH);
       keys.endFrame();
     },
     render() {
-      ctx.drawImage(bg, 0, 0);
       if (scene === 'title') drawTitle();
       else if (scene === 'select') drawSelect();
       else if (scene === 'won') drawWon();
       else drawPlay();
-      drawParticles();
+      for (const p of particles) px(g, Math.round(p.x), Math.round(p.y), p.color, p.size, p.size);
       if (toastTimer > 0) {
-        ctx.globalAlpha = Math.min(1, toastTimer * 3);
-        pill(W / 2, 64, toast, '#2b2140', '#fff');
-        ctx.globalAlpha = 1;
+        const w = textW(toast) + 12;
+        box(g, (BW - w) >> 1, 30, w, 13, WALL[0]);
+        ptextC(g, toast, BW / 2, 33, { color: CREAM });
       }
+      ctx.drawImage(buf, 0, 0, W, H);
     },
   });
 
   // ---------- drawing ----------
-  function drawParticles() {
-    for (const p of particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function text(s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', weight = 'bold') {
-    ctx.font = weight + ' ' + size + 'px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = align;
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(s, x, y);
-  }
-
-  function pill(x: number, y: number, s: string, bgc: string, fg: string) {
-    ctx.font = 'bold 15px "Trebuchet MS", system-ui, sans-serif';
-    const w = ctx.measureText(s).width + 28;
-    ctx.fillStyle = bgc;
-    roundRect(ctx, x - w / 2, y - 15, w, 30, 15);
-    ctx.fill();
-    text(s, x, y + 1, 15, fg);
-  }
-
-  function star(x: number, y: number, r: number, on: boolean, off = 'rgba(255,255,255,0.14)') {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rr = i % 2 ? r * 0.45 : r;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fillStyle = on ? '#ffd54a' : off;
-    ctx.fill();
-    if (on) {
-      ctx.strokeStyle = '#b8860b';
-      ctx.lineWidth = Math.max(1, r / 8);
-      ctx.stroke();
-    }
-  }
-
-  function drawBlob(x: number, y: number, size: number, color: number, o: { sx?: number; sy?: number; look?: Dir | null; alpha?: number; seed?: number } = {}) {
-    const sx = o.sx ?? 1;
-    const sy = o.sy ?? 1;
-    const s = size * 0.84;
-    ctx.save();
-    ctx.globalAlpha = o.alpha ?? 1;
-    ctx.translate(x, y + s * 0.5);
-    ctx.scale(sx, sy);
-    ctx.translate(0, -s * 0.5);
-    ctx.fillStyle = 'rgba(20,10,30,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(0, s * 0.47, s * 0.46, s * 0.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const r = color === STONE ? s * 0.22 : s * 0.36;
-    ctx.fillStyle = EDGE[color];
-    roundRect(ctx, -s / 2, -s / 2, s, s, r);
-    ctx.fill();
-    ctx.fillStyle = FILL[color];
-    roundRect(ctx, -s / 2 + 2, -s / 2 + 1, s - 4, s - 6, r * 0.92);
-    ctx.fill();
-    if (color === STONE) {
-      ctx.strokeStyle = 'rgba(70,72,85,0.55)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.22, -s * 0.3);
-      ctx.lineTo(-s * 0.05, -s * 0.08);
-      ctx.lineTo(-s * 0.14, s * 0.12);
-      ctx.moveTo(s * 0.1, s * 0.05);
-      ctx.lineTo(s * 0.28, s * 0.2);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(-s * 0.18, -s * 0.24, s * 0.16, s * 0.08, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-s * 0.32, -s * 0.06, s * 0.04, 0, Math.PI * 2);
-    ctx.fill();
-    // face
-    const lx = o.look != null ? DX[o.look] * s * 0.07 : 0;
-    const ly = o.look != null ? DY[o.look] * s * 0.05 : 0;
-    const blink = ((time + (o.seed ?? 0) * 1.7) % 4.3) < 0.12;
-    const ey = -s * 0.02;
-    for (const ex of [-s * 0.14, s * 0.14]) {
-      if (blink) {
-        ctx.strokeStyle = '#1d1426';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ex - s * 0.06, ey);
-        ctx.lineTo(ex + s * 0.06, ey);
-        ctx.stroke();
-        continue;
-      }
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.ellipse(ex, ey, s * 0.085, s * 0.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#1d1426';
-      ctx.beginPath();
-      ctx.arc(ex + lx, ey + ly + s * 0.01, s * 0.05, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#1d1426';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (color === MUD) {
-      ctx.moveTo(-s * 0.09, s * 0.2);
-      ctx.quadraticCurveTo(0, s * 0.13, s * 0.09, s * 0.2);
-    } else {
-      ctx.arc(0, s * 0.13, s * 0.08, 0.15 * Math.PI, 0.85 * Math.PI);
-    }
-    ctx.stroke();
-    if (color !== MUD) {
-      ctx.fillStyle = 'rgba(255,120,150,0.35)';
-      ctx.beginPath();
-      ctx.arc(-s * 0.27, s * 0.1, s * 0.05, 0, Math.PI * 2);
-      ctx.arc(s * 0.27, s * 0.1, s * 0.05, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
+  const sf = () => Math.floor(time * 12);
 
   function drawTitle() {
-    const t = time;
-    // logo letters as jelly tiles
-    const word1 = 'TINT';
-    const word2 = 'TILT';
-    const cols1 = [RED, ORANGE, YELLOW, GREEN];
-    const cols2 = [BLUE, PURPLE, RED, ORANGE];
-    const tile = 74;
-    const drawWord = (w: string, cols: number[], cx: number, cy: number, phase: number) => {
-      for (let i = 0; i < w.length; i++) {
-        const x = cx + (i - (w.length - 1) / 2) * (tile + 8);
-        const bob = Math.sin(t * 2.2 + i * 0.7 + phase) * 5;
-        const squash = 1 + Math.sin(t * 2.2 + i * 0.7 + phase + 1.2) * 0.04;
-        ctx.save();
-        ctx.translate(x, cy + bob);
-        ctx.rotate(Math.sin(t * 1.3 + i + phase) * 0.05);
-        ctx.scale(2 - squash, squash);
-        ctx.fillStyle = EDGE[cols[i]];
-        roundRect(ctx, -tile / 2, -tile / 2 + 4, tile, tile, 22);
-        ctx.fill();
-        ctx.fillStyle = FILL[cols[i]];
-        roundRect(ctx, -tile / 2, -tile / 2, tile, tile - 4, 22);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.beginPath();
-        ctx.ellipse(-16, -22, 16, 7, -0.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = '900 52px "Trebuchet MS", "Arial Black", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.fillText(w[i], 0, 5);
-        ctx.fillStyle = '#fff';
-        ctx.fillText(w[i], 0, 1);
-        ctx.restore();
-      }
-    };
-    ctx.save();
-    ctx.translate(W / 2, 0);
-    ctx.rotate(Math.sin(t * 0.8) * 0.015);
-    ctx.translate(-W / 2, 0);
-    drawWord(word1, cols1, W / 2 - 4, 120, 0);
-    text('&', W / 2, 192, 40, '#ffe9a8');
-    drawWord(word2, cols2, W / 2 + 4, 262, 1.5);
-    ctx.restore();
-    text('a colour-mixing tilt puzzle', W / 2, 330, 20, '#d9cdfa', 'center', 'italic bold');
-
-    // demo tray: red and blue slide together and fuse into purple, forever
-    const cycle = 3.2;
-    const k = (t % cycle) / cycle;
-    const tx = W / 2;
-    const ty = 432;
-    const tw = 360;
-    const th = 76;
-    const tiltA = k < 0.5 ? Math.sin(Math.min(1, k * 4) * Math.PI) * 0.06 : 0;
-    ctx.save();
-    ctx.translate(tx, ty);
-    ctx.rotate(tiltA);
-    ctx.fillStyle = '#4a3a6e';
-    roundRect(ctx, -tw / 2 - 10, -th / 2 - 10, tw + 20, th + 20, 18);
-    ctx.fill();
-    ctx.fillStyle = '#efe4cf';
-    roundRect(ctx, -tw / 2, -th / 2, tw, th, 12);
-    ctx.fill();
-    const sz = 64;
-    const slide = Math.min(1, Math.max(0, (k - 0.08) / 0.22));
-    const e = slide * slide;
-    const rx = -tw / 2 + 40 + e * (tw / 2 - 40 - sz / 2 - 2);
-    const bx = tw / 2 - 40 - e * (tw / 2 - 40 - sz / 2 - 2);
-    if (k < 0.3) {
-      drawBlob(rx, 0, sz, RED, { look: RIGHT, seed: 1 });
-      drawBlob(bx, 0, sz, BLUE, { look: LEFT, seed: 2 });
-    } else {
-      const pop = Math.max(0, 1 - (k - 0.3) * 6);
-      drawBlob(0, 0, sz * (1 + pop * 0.25), PURPLE, { sx: 1 + pop * 0.2, sy: 1 - pop * 0.15, seed: 3, alpha: k > 0.9 ? (1 - k) * 10 : 1 });
-      ctx.fillStyle = FILL[PURPLE];
-      for (let i = 0; i < 8 && pop > 0; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        ctx.globalAlpha = pop;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * (40 + (1 - pop) * 50), Math.sin(a) * (20 + (1 - pop) * 30), 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    }
-    ctx.restore();
-    text('red  +  blue  =  purple', W / 2, 498, 16, '#b8a9e6');
-
-    ctx.globalAlpha = 0.75 + Math.sin(t * 4) * 0.25;
-    pill(W / 2, 540, 'Press SPACE or ENTER to play', '#ffcf3a', '#3a2410');
-    ctx.globalAlpha = 1;
-    const st = totalStars();
-    if (st > 0) text('★ ' + st + ' / ' + TOTAL * 3, W - 20, 24, 18, '#ffd54a', 'right');
-    text('Arrows / WASD tilt · U undo · R restart · H hint · M sound', W / 2, 580, 13, 'rgba(230,220,255,0.6)', 'center', 'normal');
+    g.drawImage(titleBg, 0, 0);
+    spider(g, 340, 80, spiderDrop(), time);
+    g.drawImage(logo, 200 - (logo.width >> 1) + 4, 6);
+    drawTitleTray();
+    // menu
+    MENU.forEach((s, i) => {
+      const sel = i === menuIdx && !panel;
+      const y = menuY(i);
+      ptext(g, s, 272 + (sel ? 1 : 0), y, { scale: 2, color: sel ? GOLD : COOL });
+      if (sel) drawDrop(g, 261, y + 2, Math.floor(time * 8) % 3);
+    });
+    const snd = sfx.isMuted ? 'SOUND: OFF' : 'SOUND: ON';
+    ptext(g, snd, BW - textW(snd) - 6, 286, { color: CREAM });
+    if (panel) drawPanel(panel);
   }
 
+  /** The enamel tray on the title, tilted 1-in-8, three blobs sliding to the low corner. */
+  const TT = { x: 30, y: 98, w: 216, h: 108 };
+  const [trayFlat, tf] = layer(TT.w, TT.h);
+  {
+    const tb = { w: 9, h: 5, tiles: [2, 2, 1, 1, 3, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], gate: [] as number[] };
+    for (let i = 0; i < 45; i++) {
+      const cx = i % 9;
+      const cy = (i - cx) / 9;
+      const x = cx * CELL;
+      const y = cy * CELL - 12;
+      if (tb.tiles[i] === 2) wallCell(tf, cx, cy, x, y);
+      else floorCell(tf, tb, cx, cy, x, y);
+      if (tb.tiles[i] === 3) pitCell(tf, x, y);
+    }
+    gateCell(tf, 5 * CELL, 12, BLUE);
+    drawPebble(tf, 22, 104);
+  }
+  function drawTitleTray() {
+    const { x: TX, y: TY, w: TW, h: TH } = TT;
+    const cyc = time % 4;
+    const shudder = cyc < 0.1 ? 1 : 0;
+    const slope = (i: number) => Math.floor(i / 8) + shudder;
+    for (let i = -5; i < TW + 5; i++) {
+      const y0 = TY + slope(i);
+      px(g, TX + i + 3, y0 + TH + 5, INK, 1, 3);
+      px(g, TX + i, y0 - 5, INK, 1, TH + 10);
+    }
+    for (let i = -4; i < TW + 4; i++) {
+      const y0 = TY + slope(i);
+      px(g, TX + i, y0 - 4, WOOD[2], 1, TH + 8);
+      px(g, TX + i, y0 - 4, WOOD[3], 1, 1);
+      px(g, TX + i, y0 + TH + 3, WOOD[0], 1, 1);
+    }
+    for (let i = 0; i < TW; i += 8) g.drawImage(trayFlat, i, 0, 8, TH, TX + i, TY + slope(i), 8, TH);
+    for (const [i, j] of [[-3, -3], [TW + 1, -3], [-3, TH + 1], [TW + 1, TH + 1]]) px(g, TX + i, TY + slope(Math.max(0, Math.min(TW - 1, i))) + j, '#e8eef0');
+    for (const [f, c, len] of [[0.2, RED, 4], [0.55, BLUE, 6], [0.8, YELLOW, 3]] as const) {
+      const i = Math.round(TW * f);
+      const y0 = TY + slope(i) + TH + 3;
+      px(g, TX + i, y0, RAMP[c][1], 1, len);
+      px(g, TX + i + 1, y0, RAMP[c][0], 1, len - 1);
+    }
+    ringCell(g, TX + 184, TY + slope(196) + 76, RED, Math.floor(time * 2) % 2 === 0, false);
+    const creep = Math.min(6, Math.floor(cyc * 3));
+    const bob = sf() % 2;
+    const blobs: Array<[number, number, number, 'open' | 'alarm' | 'happy', number]> = [
+      [BLUE, 70, 64, 'happy', 1],
+      [RED, 116, 100, 'alarm', 2],
+      [YELLOW, 160, 100, 'open', -2],
+    ];
+    for (const [c, bx, by, face, look] of blobs) {
+      const x = TX + bx + creep;
+      const y = TY + slope(bx + creep) + by - (c === BLUE ? bob : 0);
+      for (let k = 1; k <= 3; k++) px(g, x - 18 - k * 6, y - 10 + (k % 2), RAMP[c][2], 3, 1);
+      drawBigBlob(g, x, y, c, face, look, c === RED ? 32 : 30, c === YELLOW ? 25 : 26);
+    }
+  }
+
+  function spiderDrop() {
+    const t = time % 40;
+    if (t < 30) return 0;
+    if (t < 33) return (t - 30) / 3;
+    if (t < 36) return 1;
+    if (t < 37.5) return 1 - (t - 36) / 1.5;
+    return 0;
+  }
+
+  function dim(a: number) {
+    g.globalAlpha = a;
+    px(g, 0, 0, INK, BW, BH);
+    g.globalAlpha = 1;
+  }
+
+  function drawPanel(p: Panel) {
+    dim(0.6);
+    const x = 70;
+    const y = 40;
+    const w = 260;
+    const h = 210;
+    note(g, x, y, w, h, p === 'howto' ? BLUE : RED);
+    if (p === 'howto') {
+      ptextC(g, 'HOW TO PLAY', BW / 2, y + 8, { scale: 2, color: WARM });
+      const lines = [
+        'ARROWS OR WASD TILT THE TRAY.',
+        'EVERY BLOB SLIDES TILL IT HITS',
+        'SOMETHING. FILL EVERY RING WITH',
+        'ITS OWN COLOUR, ALL AT ONCE.',
+        '',
+        'DIFFERENT PAINTS THAT BUMP MIX:',
+      ];
+      lines.forEach((l, i) => ptext(g, l, x + 12, y + 30 + i * 10, { outline: false, color: INK }));
+      const sums: Array<[number, number, number]> = [[RED, YELLOW, ORANGE], [YELLOW, BLUE, GREEN], [RED, BLUE, PURPLE]];
+      sums.forEach(([a, b, c], i) => {
+        const sx = x + 20 + i * 80;
+        const sy = y + 102;
+        drawBlob(g, sx, sy, a, { eyes: 'none', frame: 'idle0' });
+        ptext(g, '+', sx + 9, sy - 9, { outline: false, color: INK });
+        drawBlob(g, sx + 22, sy, b, { eyes: 'none' });
+        ptext(g, '=', sx + 31, sy - 9, { outline: false, color: INK });
+        drawBlob(g, sx + 44, sy, c, { eyes: 'happy' });
+      });
+      const more = [
+        'MIX A COLOUR TWICE: MUD. MUD IS',
+        'USELESS. STONES NEVER MIX.',
+        'PITS EAT ONE THING, GATES LET',
+        'ONLY THEIR OWN COLOUR THROUGH.',
+        'U UNDO  R RESTART  H HINT',
+      ];
+      more.forEach((l, i) => ptext(g, l, x + 12, y + 114 + i * 10, { outline: false, color: i === 4 ? '#2f5fd0' : INK }));
+    } else {
+      ptextC(g, 'CREDITS', BW / 2, y + 8, { scale: 2, color: WARM });
+      const lines = [
+        ['A GAME BY', STUDIO],
+        ['PIXELS', 'EVERY ONE BY HAND'],
+        ['PUZZLES', 'CHECKED BY A SOLVER'],
+        ['SOUNDS', 'A LITTLE SQUARE WAVE'],
+        ['THANKS', 'THE JAM JAR PEBBLES'],
+      ];
+      lines.forEach(([a, b], i) => {
+        ptextC(g, a, BW / 2, y + 34 + i * 26, { tiny: true, outline: false, color: '#6f8296' });
+        ptextC(g, b, BW / 2, y + 42 + i * 26, { outline: false, color: INK });
+      });
+      drawBlob(g, x + 30, y + h - 10, PURPLE, { eyes: 'happy', frame: sf() % 2 ? 'idle0' : 'idle1' });
+      drawBlob(g, x + w - 30, y + h - 10, GREEN, { eyes: 'open', flip: true, look: [-1, 0] });
+    }
+    ptextC(g, 'ENTER: BACK', BW / 2, y + h - 14, { tiny: true, outline: false, color: '#6f8296' });
+  }
+
+  function selectPos(i: number) {
+    const row = Math.floor(i / 10);
+    const col = i % 10;
+    return [24 + col * 36, [96, 166, 236][row] - 26] as const;
+  }
   function selectHit(x: number, y: number): number | null {
     for (let i = 0; i < TOTAL; i++) {
       const [bx, by] = selectPos(i);
-      if (x > bx && x < bx + 104 && y > by && y < by + 74) return i;
+      if (x > bx - 4 && x < bx + 26 && y > by - 14 && y < by + 28) return i;
     }
     return null;
   }
-  function selectPos(i: number) {
-    const col = i % 6;
-    const row = Math.floor(i / 6);
-    return [W / 2 - 3 * 116 + 6 + col * 116, 110 + row * 88] as const;
-  }
 
   function drawSelect() {
-    text('Choose a canvas', W / 2, 50, 34, '#fff');
-    text('★ ' + totalStars() + ' / ' + TOTAL * 3, W / 2, 84, 17, '#ffd54a');
-    const chapterCol = (i: number) => (i < 4 ? RED : i < 14 ? PURPLE : i < 19 ? BLUE : i < 24 ? GREEN : ORANGE);
+    g.drawImage(selectBg, 0, 0);
+    ptextC(g, 'PICK A TIN', BW / 2, 8, { scale: 2, color: WARM });
+    const st = totalStars();
+    drawStar(g, BW - 62, 10, true);
+    ptext(g, st + '/' + TOTAL * 3, BW - 52, 10, { color: CREAM });
     for (let i = 0; i < TOTAL; i++) {
-      const [x, y] = selectPos(i);
+      const [x, y0] = selectPos(i);
       const open = i < save.unlocked;
+      const done = (save.stars[i] ?? 0) > 0;
       const sel = i === cursor;
-      const c = chapterCol(i);
-      const lift = sel ? -4 + Math.sin(time * 5) * 1.5 : 0;
-      ctx.fillStyle = open ? EDGE[c] : '#2c2440';
-      roundRect(ctx, x, y + 4 + lift, 104, 74, 16);
-      ctx.fill();
-      ctx.fillStyle = open ? FILL[c] : '#3a3152';
-      roundRect(ctx, x, y + lift, 104, 70, 16);
-      ctx.fill();
-      if (sel) {
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 3;
-        roundRect(ctx, x - 3, y - 3 + lift, 110, 80, 18);
-        ctx.stroke();
-      }
-      if (open) {
-        text(String(i + 1), x + 52, y + 27 + lift, 26, '#fff');
+      const y = y0 - (sel ? 1 : 0);
+      const c = CHAPTER_COLOR(i);
+      tin(g, x, y, 22, 26, c, { lid: !open || done, label: false, dusty: !open });
+      box(g, x + 3, y + 9, 15, 9, open ? CREAM : '#c0c0c8');
+      const n = String(i + 1).padStart(2, '0');
+      ptext(g, n, x + 5, y + 11, { tiny: true, outline: false, color: open ? INK : '#5a5a66' });
+      if (!open) {
+        padlock(g, x + 7, y + 16);
+        px(g, x + 2, y - 2, '#8a8a96', 3, 1);
+        px(g, x + 14, y - 2, '#8a8a96', 2, 1);
+      } else if (done) {
         const s = save.stars[i] ?? 0;
-        for (let k = 0; k < 3; k++) star(x + 34 + k * 18, y + 54 + lift, 7, k < s);
+        for (let k = 0; k < 3; k++) drawStar(g, x - 1 + k * 8, y - 10, k < s, true);
       } else {
-        ctx.fillStyle = '#5d5478';
-        roundRect(ctx, x + 42, y + 30, 20, 16, 4);
-        ctx.fill();
-        ctx.strokeStyle = '#5d5478';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(x + 52, y + 30, 7, Math.PI, 0);
-        ctx.stroke();
+        px(g, x + 1, y + 2, RAMP[c][2], 4, 1);
       }
+      if (sel) drawDrop(g, x + 8, y - 22, Math.floor(time * 8) % 3, c);
     }
     const lv = LEVELS[cursor];
-    text(cursor < save.unlocked ? (cursor + 1) + ' · ' + lv.name + '   (par ' + lv.par + ')' : 'Locked: clear level ' + cursor + ' first', W / 2, 562, 18, '#e8defc');
-    text('Arrows choose · Enter play · Esc title', W / 2, 586, 13, 'rgba(230,220,255,0.55)', 'center', 'normal');
+    const info = cursor < save.unlocked ? String(cursor + 1).padStart(2, '0') + ' ' + lv.name.toUpperCase() + '  PAR ' + lv.par : 'LOCKED: CLEAR ' + String(cursor).padStart(2, '0') + ' FIRST';
+    ptext(g, info, 8, 276, { color: cursor < save.unlocked ? GOLD : '#c0c0c8' });
+    ptext(g, 'ARROWS PICK  ENTER PAINT  ESC BACK', 8, 290, { tiny: true, outline: false, color: WOOD[0] });
+    const snd = sfx.isMuted ? 'SOUND: OFF' : 'SOUND: ON';
+    ptext(g, snd, BW - textW(snd) - 6, 288, { color: CREAM });
   }
 
-  function drawBoard() {
-    const bw = cell * board.w;
-    const bh = cell * board.h;
-    // tray frame
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    roundRect(ctx, ox - 8, oy - 2, bw + 16, bh + 18, 20);
-    ctx.fill();
+  function trayOffset(): [number, number] {
+    const f = Math.floor((time - tiltAt) * 60);
+    let k = 0;
+    if (anim) k = f < 4 ? 1 : 2;
+    else if (f < 4) k = 1;
+    else if (f < 8) k = 2;
+    else if (f < 10) k = 1;
+    else if (f < 12) k = -1;
+    return [DX[lastDir] * k, DY[lastDir] * k];
+  }
+
+  function drawBoardDynamic(dx: number, dy: number) {
+    const bright = Math.floor(time * 2) % 2 === 0;
+    const occupied = new Set(state.blobs.map((b) => b.at));
     for (let i = 0; i < board.tiles.length; i++) {
-      const t = board.tiles[i];
-      if (t === Tile.Void) continue;
       const [cx, cy] = cellXY(i);
-      const x = ox + cx * cell;
-      const y = oy + cy * cell;
-      if (t === Tile.Wall) continue;
-      ctx.fillStyle = (cx + cy) % 2 ? '#efe4cf' : '#e8dcc3';
-      ctx.fillRect(x, y, cell, cell);
-      if (t === Tile.Pit) {
+      const x = ox + cx * CELL + dx;
+      const y = oy + cy * CELL + dy;
+      if (board.tiles[i] === Tile.Pit) {
         const filled = state.filled.includes(i) && !(anim && !anim.before.filled.includes(i) && !anim.fx.has(fellInto(i)));
-        if (filled) {
-          ctx.fillStyle = '#d4c4a3';
-          ctx.beginPath();
-          ctx.ellipse(x + cell / 2, y + cell / 2, cell * 0.38, cell * 0.3, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#b9a77f';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([4, 4]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        } else {
-          const g = ctx.createRadialGradient(x + cell / 2, y + cell / 2 - 4, 2, x + cell / 2, y + cell / 2, cell * 0.42);
-          g.addColorStop(0, '#07040c');
-          g.addColorStop(1, '#3b2f4f');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(x + cell / 2, y + cell / 2, cell * 0.4, cell * 0.33, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      if (t === Tile.Gate) {
-        const c = board.gate[i];
-        ctx.fillStyle = FILL[c];
-        ctx.globalAlpha = 0.28;
-        ctx.fillRect(x, y, cell, cell);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = EDGE[c];
-        for (let k = 0; k < 4; k++) {
-          ctx.fillRect(x + cell * (0.14 + k * 0.22), y + 4, cell * 0.08, cell - 8);
-        }
-        ctx.fillStyle = FILL[c];
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x + cell / 2, y + cell * 0.32);
-        ctx.lineTo(x + cell * 0.68, y + cell / 2);
-        ctx.lineTo(x + cell / 2, y + cell * 0.68);
-        ctx.lineTo(x + cell * 0.32, y + cell / 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (filled) pluggedCell(g, x, y);
       }
       const tg = board.target[i];
       if (tg >= 0) {
-        const pulse = 1 + Math.sin(time * 3 + i) * 0.05;
-        ctx.strokeStyle = FILL[tg];
-        ctx.lineWidth = Math.max(3, cell * 0.08);
-        ctx.beginPath();
-        ctx.arc(x + cell / 2, y + cell / 2, cell * 0.34 * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = FILL[tg];
-        ctx.globalAlpha = 0.25;
-        ctx.beginPath();
-        ctx.arc(x + cell / 2, y + cell / 2, cell * 0.24, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        const done = !anim && occupied.has(i) && state.blobs.some((b) => b.at === i && b.color === tg);
+        ringCell(g, x, y, tg, bright, done);
       }
-    }
-    // walls drawn after floor so they overlap neighbours slightly
-    for (let i = 0; i < board.tiles.length; i++) {
-      if (board.tiles[i] !== Tile.Wall) continue;
-      const [cx, cy] = cellXY(i);
-      const x = ox + cx * cell;
-      const y = oy + cy * cell;
-      ctx.fillStyle = '#3b2d5c';
-      roundRect(ctx, x + 1, y + 3, cell - 2, cell - 2, cell * 0.2);
-      ctx.fill();
-      ctx.fillStyle = '#5e4a8c';
-      roundRect(ctx, x + 1, y, cell - 2, cell - 5, cell * 0.2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      roundRect(ctx, x + 5, y + 4, cell - 10, cell * 0.22, cell * 0.1);
-      ctx.fill();
     }
   }
 
@@ -879,205 +854,260 @@ export function mount(el: HTMLElement): void {
     return m ? m.id : -1;
   }
 
-  function drawBlobs() {
-    const look = anim ? anim.dir : null;
+  /** Where a resting blob is looking: a periodic glance at its nearest neighbour, otherwise along the last tilt. */
+  function lookFor(id: number, at: number): [number, number] {
+    const phase = (time + id * 1.37) % 3.2;
+    if (phase < 1.1) {
+      const [x, y] = cellXY(at);
+      let best: [number, number] | null = null;
+      let bd = Infinity;
+      for (const o of state.blobs) {
+        if (o.id === id) continue;
+        const [ox2, oy2] = cellXY(o.at);
+        const d = Math.abs(ox2 - x) + Math.abs(oy2 - y);
+        if (d < bd) {
+          bd = d;
+          best = [Math.sign(ox2 - x), Math.sign(oy2 - y)];
+        }
+      }
+      if (best) return best;
+    }
+    return [DX[lastDir], DY[lastDir] > 0 ? 1 : 0];
+  }
+
+  function restingFrame(id: number): { frame: Frame; eyes: Eyes } {
+    const fz = fusedAt.get(id);
+    if (fz !== undefined && time - fz < 0.34) return { frame: Math.floor((time - fz) * 12) % 2 ? 'fuse1' : 'fuse0', eyes: 'blink' };
+    const ld = landedAt.get(id);
+    if (ld !== undefined && time - ld < 0.17) return { frame: 'squash', eyes: 'blink' };
+    const tick = Math.floor((time + id * 0.41) * 2);
+    const blink = (time + id * 0.83) % 3.7 < 0.12;
+    return { frame: tick % 2 ? 'idle1' : 'idle0', eyes: blink ? 'blink' : 'open' };
+  }
+
+  function drawOneBlob(color: number, x: number, y: number, frame: Frame, eyes: Eyes, look: [number, number], flip: boolean, id: number) {
+    if (color === STONE) {
+      drawPebble(g, x, y);
+      return;
+    }
+    const e: Eyes = color === MUD ? (eyes === 'open' ? 'sulk' : eyes) : eyes;
+    drawBlob(g, x, y, color, { frame, eyes: e, look, flip });
+    if (color === MUD) drawFly(g, x, y - 12, time, id);
+  }
+
+  function drawBlobs(dx: number, dy: number) {
     if (anim) {
       const progress = anim.t / STEP_TIME;
       const colorNow = new Map<number, number>();
       for (const b of anim.before.blobs) colorNow.set(b.id, b.color);
       for (const m of anim.moves) if (m.fate === 'fused' && anim.fx.has(m.id)) colorNow.set(m.into!, m.newColor!);
       const list = [...anim.moves].sort((a, b) => a.from - b.from);
+      const horiz = anim.dir === LEFT || anim.dir === RIGHT;
       for (const m of list) {
         const [fx, fy] = center(m.from);
         const d = Math.min(m.steps, progress);
-        const x = fx + DX[anim.dir] * d * cell;
-        const y = fy + DY[anim.dir] * d * cell;
         const moving = d < m.steps;
         if (m.fate !== 'rest' && !moving) continue;
-        let alpha = 1;
-        let scale = 1;
-        if (m.fate === 'fell' && m.steps - d < 1) scale = Math.max(0.2, m.steps - d);
-        if (m.fate === 'fused' && m.steps - d < 0.6) alpha = (m.steps - d) / 0.6;
-        const stretch = moving ? 0.12 : 0;
-        const horiz = anim.dir === LEFT || anim.dir === RIGHT;
-        const wob = wobble(m.id);
-        drawBlob(x, y + (cell * 0.84 * (1 - scale)) / 2, cell * scale, colorNow.get(m.id) ?? m.color, {
-          sx: (horiz ? 1 + stretch : 1 - stretch) * (1 + wob),
-          sy: (horiz ? 1 - stretch : 1 + stretch) * (1 - wob),
-          look,
-          alpha,
-          seed: m.id,
-        });
+        const x = Math.round(fx + DX[anim.dir] * d * CELL) + dx;
+        const y = Math.round(fy + DY[anim.dir] * d * CELL) + 10 + dy;
+        const color = colorNow.get(m.id) ?? m.color;
+        if (m.fate === 'fell' && m.steps - d < 0.5) {
+          // the last half-cell: drop into the hole, only the top shows
+          const sink = Math.round((0.5 - (m.steps - d)) * 24);
+          g.save();
+          g.beginPath();
+          g.rect(x - 9, y - 16, 18, 16 - Math.min(14, sink));
+          g.clip();
+          drawOneBlob(color, x, y + sink, 'stretchV', 'alarm', [0, 1], false, m.id);
+          g.restore();
+          continue;
+        }
+        const frame: Frame = !moving ? (anim.fx.has(m.id) ? 'squash' : 'idle0') : horiz ? 'stretchH' : 'stretchV';
+        if (moving) {
+          for (let k = 1; k <= 2; k++) {
+            const sx = x - DX[anim.dir] * (8 + k * 4);
+            const sy = y - 6 - DY[anim.dir] * (6 + k * 4);
+            px(g, sx, sy - (horiz ? k * 2 : 0), RAMP[color][2], horiz ? 3 : 1, horiz ? 1 : 3);
+          }
+        }
+        drawOneBlob(color, x, y, frame, moving ? 'open' : 'blink', [DX[anim.dir], DY[anim.dir]], anim.dir === LEFT, m.id);
       }
       return;
     }
-    for (const b of state.blobs) {
+    const sorted = [...state.blobs].sort((a, b) => a.at - b.at);
+    for (const b of sorted) {
       const [x, y] = center(b.at);
-      const wob = wobble(b.id);
-      drawBlob(x, y, cell, b.color, { sx: 1 + wob, sy: 1 - wob, look: lastDir, seed: b.id });
-      if (board.target[b.at] === b.color) {
-        ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 + Math.sin(time * 4) * 0.25) + ')';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, y, cell * 0.47, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      const onRing = board.target[b.at] === b.color;
+      const r = restingFrame(b.id);
+      const look = lookFor(b.id, b.at);
+      drawOneBlob(b.color, x + dx, y + 10 + dy, r.frame, onRing && r.eyes === 'open' ? 'happy' : r.eyes, look, look[0] < 0, b.id);
     }
   }
 
-  function wobble(id: number): number {
-    const t0 = settleWobble.get(id);
-    if (t0 === undefined) return 0;
-    const dt = time - t0;
-    if (dt > 0.5) return 0;
-    return Math.sin(dt * 28) * 0.16 * Math.exp(-dt * 7);
+  function drawHud() {
+    const lv = LEVELS[levelIndex];
+    ptext(g, 'LEVEL ' + String(levelIndex + 1).padStart(2, '0'), 7, 5, { scale: 2, color: GOLD });
+    ptext(g, lv.name.toUpperCase(), 8, 23, { color: COOL });
+    const mx = BW - 128;
+    ptext(g, 'MOVES ' + String(history.length).padStart(2, '0'), mx, 5, { color: CREAM });
+    ptext(g, 'PAR   ' + String(lv.par).padStart(2, '0'), mx, 16, { color: '#8ac0ff' });
+    const preview = starsFor(history.length, lv.par);
+    for (let k = 0; k < 3; k++) drawStar(g, BW - 34 + k * 10 - 4, 8, k < preview);
+    for (const b of buttons()) {
+      woodButton(g, b.x, 277, b.w, b.label, b.key, b.color, pressed !== null && pressed.label === b.label && time < pressed.until);
+    }
+  }
+
+  function drawTip() {
+    const lv = LEVELS[levelIndex];
+    if (!lv.tip || tipShown > 0.35 || scene !== 'playing') return;
+    const rx = ox + board.w * CELL + 10;
+    const w = BW - rx - 6;
+    const narrow = w < 60;
+    const nw = narrow ? 200 : w;
+    const lines = wrap(lv.tip.toUpperCase(), nw - 8, { tiny: true });
+    const h = lines.length * 7 + 9;
+    const x = narrow ? (BW - nw) >> 1 : rx + 1;
+    const y = narrow ? 268 - h - 2 : 102;
+    note(g, x, y, nw, h, BLUE);
+    lines.forEach((l, i) => ptext(g, l, x + 4, y + 5 + i * 7, { tiny: true, outline: false, color: INK }));
   }
 
   function drawPlay() {
-    const lv = LEVELS[levelIndex];
-    // header
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    roundRect(ctx, 16, 12, W - 32, 52, 16);
-    ctx.fill();
-    text(levelIndex + 1 + '', 46, 38, 26, '#ffd54a');
-    text(lv.name, 72, 38, 22, '#fff', 'left');
-    text('Moves ' + history.length, W - 220, 38, 18, '#fff', 'right', 'bold');
-    text('Par ' + lv.par, W - 150, 38, 18, '#c9bdf0', 'right', 'bold');
-    const preview = starsFor(Math.max(history.length, 0), lv.par);
-    for (let k = 0; k < 3; k++) star(W - 118 + k * 30, 38, 11, k < preview);
+    g.drawImage(playBg, 0, 0);
+    radiator(g, 12, 212, Math.max(3, Math.min(5, Math.floor((ox - 30) / 8))), dial);
+    spider(g, BW - 18, 30, spiderDrop(), time);
+    const [dx, dy] = trayOffset();
+    g.drawImage(boardLayer, dx, dy);
+    drawBoardDynamic(dx, dy);
+    drawBlobs(dx, dy);
+    drawHud();
+    drawTip();
 
-    // tray with a small tilt toward the last direction
-    const amt = Math.sin(Math.min(1, tiltAmount) * Math.PI) * (anim ? 1 : 0.6);
-    const tx = DX[lastDir] * 6 * amt;
-    const ty = DY[lastDir] * 6 * amt;
-    ctx.save();
-    ctx.translate(W / 2 + tx, oy + (cell * board.h) / 2 + ty);
-    ctx.rotate(DX[lastDir] * 0.015 * amt);
-    ctx.translate(-W / 2, -(oy + (cell * board.h) / 2));
-    drawBoard();
-    drawBlobs();
-    ctx.restore();
-
-    if (hintDir !== null && scene === 'playing') {
-      const a = 0.6 + Math.sin(hintTimer * 8) * 0.4;
-      ctx.globalAlpha = a;
-      const cx = W / 2 + DX[hintDir] * (cell * board.w * 0.5 + 34);
-      const cy = oy + (cell * board.h) / 2 + DY[hintDir] * (cell * board.h * 0.5 + 26);
-      arrow(cx, cy, hintDir, '#ffd54a');
-      ctx.globalAlpha = 1;
+    if (hintDir !== null && scene === 'playing' && Math.floor(hintTimer * 6) % 2 === 0) {
+      const bw = board.w * CELL;
+      const bh = board.h * CELL;
+      const cx = ox + bw / 2 + DX[hintDir] * (bw / 2 + 14);
+      const cy = oy + bh / 2 + DY[hintDir] * (bh / 2 + 14);
+      arrow(Math.round(cx), Math.round(cy), hintDir);
     }
-
-    // tip
-    if (lv.tip && tipAlpha > 0 && scene === 'playing') {
-      ctx.globalAlpha = tipAlpha;
-      ctx.fillStyle = 'rgba(255,248,225,0.95)';
-      ctx.font = 'bold 15px "Trebuchet MS", system-ui, sans-serif';
-      const w = Math.min(W - 60, ctx.measureText(lv.tip).width + 36);
-      roundRect(ctx, W / 2 - w / 2, 74, w, 30, 12);
-      ctx.fill();
-      text(lv.tip, W / 2, 90, 15, '#3a2a55');
-      ctx.globalAlpha = 1;
-    }
-
-    // footer buttons
-    for (const b of buttons()) {
-      ctx.fillStyle = 'rgba(255,255,255,0.1)';
-      roundRect(ctx, b.x, 550, 108, 32, 12);
-      ctx.fill();
-      text(b.label, b.x + 40, 567, 14, '#efe7ff', 'center', 'bold');
-      text(b.key, b.x + 86, 567, 12, '#ffd54a', 'center', 'bold');
-    }
-    drawLegend();
 
     if (scene === 'stuck') {
-      ctx.fillStyle = 'rgba(20,10,35,' + Math.min(0.35, sceneTime * 2) + ')';
-      ctx.fillRect(0, 0, W, H);
-      const yy = 62 + (1 - easeOut(Math.min(1, sceneTime * 4))) * -40;
-      card(W / 2, yy, 520, 96);
-      text('Smudged!', W / 2 - 150, yy - 14, 30, FILL[RED]);
-      text('No tilt can finish this canvas now.', W / 2 + 60, yy - 14, 15, '#4b3a68', 'center', 'bold');
-      text('U  undo        R  restart        Esc  levels', W / 2, yy + 24, 15, '#6c5a8e', 'center', 'bold');
+      const k = Math.min(1, sceneTime * 4);
+      const ease = 1 - (1 - k) * (1 - k);
+      const x = Math.round((1 - ease) * BW);
+      dim(Math.min(0.5, sceneTime * 2));
+      hazard(g, x, 110, BW, 8, Math.floor(time * 20));
+      px(g, x, 118, INK, BW, 46);
+      px(g, x, 119, WALL[0], BW, 44);
+      hazard(g, x, 164, BW, 8, -Math.floor(time * 20));
+      ptextC(g, 'SMUDGED!', x + BW / 2, 124, { scale: 3, color: WARM });
+      ptextC(g, 'NO TILT CAN FINISH THIS CANVAS NOW', x + BW / 2, 150, { color: COOL });
+      ptextC(g, 'U UNDO   R RESTART   ESC LEVELS', x + BW / 2, 180, { color: CREAM });
     }
-    if (scene === 'cleared') {
-      const k = Math.min(1, sceneTime * 3);
-      ctx.fillStyle = 'rgba(20,10,35,' + 0.5 * k + ')';
-      ctx.fillRect(0, 0, W, H);
-      const yy = 290 + (1 - easeOut(k)) * 60;
-      card(W / 2, yy, 440, 230);
-      text(levelIndex === TOTAL - 1 ? 'Masterpiece!' : 'Canvas complete!', W / 2, yy - 82, 32, '#5b2fa8');
-      for (let i = 0; i < 3; i++) {
-        const appear = Math.min(1, Math.max(0, (sceneTime - 0.25 - i * 0.18) * 5));
-        const r = 26 * (appear > 0 ? 1 + (1 - appear) * 0.6 : 1);
-        star(W / 2 + (i - 1) * 70, yy - 22, r, appear > 0 && i < clearedStars, 'rgba(90,60,140,0.16)');
+    if (scene === 'cleared') drawCleared();
+  }
+
+  function drawCleared() {
+    const lv = LEVELS[levelIndex];
+    // the paint dries: a shine sweeps the tray in two-pixel steps
+    const bw = board.w * CELL;
+    const bh = board.h * CELL;
+    const sweep = Math.floor(sceneTime * 60 / 2) * 2 * 8 - bh;
+    if (sweep < bw + bh) {
+      g.save();
+      g.beginPath();
+      g.rect(ox, oy, bw, bh);
+      g.clip();
+      for (let j = 0; j < bh; j++) {
+        px(g, ox + sweep - j, oy + j, '#ffffff', 4, 1);
+        px(g, ox + sweep - j + 7, oy + j, '#ffffff', 2, 1);
       }
-      text(history.length + ' moves · par ' + lv.par + (hintsUsed ? '  ·  hint used' : '') + (newBest ? '  ·  new best!' : ''), W / 2, yy + 30, 17, '#4b3a68');
-      text((levelIndex === TOTAL - 1 ? 'Enter  finale' : 'Enter  next') + '      R  replay      Esc  levels', W / 2, yy + 74, 15, '#6c5a8e');
+      g.restore();
+    }
+    if (sceneTime < 0.25) return;
+    dim(0.55);
+    const w = 236;
+    const h = 128;
+    const x = (BW - w) >> 1;
+    const y = 76;
+    // a stretched canvas on its wooden frame
+    px(g, x - 4, y - 4, INK, w + 8, h + 8);
+    px(g, x - 3, y - 3, WOOD[2], w + 6, h + 6);
+    px(g, x - 3, y - 3, WOOD[3], w + 6, 1);
+    px(g, x - 3, y + h + 2, WOOD[0], w + 6, 1);
+    px(g, x - 1, y - 1, INK, w + 2, h + 2);
+    px(g, x, y, CREAM, w, h);
+    px(g, x, y + h - 2, '#e8dcc0', w, 2);
+    const final = levelIndex === TOTAL - 1;
+    ptextC(g, final ? 'MASTERPIECE!' : 'CANVAS ' + String(levelIndex + 1).padStart(2, '0') + ' DONE', BW / 2, y + 10, { scale: 2, color: WARM });
+    for (let i = 0; i < 3; i++) {
+      const at = 0.3 + i * (10 / 60);
+      const sx = BW / 2 - 7 + (i - 1) * 26;
+      const sy = y + 34;
+      const on = i < clearedStars && sceneTime >= at;
+      const big = on && sceneTime < at + 2 / 60;
+      bigStar(sx - (big ? 2 : 0), sy - (big ? 2 : 0), on, big ? 3 : 2);
+    }
+    ptextC(g, 'MOVES ' + history.length + '   PAR ' + lv.par, BW / 2, y + 60, { outline: false, color: INK });
+    const tags = [hintsUsed ? 'HINT USED' : '', newBest ? 'NEW BEST!' : ''].filter(Boolean).join('  ');
+    if (tags) ptextC(g, tags, BW / 2, y + 72, { outline: false, color: '#c8323d' });
+    ptextC(g, (final ? 'ENTER FINALE' : 'ENTER NEXT') + '  R REPLAY  ESC LEVELS', BW / 2, y + 108, { tiny: true, outline: false, color: '#6f8296' });
+    drawBlob(g, x + 18, y + h - 6, RED, { eyes: 'happy', frame: sf() % 2 ? 'idle1' : 'idle0' });
+    drawBlob(g, x + w - 18, y + h - 6, BLUE, { eyes: 'happy', flip: true, frame: sf() % 2 ? 'idle0' : 'idle1' });
+  }
+
+  function bigStar(x: number, y: number, on: boolean, s: number) {
+    const rows = ['...o...', '..oyo..', 'ooyyyoo', 'oyyyyyo', '.oyyyo.', '.oyoyo.', '.o.o.o.'];
+    rows.forEach((r, j) => [...r].forEach((ch, i) => {
+      if (ch === '.') return;
+      px(g, x + i * s, y + j * s, ch === 'o' ? INK : on ? (j < 3 && i < 4 ? '#fff4a0' : '#ffd84a') : '#aab8c6', s, s);
+    }));
+  }
+
+  function arrow(x: number, y: number, d: Dir) {
+    const up = ['....o....', '...oyo...', '..oyyyo..', '.oyyyyyo.', 'oooyyyooo', '..oyyyo..', '..oyyyo..', '..ooooo..'];
+    for (let j = 0; j < up.length; j++) {
+      for (let i = 0; i < 9; i++) {
+        const ch = up[j][i];
+        if (ch === '.') continue;
+        const c = ch === 'o' ? INK : '#ffd84a';
+        const [ax, ay] = d === UP ? [i - 4, j - 4] : d === DOWN ? [i - 4, 3 - j] : d === LEFT ? [j - 4, i - 4] : [3 - j, i - 4];
+        px(g, x + ax, y + ay, c);
+      }
     }
   }
 
   function drawWon() {
-    text('Gallery complete!', W / 2, 150, 46, '#ffd54a');
-    text('All ' + TOTAL + ' canvases are dry and framed.', W / 2, 205, 20, '#efe7ff');
+    g.drawImage(wallBg, 0, 0);
+    plank(g, 268, BW, 32);
+    radiator(g, 12, 222, 5, dial);
+    tin(g, 352, 246, 18, 22, PURPLE, { lid: false });
+    tin(g, 330, 252, 14, 16, ORANGE);
+    ptextC(g, 'GALLERY', BW / 2, 14, { scale: 3, color: COOL });
+    ptextC(g, 'COMPLETE!', BW / 2, 42, { scale: 3, color: WARM });
     const cols = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE];
     for (let i = 0; i < 6; i++) {
-      const x = W / 2 + (i - 2.5) * 86;
-      const bob = Math.sin(time * 4 + i * 0.8) * 10;
-      drawBlob(x, 300 + bob, 70, cols[i], { seed: i, sy: 1 + Math.sin(time * 8 + i) * 0.05 });
+      const fx = 34 + i * 58;
+      const fy = 78 + (i % 2) * 3;
+      px(g, fx + 20, fy - 8, INK, 2, 2);
+      px(g, fx + 14, fy - 6, INK, 1, 1);
+      px(g, fx + 25, fy - 6, INK, 1, 1);
+      px(g, fx, fy, INK, 40, 44);
+      px(g, fx + 1, fy + 1, WOOD[3], 38, 42);
+      px(g, fx + 3, fy + 3, WOOD[1], 34, 38);
+      px(g, fx + 4, fy + 4, CREAM, 32, 36);
+      for (let k = 0; k < 6; k++) {
+        px(g, fx + 20 - k, fy - 6 + k, '#8a8a96');
+        px(g, fx + 21 + k, fy - 6 + k, '#8a8a96');
+      }
+      const hop = (sf() + i) % 4 === 0 ? 1 : 0;
+      drawBlob(g, fx + 20, fy + 34 - hop, cols[i], { eyes: 'happy', frame: hop ? 'idle1' : 'idle0', flip: i > 2 });
     }
-    text('★ ' + totalStars() + ' / ' + TOTAL * 3 + ' stars', W / 2, 400, 28, '#ffd54a');
-    text(totalStars() < TOTAL * 3 ? 'Beat par everywhere to collect every star.' : 'Every star collected. Flawless.', W / 2, 440, 17, '#c9bdf0');
-    pill(W / 2, 510, 'Press ENTER for the level list', '#ffcf3a', '#3a2410');
-  }
-
-  function drawLegend() {
-    const items: Array<[number, number, number]> = [[RED, YELLOW, ORANGE], [YELLOW, BLUE, GREEN], [RED, BLUE, PURPLE]];
-    const x0 = 24;
-    const y0 = 520;
-    ctx.globalAlpha = 0.85;
-    items.forEach(([a, b, c], i) => {
-      const x = x0;
-      const y = y0 - i * 22;
-      dot(x, y, a);
-      text('+', x + 14, y, 12, '#cbbfef');
-      dot(x + 28, y, b);
-      text('=', x + 42, y, 12, '#cbbfef');
-      dot(x + 56, y, c);
-    });
-    ctx.globalAlpha = 1;
-  }
-
-  function dot(x: number, y: number, c: number) {
-    ctx.fillStyle = FILL[c];
-    ctx.beginPath();
-    ctx.arc(x, y, 7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function arrow(x: number, y: number, d: Dir, color: string) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate((d * Math.PI) / 2);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, -18);
-    ctx.lineTo(16, 4);
-    ctx.lineTo(6, 4);
-    ctx.lineTo(6, 18);
-    ctx.lineTo(-6, 18);
-    ctx.lineTo(-6, 4);
-    ctx.lineTo(-16, 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function card(cx: number, cy: number, w: number, h: number) {
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    roundRect(ctx, cx - w / 2, cy - h / 2 + 8, w, h, 24);
-    ctx.fill();
-    ctx.fillStyle = '#fff8e6';
-    roundRect(ctx, cx - w / 2, cy - h / 2, w, h, 24);
-    ctx.fill();
+    drawStar(g, BW / 2 - 40, 140, true);
+    ptext(g, totalStars() + ' / ' + TOTAL * 3 + ' STARS', BW / 2 - 28, 140, { color: GOLD });
+    ptextC(g, totalStars() < TOTAL * 3 ? 'BEAT PAR EVERYWHERE FOR EVERY STAR' : 'EVERY STAR. NOT ONE SMUDGE.', BW / 2, 158, { color: CREAM });
+    ptextC(g, 'ENTER: BACK TO THE SHELVES', BW / 2, 282, { color: CREAM });
   }
 
   loop.start();
@@ -1103,24 +1133,11 @@ export function mount(el: HTMLElement): void {
     canvas.removeEventListener('pointerup', onPointerUp);
     canvas.remove();
   };
+  void boardX;
+  void GREEN;
 }
 
 export function unmount(): void {
   cleanup?.();
   cleanup = null;
-}
-
-function easeOut(k: number) {
-  return 1 - (1 - k) * (1 - k);
-}
-
-function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2);
-  c.beginPath();
-  c.moveTo(x + rr, y);
-  c.arcTo(x + w, y, x + w, y + h, rr);
-  c.arcTo(x + w, y + h, x, y + h, rr);
-  c.arcTo(x, y + h, x, y, rr);
-  c.arcTo(x, y, x + w, y, rr);
-  c.closePath();
 }
