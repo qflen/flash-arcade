@@ -4,7 +4,8 @@
     "title": "Thistlewick's Tower",
     "category": "Puzzle",
     "description": "Locked in an old clockmaker's tower at midnight: search three rooms, combine what you find and crack the master's riddles to reach the roof.",
-    "players": 1
+    "players": 1,
+    "thumbCrop": { "x": 0.52, "y": 0.05, "size": 0.48 }
   },
   {
     "slug": "tint-and-tilt",
