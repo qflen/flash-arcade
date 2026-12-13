@@ -6,7 +6,7 @@ import { exposeTestHooks } from '@shared/harness';
 import { World } from './physics';
 import { Kart, type CrashCause } from './rig';
 import { PX_PER_M, TIERS, Track } from './track';
-import { Renderer, type Burst, type Puff, type Toast } from './render';
+import { Renderer, type Burst, type Menu, type Puff, type Toast } from './render';
 
 const SLUG = 'kettle-rattle';
 export const W = 800;
@@ -59,6 +59,7 @@ export function mount(el: HTMLElement): void {
   canvas.tabIndex = 0;
   canvas.style.width = 'min(100vw, calc(100vh * 16 / 9))';
   canvas.style.imageRendering = 'auto';
+  canvas.style.touchAction = 'none';
   el.append(canvas);
   canvas.focus();
   const ctx = canvas.getContext('2d')!;
@@ -79,6 +80,106 @@ export function mount(el: HTMLElement): void {
   let shake = 0;
   let titleTime = 0;
   let engineTick = 0;
+  let menu: Menu = 'main';
+  let menuIndex = 0;
+  let menuTime = 0;
+  let resultChoice = 0;
+  let slapped = false;
+  let hover: string | null = null;
+
+  const scribble = () => sfx.noise({ duration: 0.06, filterFreq: 5200, filterTo: 2400, volume: 0.07 });
+  const pageFlip = () => sfx.noise({ duration: 0.22, filterFreq: 3200, filterTo: 500, volume: 0.12 });
+  const thud = () => sfx.tone({ freq: 140, duration: 0.12, type: 'square', volume: 0.12 });
+
+  function pick(i: number): void {
+    const next = Math.max(0, Math.min(TIERS.length - 1, i));
+    if (next !== selected) pageFlip();
+    selected = next;
+  }
+
+  function toTitle(view_: Menu): void {
+    scene = 'title';
+    menu = view_;
+    menuIndex = view_ === 'tracks' ? 1 : 0;
+    selected = run.tier;
+    run = newRun(selected, 0x51ab1e);
+    puffs.length = bursts.length = toasts.length = 0;
+  }
+
+  function ride(tier: number): void {
+    if (tier < save.unlocked) start(tier);
+    else {
+      thud();
+      toast('That one is still locked');
+    }
+  }
+
+  function activate(id: string): void {
+    if (id === 'sound') {
+      const muted = sfx.toggleMuted();
+      if (scene !== 'title') toast(muted ? 'sound off' : 'sound on', '#ddd');
+      return;
+    }
+    if (id === 'more') {
+      window.location.href = '../';
+      return;
+    }
+    if (scene === 'title') {
+      const [kind, arg] = id.split(':');
+      const n = Number(arg);
+      if (kind === 'menu') {
+        if (n !== menuIndex) menuTime = 0;
+        menuIndex = n;
+        if (n === 0) ride(selected);
+        else if (n === 1) { menu = 'tracks'; pageFlip(); }
+        else if (n === 2) { menu = 'howto'; pageFlip(); }
+        else activate('more');
+      } else if (kind === 'tab') {
+        pick(n);
+      } else if (kind === 'track') {
+        if (n === selected) ride(n);
+        else pick(n);
+      } else if (id === 'back') {
+        menu = 'main';
+        pageFlip();
+      }
+    } else if (scene === 'paused') {
+      if (id === 'resume') scene = 'playing';
+      else if (id === 'tracks') toTitle('tracks');
+    } else if (scene === 'lost' && run.endTimer > 0.7) {
+      if (id === 'again') start(run.tier);
+      else if (id === 'tracks') toTitle('tracks');
+    }
+  }
+
+  const toCanvas = (e: PointerEvent): [number, number] => {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
+  };
+  const onMove = (e: PointerEvent) => {
+    const hit = view.hitAt(...toCanvas(e));
+    hover = hit?.id ?? null;
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+    if (!hit) return;
+    if (scene === 'title' && hit.id.startsWith('menu:')) {
+      const n = Number(hit.id.slice(5));
+      if (n !== menuIndex) {
+        menuIndex = n;
+        menuTime = 0;
+        scribble();
+      }
+    }
+    if (scene === 'lost') {
+      if (hit.id === 'again') resultChoice = 0;
+      if (hit.id === 'tracks') resultChoice = 1;
+    }
+  };
+  const onDown = (e: PointerEvent) => {
+    const hit = view.hitAt(...toCanvas(e));
+    if (hit) activate(hit.id);
+  };
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
 
   function newRun(tier: number, seed: number): Run {
     const track = new Track(seed, TIERS[tier]);
@@ -99,6 +200,7 @@ export function mount(el: HTMLElement): void {
     save.runs++;
     store.save(save);
     view.resetCamera(run);
+    hover = null;
     sfx.sequence([392, 523, 659, 784], 0.07, { type: 'triangle', volume: 0.2 });
   }
 
@@ -118,6 +220,8 @@ export function mount(el: HTMLElement): void {
     run.endTimer = 0;
     k.detach();
     scene = 'lost';
+    resultChoice = 0;
+    slapped = false;
     shake = cause === 'dry' ? 0 : 10;
     const words: Record<CrashCause | 'dry', string> = {
       bonk: 'BONK!', splosh: 'SPLOSH!', topple: 'KER-FLUMP!', eject: 'WHOOPS!', dry: 'PFFFT...',
@@ -173,7 +277,7 @@ export function mount(el: HTMLElement): void {
       const m = Math.max(0, Math.floor((k.x - r.originX) / PX_PER_M));
       if (m > r.distance) r.distance = m;
       if (r.distance >= r.nextSign) {
-        toast(`${r.nextSign} m`, '#ffe9a8');
+        toast(`${r.nextSign} m!`, '#ffe9a8');
         r.nextSign += 100;
       }
       const tier = TIERS[r.tier];
@@ -183,7 +287,7 @@ export function mount(el: HTMLElement): void {
         save.unlocked = Math.max(save.unlocked, Math.min(TIERS.length, r.tier + 2));
         store.save(save);
         const next = TIERS[r.tier + 1];
-        toast('TRACK CLEARED!', '#ffd84a', true);
+        toast('TRACK DONE!', '#ffd84a', true);
         if (next) toast(`${next.name} unlocked`, '#b8f0ff');
         sfx.sequence([523, 659, 784, 1047, 784, 1047], 0.09, { type: 'square', volume: 0.15 });
         view.confetti(k.x, k.y - 80);
@@ -192,7 +296,7 @@ export function mount(el: HTMLElement): void {
         const n = Math.abs(res.flips);
         r.flips += n;
         r.steam = Math.min(STEAM_MAX, r.steam + FLIP_GAIN * n);
-        toast(`${n > 1 ? n + 'x ' : ''}${res.flips < 0 ? 'BACKFLIP' : 'FRONTFLIP'}! +steam`, '#ffb3e6');
+        toast(`${n > 1 ? n + 'x ' : ''}${res.flips < 0 ? 'backflip' : 'frontflip'}! +steam`, '#ffb3e6');
         sfx.sequence([659, 880, 1175], 0.06, { type: 'triangle', volume: 0.18 });
       }
       for (const d of r.track.droplets) {
@@ -228,16 +332,25 @@ export function mount(el: HTMLElement): void {
 
   const loop: Loop = createLoop({
     update(dt) {
-      if (keys.wasPressed('KeyM')) {
-        const muted = sfx.toggleMuted();
-        toast(muted ? 'Sound off' : 'Sound on', '#ddd');
-      }
+      if (keys.wasPressed('KeyM')) activate('sound');
       if (scene === 'title') {
         titleTime += dt;
-        if (p1.wasPressed('left')) selected = Math.max(0, selected - 1);
-        if (p1.wasPressed('right')) selected = Math.min(TIERS.length - 1, selected + 1);
-        if (p1.wasPressed('action') && selected < save.unlocked) start(selected);
-        else if (p1.wasPressed('action')) sfx.tone({ freq: 140, duration: 0.12, type: 'square', volume: 0.12 });
+        menuTime += dt;
+        if (menu === 'main') {
+          if (p1.wasPressed('up') || p1.wasPressed('down')) {
+            menuIndex = (menuIndex + (p1.wasPressed('up') ? 3 : 1)) % 4;
+            menuTime = 0;
+            scribble();
+          }
+          if (p1.wasPressed('left')) pick(selected - 1);
+          if (p1.wasPressed('right')) pick(selected + 1);
+          if (p1.wasPressed('action')) activate(`menu:${menuIndex}`);
+        } else if (menu === 'tracks') {
+          if (p1.wasPressed('left') || p1.wasPressed('up')) pick(selected - 1);
+          if (p1.wasPressed('right') || p1.wasPressed('down')) pick(selected + 1);
+          if (p1.wasPressed('action')) ride(selected);
+          else if (keys.wasPressed('Escape') || keys.wasPressed('Backspace')) activate('back');
+        } else if (p1.wasPressed('action') || keys.wasPressed('Escape') || keys.wasPressed('Backspace')) activate('back');
         // Idle demo: the kart putters on the start line.
         run.kart.drive({ throttle: false, brake: false, lean: 0, hop: false }, dt, false);
         run.world.step(dt);
@@ -245,25 +358,27 @@ export function mount(el: HTMLElement): void {
         if (run.ticks % 12 === 0) puff(run.kart.spout.x, run.kart.spout.y - 4, -10, -45 - Math.random() * 25, 4);
       } else if (scene === 'paused') {
         if (keys.wasPressed('KeyP') || p1.wasPressed('action')) scene = 'playing';
-        else if (keys.wasPressed('Escape')) {
-          scene = 'title';
-          selected = run.tier;
-          run = newRun(selected, 0x51ab1e);
-          puffs.length = bursts.length = toasts.length = 0;
-        }
+        else if (keys.wasPressed('Escape')) toTitle('tracks');
       } else {
         if (scene === 'playing' && (keys.wasPressed('KeyP') || keys.wasPressed('Escape'))) {
           scene = 'paused';
         } else {
           updatePlaying(dt);
           if (scene === 'playing' && keys.wasPressed('KeyR')) start(run.tier);
-          else if (scene === 'lost' && run.endTimer > 0.7) {
-            if (p1.wasPressed('action') || keys.wasPressed('KeyR')) start(run.tier);
-            else if (keys.wasPressed('Escape')) {
-              scene = 'title';
-              selected = run.tier;
-              run = newRun(selected, 0x51ab1e);
-              puffs.length = bursts.length = 0;
+          else if (scene === 'lost') {
+            if (!slapped && run.endTimer > 0.9) {
+              slapped = true;
+              sfx.noise({ duration: 0.09, filterFreq: 900, filterTo: 200, volume: 0.3 });
+              sfx.tone({ freq: 110, slideTo: 60, duration: 0.1, type: 'sine', volume: 0.25 });
+            }
+            if (run.endTimer > 0.7) {
+              if (p1.wasPressed('left') || p1.wasPressed('right')) {
+                resultChoice = 1 - resultChoice;
+                scribble();
+              }
+              if (keys.wasPressed('KeyR')) start(run.tier);
+              else if (p1.wasPressed('action')) activate(resultChoice === 0 ? 'again' : 'tracks');
+              else if (keys.wasPressed('Escape')) toTitle('tracks');
             }
           }
         }
@@ -287,7 +402,7 @@ export function mount(el: HTMLElement): void {
     render() {
       view.draw({
         scene, run, save, selected, puffs, toasts, bursts, shake, titleTime,
-        muted: sfx.isMuted, steamMax: STEAM_MAX,
+        muted: sfx.isMuted, steamMax: STEAM_MAX, menu, menuIndex, menuTime, resultChoice, hover,
       });
     },
   });
@@ -315,6 +430,8 @@ export function mount(el: HTMLElement): void {
 
   cleanup = () => {
     loop.stop();
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerdown', onDown);
     keys.dispose();
     sfx.dispose();
     clearHooks();
