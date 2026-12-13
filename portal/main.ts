@@ -138,7 +138,7 @@ function logEntryHtml(entry: BuildLogEntry): string {
   return `<article class="log-entry" data-slug="${esc(entry.slug)}" style="--cat: ${color}">
     <header>
       <h3>${title}</h3>
-      ${game ? `<span class="cat-chip">${iconSvg(game.category, 'icon icon-sm')}${esc(game.category)}</span>` : entry.slug === 'portal' ? '<span class="cat-chip">This portal</span>' : entry.slug === 'scaffold' ? '<span class="cat-chip">Scaffold</span>' : ''}
+      ${game ? `<span class="cat-chip">${iconSvg(game.category, 'icon icon-sm')}${esc(game.category)}</span>` : entry.slug === 'portal' ? '<span class="cat-chip">This portal</span>' : entry.slug === 'scaffold' ? '<span class="cat-chip">Scaffold</span>' : entry.slug.startsWith('art-round') ? '<span class="cat-chip">Art overhaul</span>' : ''}
     </header>
     <dl class="facts">
       <div><dt>Wall-clock</dt><dd data-field="wallClock">${formatMinutes(entry.wallClockMinutes)}</dd></div>
@@ -175,10 +175,15 @@ function renderAbout(): void {
       Below is the build log for every piece: the exact prompt, how long the thread ran, how often a human had to
       step in, which model did the work, and the pull request where you can read every line it wrote.
     </p>
+    <p>
+      After launch, the art did not hold up: the person who commissioned the arcade called it AI slop, twice. The art and menus of
+      every game and the front page were then redrawn over three more rounds. Those rounds are logged at the end,
+      with the person's own words as their prompt; the games' rules and levels are still the ones that launched.
+    </p>
   </section>
   <section class="stats" aria-label="Build totals">
     <div class="stat"><span class="stat-value" data-stat="entries">${log.length}</span><span class="stat-label">${log.length === 1 ? 'build logged' : 'builds logged'}</span></div>
-    <div class="stat"><span class="stat-value" data-stat="minutes">${formatMinutes(totalMinutes)}</span><span class="stat-label">total thread time</span></div>
+    <div class="stat"><span class="stat-value" data-stat="minutes">${formatMinutes(totalMinutes)}</span><span class="stat-label">total logged wall-clock</span></div>
     <div class="stat"><span class="stat-value" data-stat="interventions">${interventions}</span><span class="stat-label">human interventions</span></div>
     <div class="stat"><span class="stat-value" data-stat="models">${models.length}</span><span class="stat-label">${models.length === 1 ? 'model' : 'models'}</span></div>
   </section>
@@ -194,8 +199,8 @@ function renderAbout(): void {
   <section class="fine-print">
     <h2>How the numbers are counted</h2>
     <ul>
-      <li><strong>Wall-clock</strong>: minutes from the moment the thread was created to the moment its pull request was merged, so it includes review rounds, CI and rebases after sibling games merged. The threads ran in parallel, so the total above is summed thread time, not elapsed time.</li>
-      <li><strong>Human interventions</strong>: messages a person sent into that thread; the coordinating agent does not count.</li>
+      <li><strong>Wall-clock</strong>: for a launch build, minutes from the moment the thread was created to the moment its pull request was merged, so it includes review rounds, CI and rebases after sibling games merged. For an art-overhaul round, minutes from its first thread being created to its last pull request merging (round 2: to the moment it was stopped); round 3 includes about 17 hours of waiting overnight for approval. The launch threads ran in parallel, so the total above is summed time, not elapsed time.</li>
+      <li><strong>Human interventions</strong>: for a launch build, messages a person sent into that thread; the coordinating agent does not count. For an art-overhaul round, the messages the person sent to the coordinating agent that started, redirected or approved the round. No person sent a message into any build thread.</li>
       <li><strong>Plays</strong> on the front page are counted in this browser's local storage only. Nothing is sent anywhere.</li>
     </ul>
   </section>

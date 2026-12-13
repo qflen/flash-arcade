@@ -13,7 +13,7 @@
     "category": "Puzzle",
     "description": "Tilt the tray and every jelly slides; blobs that collide mix their paint. Fill each ring with the right colour across 30 levels, and keep out of the mud.",
     "players": 1,
-    "thumbCrop": { "x": 0.05, "y": 0.013, "size": 0.8 }
+    "thumbCrop": { "x": 0.1975, "y": 0.0133, "size": 0.667 }
   },
   {
     "slug": "puffball-pitch",
