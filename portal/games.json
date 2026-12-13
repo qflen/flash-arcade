@@ -54,6 +54,7 @@
     "title": "Ember Errand",
     "category": "Puzzle",
     "description": "Cut cords and shatter ice to steer the last warm ember through the snowy Frostwood into 25 cold braziers, with springy fungus, steam vents and meltwater in the way.",
-    "players": 1
+    "players": 1,
+    "thumbCrop": { "x": 0.262, "y": 0.05, "size": 0.833 }
   }
 ]

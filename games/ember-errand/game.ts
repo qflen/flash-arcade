@@ -805,7 +805,7 @@ export function mount(el: HTMLElement): void {
   function drawWorld(): void {
     const def = world.def;
     const showEmber = scene !== 'won' && !(scene === 'lost' && world.loseReason === 'water');
-    if (showEmber) drawGlow(ctx, world.ember.x, world.ember.y, 125);
+    if (showEmber) drawGlow(ctx, world.ember.x, world.ember.y, 160);
     (def.pools ?? []).forEach((z, i) => drawPoolSurface(ctx, z, frame, levelIndex * 60 + i));
 
     const list = scene === 'playing' && !demo ? targets() : [];

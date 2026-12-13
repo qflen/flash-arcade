@@ -176,9 +176,9 @@ export function grain(ctx: Ctx, x: number, y: number, w: number, h: number, alph
 }
 
 /** The Flash Drop Shadow filter: 3-4 px down-right, soft, 25 %. */
-export function withShadow(ctx: Ctx, fn: () => void, dist = 3.5, blur = 4, alpha = 0.25): void {
+export function withShadow(ctx: Ctx, fn: () => void, dist = 3.5, blur = 4, alpha = 0.34): void {
   ctx.save();
-  ctx.shadowColor = `rgba(30,36,48,${alpha})`;
+  ctx.shadowColor = `rgba(24,32,48,${alpha})`;
   ctx.shadowBlur = blur;
   ctx.shadowOffsetX = dist * 0.8;
   ctx.shadowOffsetY = dist;

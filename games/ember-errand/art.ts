@@ -158,10 +158,101 @@ export function paperFox(ctx: Ctx, x: number, y: number, s: number, flip = false
   ctx.restore();
 }
 
+/** A small felt pine (one tier) for the far treeline. */
+function feltPine(ctx: Ctx, x: number, y: number, h: number, seed: number, color: string): void {
+  const q = rng(seed);
+  const w = h * (0.5 + q() * 0.15);
+  const pts = cutOutline([[x + (q() - 0.5) * 3, y - h], [x + w * 0.22, y - h * 0.55], [x + w / 2, y], [x - w / 2, y + 1], [x - w * 0.2, y - h * 0.5]], seed, 0.8, 8);
+  paperPiece(ctx, pts, color, { grain: 0.9, shadow: 0.7, edge: 'rgba(255,255,255,0.1)' });
+  stitch(ctx, inset(pts, 3.5), 'rgba(226,220,190,0.7)', true, [2.5, 2.5], 0.8);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(x - w * 0.12, y - h * 0.5, w * 0.14, 2, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A cut-paper cabin with a snowy roof, a felt door and one warm window. */
+export function paperCabin(ctx: Ctx, x: number, y: number, s: number, seed: number): void {
+  const q = rng(seed * 13 + 5);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  const wall = q() < 0.5 ? '#8a6a52' : '#7a5a46';
+  paperPiece(ctx, cutOutline([[16, -56], [24, -56], [24, -38], [16, -38]], seed + 1, 0.4, 6), '#6d5a4c', { grain: 0.8, shadow: 0.6 });
+  paperPiece(ctx, cutOutline([[-28, -30], [28, -30], [28, 0], [-28, 0]], seed + 2, 0.7, 10), wall, { grain: 1, shadow: 1 });
+  ctx.strokeStyle = 'rgba(40,24,14,0.35)';
+  ctx.lineWidth = 0.8;
+  for (let yy = -24; yy < 0; yy += 6) {
+    ctx.beginPath();
+    ctx.moveTo(-27, yy);
+    ctx.lineTo(27, yy + (q() - 0.5));
+    ctx.stroke();
+  }
+  paperPiece(ctx, cutOutline([[-36, -28], [0, -54], [36, -28], [30, -24], [0, -46], [-30, -24]], seed + 3, 0.8, 10), '#5e4536', { grain: 1, shadow: 0.9 });
+  paperPiece(ctx, cutOutline([[-38, -29], [0, -57], [38, -29], [33, -26], [16, -36], [8, -33], [0, -48], [-12, -38], [-33, -26]], seed + 4, 0.8, 10), '#ffffff', { grain: 0.3, shadow: 0.6, edge: 'rgba(160,180,200,0.6)' });
+  paperPiece(ctx, cutOutline([[-20, -22], [-8, -22], [-8, -10], [-20, -10]], seed + 5, 0.3, 6), '#ffd25a', { grain: 0.4, shadow: 0.3 });
+  ctx.strokeStyle = '#5e4536';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-14, -22);
+  ctx.lineTo(-14, -10);
+  ctx.moveTo(-20, -16);
+  ctx.lineTo(-8, -16);
+  ctx.stroke();
+  const glow = ctx.createRadialGradient(-14, -16, 2, -14, -16, 26);
+  glow.addColorStop(0, 'rgba(255,190,100,0.35)');
+  glow.addColorStop(1, 'rgba(255,190,100,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-40, -42, 52, 52);
+  paperPiece(ctx, cutOutline([[6, -20], [18, -20], [18, 0], [6, 0]], seed + 6, 0.3, 6), INK.pine, { grain: 1, shadow: 0.4 });
+  stitch(ctx, [[8, -18], [16, -18], [16, -2], [8, -2]], 'rgba(230,220,190,0.8)', true, [2, 2], 0.7);
+  ctx.restore();
+}
+
+/** A sagging twine of paper pennants pinned across a corner of the sheet. */
+export function bunting(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, seed: number): void {
+  const q = rng(seed * 7 + 1);
+  const sag = 34 + q() * 16;
+  const at = (t: number): Pt => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * sag];
+  ctx.strokeStyle = 'rgba(30,30,40,0.18)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const [x, y] = at(i / 20);
+    if (i) ctx.lineTo(x + 1.5, y + 2);
+    else ctx.moveTo(x + 1.5, y + 2);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#8c7a62';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const [x, y] = at(i / 20);
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  const cols = ['#e9d9a6', '#5f82a0', '#f6f0de', '#3f7a5e', '#d9b45a'];
+  const n = 9;
+  for (let i = 1; i < n; i++) {
+    const [ax, ay] = at((i - 0.32) / n);
+    const [bx, by] = at((i + 0.32) / n);
+    const mx = (ax + bx) / 2 + (q() - 0.5) * 3;
+    const my = (ay + by) / 2 + 24 + q() * 4;
+    paperPiece(ctx, cutOutline([[ax, ay], [bx, by], [mx, my]], seed * 31 + i, 0.4, 8), cols[(i + seed) % cols.length], { grain: 0.9, shadow: 0.8 });
+  }
+  if (x0 > 0) tack(ctx, x0, y0, 4.5);
+  if (x1 < WORLD_W) tack(ctx, x1, y1, 4.5);
+}
+
 /** The snowy sheet behind a level: watercolour sky, one layer of paper hills, felt trees, details. */
-export function paintSheet(ctx: Ctx, _def: LevelDef, index: number, total: number): void {
+export function paintSheet(ctx: Ctx, def: LevelDef, index: number, total: number): void {
   const q = rng(index * 97 + 13);
-  ctx.fillStyle = INK.paper;
+  const sky = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  sky.addColorStop(0, '#9db7cc');
+  sky.addColorStop(0.55, '#dfe7ec');
+  sky.addColorStop(1, INK.paper);
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   for (let band = 0; band < 3; band++) {
@@ -172,31 +263,59 @@ export function paintSheet(ctx: Ctx, _def: LevelDef, index: number, total: numbe
     p.lineTo(WORLD_W + 20, top);
     for (let x = WORLD_W + 20; x >= -20; x -= 30) p.lineTo(x, bottom + Math.sin(x * 0.012 + band * 2 + index) * 22 + (q() - 0.5) * 10);
     p.closePath();
-    wash(ctx, p, band === 0 ? INK.washDeep : INK.wash, index * 7 + band, band === 0 ? 0.4 : 0.3);
+    wash(ctx, p, band === 0 ? '#5f82a0' : INK.washDeep, index * 7 + band, band === 0 ? 0.42 : 0.26);
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const bloom = new Path2D();
     const bx = q() * WORLD_W;
-    const by = 40 + q() * 220;
-    const pts = blob(60 + q() * 90, 26 + q() * 30, index * 11 + i, 0.3, 12);
+    const by = 40 + q() * 240;
+    const pts = blob(60 + q() * 90, 26 + q() * 30, index * 11 + i, 0.12, 26);
     bloom.moveTo(bx + pts[0][0], by + pts[0][1]);
     for (const [px, py] of pts) bloom.lineTo(bx + px, by + py);
     bloom.closePath();
-    wash(ctx, bloom, i % 2 ? INK.washDeep : '#b7c9d6', index * 3 + i + 40, 0.2);
+    wash(ctx, bloom, i % 2 ? '#56789a' : '#c3d3df', index * 3 + i + 40, i % 2 ? 0.22 : 0.4);
   }
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     const x = q() * WORLD_W;
     const y = 30 + q() * 160;
     const g = ctx.createRadialGradient(x, y, 0, x, y, 40 + q() * 60);
-    g.addColorStop(0, 'rgba(255,255,255,0.35)');
+    g.addColorStop(0, 'rgba(255,255,255,0.32)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - 110, y - 110, 220, 220);
   }
 
-  const hill = hillLine(-20, WORLD_W + 20, 430 + q() * 30, 26, index * 3 + 1);
+  // far hill with a felt treeline and, on some sheets, a paper cabin or a little village
+  const far = hillLine(-20, WORLD_W + 20, 372 + q() * 24, 22, index * 7 + 4);
+  const farY = (x: number) => far[Math.max(0, Math.min(far.length - 1, Math.round((x + 20) / 16)))][1];
+  const housing = index % 3;
+  const houseX = 120 + q() * (WORLD_W - 240);
+  for (let x = -10 + q() * 20; x < WORLD_W + 20; x += 34 + q() * 30) {
+    if (housing !== 1 && Math.abs(x - houseX) < 70) continue;
+    const h = 36 + q() * 34;
+    feltPine(ctx, x, farY(x) + 10, h, index * 41 + Math.round(x), q() < 0.5 ? '#3d6a59' : '#4c7a68');
+  }
+  paperPiece(ctx, [...far, [WORLD_W + 20, WORLD_H + 20], [-20, WORLD_H + 20]] as Pt[], '#c6d5e1', { grain: 1, shadow: 0.9 });
+  if (housing === 0) paperCabin(ctx, houseX, farY(houseX) + 6, 1, index);
+  else if (housing === 2) {
+    paperCabin(ctx, houseX - 34, farY(houseX - 34) + 8, 0.75, index + 1);
+    paperCabin(ctx, houseX + 10, farY(houseX + 10) + 4, 0.95, index + 2);
+    paperCabin(ctx, houseX + 52, farY(houseX + 52) + 9, 0.7, index + 3);
+  }
+
+  const hill = hillLine(-20, WORLD_W + 20, 440 + q() * 30, 26, index * 3 + 1);
   const hp = [...hill, [WORLD_W + 20, WORLD_H + 20], [-20, WORLD_H + 20]] as Pt[];
-  paperPiece(ctx, hp, '#b2c6d6', { grain: 1, shadow: 0.8 });
+  paperPiece(ctx, hp, '#9fb7cb', { grain: 1, shadow: 1 });
+
+  if (index % 2 === 0) {
+    const busy = (a: number, b: number) =>
+      (def.ropes ?? []).some(([x, y]) => x > a - 30 && x < b + 30 && y < 150) ||
+      [...(def.walls ?? []), ...(def.ice ?? [])].some(([x, y, w, h]) => x + w / 2 > a && x - w / 2 < b && y - h / 2 < 120);
+    const len = 320 + q() * 60;
+    const lift = q() * 20;
+    const opts = [-10, WORLD_W - len + 10].filter((x0) => !busy(x0, x0 + len));
+    if (opts.length) bunting(ctx, opts[0], 22 + lift, opts[0] + len, 34 + lift, index);
+  }
 
   const trees = 2 + Math.floor(q() * 3);
   const spots: number[] = [];
@@ -270,14 +389,14 @@ export function paintWall(ctx: Ctx, s: Solid, seed: number): void {
     ctx.stroke();
   } else {
     const pts = cutRect(s.w, s.h, seed, 1.6);
-    paperPiece(ctx, pts, '#9fb1bf', { grain: 1, shadow: 1.2 });
+    paperPiece(ctx, pts, '#8c9eac', { grain: 1, shadow: 1.3 });
     const strata = Math.max(1, Math.floor(s.h / 36));
     for (let i = 0; i < strata; i++) {
       const y0 = -s.h / 2 + ((i + 0.55) * s.h) / (strata + 0.4);
       const pts2: Pt[] = [];
       for (let x = -s.w / 2 + 2; x <= s.w / 2 - 2; x += 9) pts2.push([x, y0 + (q() - 0.5) * 3 + Math.sin(x * 0.08 + i) * 2]);
       pts2.push([s.w / 2 - 2, s.h / 2 - 2], [-s.w / 2 + 2, s.h / 2 - 2]);
-      paperPiece(ctx, pts2, i % 2 ? '#8ea2b2' : '#a9bac7', { grain: 0.9, shadow: 0.5, edge: 'rgba(255,255,255,0.5)' });
+      paperPiece(ctx, pts2, i % 2 ? '#7a8d9c' : '#9aa9b5', { grain: 0.9, shadow: 0.6, edge: 'rgba(255,255,255,0.5)' });
     }
     ctx.strokeStyle = 'rgba(60,75,90,0.28)';
     ctx.lineWidth = 0.9;
@@ -777,9 +896,9 @@ export function getEmberSprites(): EmberSprites {
   const glow = canvas(256, 256);
   const gg = glow.getContext('2d')!;
   const rad = gg.createRadialGradient(128, 128, 6, 128, 128, 128);
-  rad.addColorStop(0, 'rgba(255,176,96,0.62)');
-  rad.addColorStop(0.35, 'rgba(255,176,96,0.28)');
-  rad.addColorStop(0.7, 'rgba(255,190,120,0.08)');
+  rad.addColorStop(0, 'rgba(255,160,70,0.7)');
+  rad.addColorStop(0.35, 'rgba(255,165,80,0.34)');
+  rad.addColorStop(0.7, 'rgba(255,180,110,0.1)');
   rad.addColorStop(1, 'rgba(255,190,120,0)');
   gg.fillStyle = rad;
   gg.fillRect(0, 0, 256, 256);
