@@ -1,32 +1,18 @@
-# flash-arcade
-Original Flash-era browser games, built by parallel Capy agents.
+# Flash Arcade
 
-Live: https://qflen.github.io/flash-arcade/
+Work against `v2`. The frozen first release is tagged `v1-final`. The Pages
+deployment workflow still runs only on `main`.
 
-Vite + TypeScript, plain Canvas 2D, WebAudio. No game engine, no external assets, no runtime
-network calls.
+Use Node 24 and `npm ci`. Run `npm run dev` for `/flash-arcade/` and
+`npm run worker` in another terminal for local Wrangler on port 8787.
+Restart Wrangler when adding or removing a game.
 
-## Develop
+Run `npm run test:install` once, then `npm run check` (with ports 4173 and
+8787 free). This typechecks browser and Worker separately, runs Node tests,
+builds static Pages output in `dist/`, bundles the Worker without deploying,
+and runs Chromium against the static preview and local Durable Objects.
+`npm test` alone uses the last client build.
 
-Requires Node 20.19+ (CI uses Node 24).
-
-```sh
-npm install
-npm run dev            # http://localhost:5173/flash-arcade/ (portal), /flash-arcade/<slug>/ (games)
-npm run typecheck      # tsc --noEmit over portal, games, shared, tests
-npm run build          # dist/: portal at the root, each game at /<slug>/, base /flash-arcade/
-npm run preview        # serve dist/ at http://localhost:4173/flash-arcade/
-npm run test:install   # once: Playwright Chromium
-npm test               # Playwright against the built site (run build first)
-npm run check          # typecheck + build + test, the same as CI
-```
-
-Screenshots from tests are written to `screenshots/`.
-
-## Where things live
-
-- [`games/README.md`](games/README.md): adding a game, the `mount(el)` / `unmount()` contract.
-- [`shared/README.md`](shared/README.md): input, audio, save, loop and test-harness helpers.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md): `portal/games.json` and `portal/build-log.json` schemas, lanes, CI.
-
-Pull requests run typecheck, build and Playwright; merges to `main` deploy to GitHub Pages.
+See [games](games/README.md) for the game entry points. Unit tests live in
+`tests/**/*.test.ts` (Node's native TypeScript, use explicit `.ts` imports);
+Playwright picks up `tests/**/*.spec.ts`.

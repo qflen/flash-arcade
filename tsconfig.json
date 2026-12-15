@@ -9,14 +9,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true,
-    "paths": {
-      "@shared/*": ["./shared/*"]
-    }
+    "noEmit": true
   },
-  "include": ["portal", "games", "shared", "tests", "vite.config.ts", "playwright.config.ts"]
+  "include": ["portal", "games", "net", "tools", "tests", "vite.config.ts", "playwright.config.ts"]
 }

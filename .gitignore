@@ -6,3 +6,7 @@ playwright-report/
 .vite/
 *.log
 .DS_Store
+.wrangler/
+.dev.vars*
+.env*
+server/catalog.generated.ts
