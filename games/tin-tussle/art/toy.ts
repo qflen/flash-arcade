@@ -23,12 +23,42 @@ export const PAINTS: Record<string, Paint> = {
     panel: ['#ffe3f2', '#f7aed4', '#cf6aa4'],
     hull: '#2c2028',
   },
+  tin: {
+    ink: ['#f2f0e7', '#cdcabf', '#a5a299', '#7c7972', '#565349'],
+    panel: ['#efece1', '#cbc7ba', '#a6a295'],
+    hull: '#3d3b34',
+  },
   moss: {
     ink: ['#eafbc8', '#b8dc70', '#79a83f', '#4a6f2e', '#27381c'],
     panel: ['#f2ffd8', '#c9e687', '#8fb552'],
     hull: '#262b20',
   },
 };
+
+const bounds = new Map<string, { x: number; y: number; w: number; h: number }>();
+
+/** The drawn extent of a toy at scale 1, measured once from its own pixels. */
+export function toyBounds(paint: Paint, flip = false) {
+  const key = `${paint.hull}:${flip}`;
+  const cached = bounds.get(key);
+  if (cached) return cached;
+  const size = 460;
+  const image = layer(size * 2, size * 2, () => at(size, size, 1, 0, () => tinToy(paint, flip)));
+  const data = image.getContext('2d')!.getImageData(0, 0, size * 2, size * 2).data;
+  let minX = size * 2, minY = size * 2, maxX = 0, maxY = 0;
+  for (let y = 0; y < size * 2; y++) {
+    for (let x = 0; x < size * 2; x++) {
+      if (data[(y * size * 2 + x) * 4 + 3] < 24) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  const box = { x: minX - size, y: minY - size, w: maxX - minX + 1, h: maxY - minY + 1 };
+  bounds.set(key, box);
+  return box;
+}
 
 export function winder(x: number, y: number, s = 1, a = 0) {
   at(x, y, s, a, () => {

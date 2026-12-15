@@ -208,3 +208,49 @@ test('a CPU warmup hands off to the queued Quickplay match', async ({ browser, p
     await guest.close();
   }
 });
+
+test('the blue toy stays readable against the walls and the rug', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto(url + '?mode=solo&rarity=hard');
+  await click(page, 'hard');
+  await expect.poll(async () => (await read(page)).screen, { timeout: 20_000 }).toBe('match');
+  const seen: number[] = [];
+  const turns = ['w', 'd', 'w', 'a', 's', 'd'];
+  for (let i = 0; i < 40 && seen.length < 24; i++) {
+    const turn = turns[i % turns.length];
+    await page.keyboard.down(turn);
+    await page.waitForTimeout(240);
+    await page.keyboard.up(turn);
+    if (i % 3 === 1) {
+      await page.keyboard.down(' ');
+      await page.waitForTimeout(40);
+      await page.keyboard.up(' ');
+    }
+    const measured = await page.evaluate((selector) => {
+      const canvas = document.querySelector<HTMLCanvasElement & { tint: { state: State | null; screen: string } }>(selector)!;
+      const state = canvas.tint.state;
+      if (!state || canvas.tint.screen !== 'match' || state.wait > 0 || state.age < 60) return null;
+      const ctx = canvas.getContext('2d')!;
+      const scale = canvas.width / 960;
+      const fin = state.tanks[1];
+      const sample = (x: number, y: number) => {
+        const d = ctx.getImageData(Math.round(x * scale) - 2, Math.round(y * scale) - 2, 4, 4).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        return sum / (d.length / 4);
+      };
+      const hull: number[] = [];
+      for (let a = 0; a < 8; a++) hull.push(sample(fin.x - Math.cos(a * 1.4) * 5, fin.y - Math.sin(a * 1.4) * 5));
+      const ring: number[] = [];
+      for (let a = 0; a < 8; a++) ring.push(sample(fin.x + Math.cos(a * 1.4) * 26, fin.y + Math.sin(a * 1.4) * 26));
+      const mean = (v: number[]) => v.reduce((n, x) => n + x, 0) / v.length;
+      return Math.abs(mean(hull) - mean(ring));
+    }, stage);
+    if (measured !== null) seen.push(measured);
+  }
+  expect(seen.length).toBeGreaterThanOrEqual(12);
+  const sorted = [...seen].sort((a, b) => a - b);
+  const solid = sorted.filter((v) => v > 12).length;
+  expect(solid / sorted.length).toBeGreaterThan(0.8);
+  expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThan(20);
+});

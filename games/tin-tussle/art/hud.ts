@@ -1,7 +1,7 @@
 import { at, cream, crimp, c, deep, dot, ink, layer, line, path, rect, red, resetSeed, screen, v, wear } from './pen';
 import { drum, toggle } from './lid';
 import { letters, lettersWidth } from './letters';
-import { PAINTS } from './toy';
+import { PAINTS, type Paint } from './toy';
 
 export type HudTargets = { pause: Box; sound: Box };
 type Box = { x: number; y: number; w: number; h: number };
@@ -40,11 +40,11 @@ function tally(x: number, y: number, filled: boolean) {
 
 const plates = new Map<string, HTMLCanvasElement>();
 
-export function drawHud(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean): HudTargets {
-  const key = `${round}|${scores[0]}|${scores[1]}|${local}|${muted}|${target}`;
+export function drawHud(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean, skins: [Paint, Paint] = [PAINTS.tiger, PAINTS.shark]): HudTargets {
+  const key = `${round}|${scores[0]}|${scores[1]}|${local}|${muted}|${target}|${skins[0].hull}${skins[1].hull}`;
   let plate = plates.get(key);
   if (!plate) {
-    plate = layer(964, bar + 8, () => at(0, lift, 1, 0, () => hudArt(round, scores, target, local, muted)));
+    plate = layer(964, bar + 8, () => at(0, lift, 1, 0, () => hudArt(round, scores, target, local, muted, skins)));
     if (plates.size > 24) plates.delete(plates.keys().next().value!);
     plates.set(key, plate);
   }
@@ -55,7 +55,7 @@ export function drawHud(round: number, scores: [number, number], target: number,
   };
 }
 
-function hudArt(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean) {
+function hudArt(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean, skins: [Paint, Paint]) {
   resetSeed(90210);
   rect(-2, 0, 964, bar + 8, v(0, bar + 8, '#d4ccb4', '#96917f', '#625f55'), 0, ink, 2);
   rect(-2, 0, 964, bar, v(0, bar, '#f4e7c1', '#e8d6ab', '#d8c08d'), 0, ink, 2);
@@ -65,7 +65,7 @@ function hudArt(round: number, scores: [number, number], target: number, local: 
   line('M897 6 V46', '#c0a877', 1.2);
 
   for (const seat of [0, 1] as const) {
-    const p = seat ? PAINTS.shark : PAINTS.tiger;
+    const p = skins[seat];
     const label = seat ? 'FIN' : 'TIG';
     const w = lettersWidth(label, capName, { track: 10 });
     const x = seat ? axis * 2 - nameX - w : nameX;

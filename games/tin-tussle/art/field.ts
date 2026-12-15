@@ -90,20 +90,21 @@ export function ball(x: number, y: number, a: number, blue: boolean, len = 30) {
   });
 }
 
-/** A crimped bottle cap, the pickup of the toy shelf. */
-export function pickup(x: number, y: number, kind: 'spring' | 'magnet', bob: number) {
-  at(x, y + bob, 1, kind === 'magnet' ? -0.17 : 0.18, () => {
-    shade(4, 1, 4, '#19192c99', () => star(0, 0, 18, v(-18, 36, ...chrome), ink, 1.8, 0.1, 12, 0.91));
-    dot(0, 0, 14, kind === 'magnet' ? '#9c3073' : '#348a59', ink, 1.6);
-    if (kind === 'magnet') {
-      line('M-6 -7 L-6 2 C-6 11 6 11 6 2 L6 -7', ink, 8);
-      line('M-6 -7 L-6 2 C-6 11 6 11 6 2 L6 -7', '#ff5050', 5.2);
-      for (const i of [-1, 1]) rect(6 * i - 2.6, -9, 5.2, 6, cream, 0);
+/** What the toy shelf leaves on the floor: a spare spring, or a drop of oil for the works. */
+export function pickup(x: number, y: number, kind: 'spring' | 'oil', bob: number) {
+  at(x, y + bob, 1, kind === 'oil' ? -0.17 : 0.18, () => {
+    shade(4, 1, 4, '#19192c99', () => star(0, 0, 20, v(-20, 40, ...chrome), ink, 1.8, 0.1, 12, 0.91));
+    dot(0, 0, 15.5, kind === 'oil' ? '#c9a24a' : '#3d9a61', ink, 1.6);
+    if (kind === 'oil') {
+      rect(-5.5, -6, 11, 11, v(-6, 5, '#f6efd0', '#cdbf94'), 1.4, ink, 1.4);
+      at(8, -7, 1, -0.85, () => rect(-1.4, -5, 2.8, 10, ink, 0.6));
+      dot(13.5, -12, 3.4, '#2e6f8f', ink, 1);
+      line('M-5.5 -1.6 H5.5', '#8a7c56', 1);
     } else {
       line('M-6 10 L6 6 L-6 3 L6 0 L-6 -3 L6 -6 L-6 -10', ink, 5);
       line('M-6 10 L6 6 L-6 3 L6 0 L-6 -3 L6 -6 L-6 -10', cream, 2.4);
     }
-    star(12, -12, 7, '#ffffff', null, 1, 0, 4, 0.25);
+    star(13, -13, 7, '#ffffff', null, 1, 0, 4, 0.25);
   });
 }
 
