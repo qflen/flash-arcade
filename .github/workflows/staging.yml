@@ -1,0 +1,47 @@
+name: Deploy v2 staging
+
+on:
+  push:
+    branches: [v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flash-arcade-v2-staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:staging
+      - name: Deploy Worker and static client together
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deploy.jsonl
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID secret}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token secret}"
+          npm run deploy:staging
+      - name: Check the portal and presence service
+        run: |
+          site=$(jq -er 'select(.type == "deploy") | .targets[] | select(test("^https://flash-arcade-v2-staging\\.[a-z0-9-]+\\.workers\\.dev/?$"))' "$RUNNER_TEMP/deploy.jsonl")
+          site=${site%/}
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$site/" -o "$RUNNER_TEMP/site.html"
+          cmp dist-staging/index.html "$RUNNER_TEMP/site.html"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$site/presence" |
+            jq -e '(.total | type == "number") and (.games | type == "object")'
+          echo "[Open staging]($site/)" >> "$GITHUB_STEP_SUMMARY"

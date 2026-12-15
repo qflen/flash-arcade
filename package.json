@@ -12,6 +12,8 @@
     "generate": "node tools/generate.ts",
     "worker": "npm run generate && wrangler dev --local --config server/wrangler.jsonc --ip 127.0.0.1 --port 8787 --var DEV:true",
     "build": "npm run generate && vite build && wrangler deploy --dry-run --config server/wrangler.jsonc",
+    "build:staging": "npm run generate && vite build --mode staging --outDir dist-staging",
+    "deploy:staging": "wrangler deploy --config server/wrangler.jsonc --name flash-arcade-v2-staging --assets dist-staging",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "npm run generate && tsc && tsc -p server",
     "test:unit": "node --test \"tests/**/*.test.ts\"",
