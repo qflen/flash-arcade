@@ -1,0 +1,5 @@
+export { MatchShard } from './match-shard.ts';
+
+export default {
+  fetch: () => new Response(null, { status: 404 }),
+} satisfies ExportedHandler;

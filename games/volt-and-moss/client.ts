@@ -167,7 +167,7 @@ export const mount: Mount = (canvas, game, launch) => {
     const reconnect = phase === 'reconnecting' || phase === 'opponent-disconnected';
     const id = left ? 'partner-left' : finished ? 'rematch' : host ? 'party' : 'quickplay';
     const heading = host ? 'PARTY' : search ? 'QUICKPLAY' : finished ? status.result === 'won' ? 'LEVEL CLEAR' : 'ROUND OVER' :
-      left ? phase === 'error' ? 'LINK FAILED' : 'PARTNER LEFT' : reconnect ? 'LINK LOST' : 'CONNECTING';
+      left ? status.restartAt ? 'SERVER RESTARTED' : phase === 'error' ? 'LINK FAILED' : 'PARTNER LEFT' : reconnect ? 'LINK LOST' : 'CONNECTING';
     instrument(a, id, active, heading, left ? -0.91 : finished ? 0.77 : host ? -0.51 : 0.28);
     if (host && status.link) {
       invite(a, status.link, copied);
@@ -180,7 +180,7 @@ export const mount: Mount = (canvas, game, launch) => {
       }
       back('CANCEL', home);
     } else if (left) {
-      a.type(phase === 'error' ? 'Could not connect. Check the invitation or try again.' :
+      a.type(status.restartAt ? 'Start a new match or play solo.' : phase === 'error' ? 'Could not connect. Check the invitation or try again.' :
         'Keep going solo or find a new partner.', 480, 384, 24);
       button('FIND PARTNER', 349, 444, 278, 54, () => online({ mode: 'quickplay' }), true, 23);
       button('GO SOLO', 630, 444, 214, 54, () => {
@@ -191,12 +191,12 @@ export const mount: Mount = (canvas, game, launch) => {
       back('MAIN MENU', home);
     } else if (finished) {
       if (status.result === 'won') ranks(a, world, 335);
-      const text = status.voted ? 'Waiting for your partner…' : status.opponentVoted ?
+      const text = status.restartAt ? 'Server restarting. Start a new match.' : status.voted ? 'Waiting for your partner…' : status.opponentVoted ?
         `${names[1 - active]} wants a rematch!` : status.result === 'won' ? 'Play another round?' :
           `${status.forfeitedBy === active ? 'You' : 'Your partner'} ended the round.`;
       a.type(text, 480, 385, 25);
-      if (!status.voted) button('REMATCH', 361, 445, 218, 53, () => session?.rematch());
-      button('LEAVE', status.voted ? 480 : 610, 445, 194, 53, home, false);
+      if (!status.voted && !status.restartAt) button('REMATCH', 361, 445, 218, 53, () => session?.rematch());
+      button('LEAVE', status.voted || status.restartAt ? 480 : 610, 445, 194, 53, home, false);
     } else {
       const waiting = world.phase === 'choose';
       a.type(reconnect ? 'Reconnecting…' : waiting ? 'Your partner is choosing a level…' : 'Joining the circuit…', 480, 387, 25);

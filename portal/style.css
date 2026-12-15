@@ -145,6 +145,16 @@ a:hover, a:focus-visible { color: #ffed35; }
   font-size: 22px;
 }
 .stage canvas { width: 100%; height: 100%; display: block; }
+.restart {
+  position: absolute;
+  top: calc(100% + 8px);
+  padding: 5px 12px;
+  border: 1px solid #a79bbd;
+  color: #ffed35;
+  background: #290955;
+  font-size: 13px;
+}
+.restart a { color: white; margin-left: 15px; }
 .rail {
   position: absolute;
   top: -22px;

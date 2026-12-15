@@ -46,6 +46,9 @@ jobs:
       - name: Playwright with local Workers and Durable Objects
         run: npm test
 
+      - name: Multi-worker release cutover
+        run: npm run test:cutover
+
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7

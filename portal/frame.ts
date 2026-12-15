@@ -33,6 +33,30 @@ function modeLinks(game: Game) {
   return nav;
 }
 
+function restartNotice(stage: HTMLElement, game: Game) {
+  const notice = element('div', 'restart');
+  const label = element('strong');
+  const lobby = element('a', '', 'Back to game menu');
+  lobby.href = `${base}games/${game.slug}/`;
+  notice.append(label, lobby);
+  let timer: number | undefined;
+  window.addEventListener('arcade-restart', event => {
+    clearInterval(timer);
+    const deadline = (event as CustomEvent<number>).detail;
+    if (!deadline) return notice.remove();
+    stage.append(notice);
+    function render() {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      label.textContent = left > 0
+        ? `Server restarting in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+        : 'Server restarted';
+      if (left <= 0) clearInterval(timer);
+    }
+    timer = window.setInterval(render, 1000);
+    render();
+  });
+}
+
 export async function showGame(root: HTMLElement, game: Game) {
   const back = element('a', 'back', 'All games');
   back.href = base;
@@ -69,6 +93,7 @@ export async function showGame(root: HTMLElement, game: Game) {
     canvas.height = game.height;
     canvas.setAttribute('aria-label', game.title);
     stage.replaceChildren(canvas);
+    restartNotice(stage, game);
     mount(canvas, game, launch);
   }
 
