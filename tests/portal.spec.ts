@@ -154,6 +154,22 @@ test('keyboard users travel the wall by arrow keys and leave a game for the rail
   await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'solo');
 });
 
+test('a resize keeps a keyboard user on the wall', async ({ page }) => {
+  await page.goto('./');
+  const tiles = page.locator('.wall .tile:not([aria-hidden])');
+  await expect(page.locator('.wall .tile')).toHaveCount(37);
+  await tiles.nth(3).focus();
+  const label = await page.evaluate(() => document.activeElement!.getAttribute('aria-label'));
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(label);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => document.activeElement!.classList.contains('tile'))).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.evaluate(() => document.activeElement!.classList.contains('tile'))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/games\//);
+});
+
 test('the real wall receives Worker counts and never publishes the multiplayer fixtures', async ({ page }, info) => {
   await page.unrouteAll();
   await page.goto('./');

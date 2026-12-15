@@ -230,6 +230,9 @@ export async function showWall(root: HTMLElement) {
   wall.append(...entries.map((entry) => entry.node), hub);
 
   const layout = () => {
+    const active = document.activeElement instanceof HTMLAnchorElement && wall.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     const plan = planWall(entries.reduce((sum, entry) => sum + (entry.anchor ? ANCHOR * ANCHOR : 1), 0), innerWidth, innerHeight);
     const plate = plan.cols < 9 ? { cols: 2, rows: 2 } : { cols: 3, rows: 2 };
     wall.style.setProperty('--cell', `${plan.cell}px`);
@@ -257,7 +260,7 @@ export async function showWall(root: HTMLElement) {
         + (seat.size > 1 ? ` / span ${seat.size} / span ${seat.size}` : '');
     }
     wall.append(hub);
-    /** The plate covers the last three columns of the last two rows; measure in cells, not pixels. */
+    /* Reordering re-appends the links, which blurs the focused one: put focus back, or on the first reachable icon. */
     const plateRow = plan.rows - plate.rows;
     const plateCol = plan.cols - plate.cols;
     for (const entry of entries) {
@@ -267,6 +270,11 @@ export async function showWall(root: HTMLElement) {
       entry.node.tabIndex = covered ? -1 : 0;
       if (covered) entry.node.setAttribute('aria-hidden', 'true');
       else entry.node.removeAttribute('aria-hidden');
+    }
+    if (active) {
+      const reachable = entries.some((entry) => entry.node === active && entry.node.tabIndex >= 0);
+      const target = reachable ? active : entries.find((entry) => entry.node.tabIndex >= 0)?.node;
+      if (target) target.focus({ preventScroll: true });
     }
     tip.classList.remove('visible');
   };
