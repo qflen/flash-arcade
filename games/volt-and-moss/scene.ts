@@ -1,4 +1,5 @@
 import { workshop, type Art } from './art.ts';
+import { view } from './settings.ts';
 import { inDoor, onPlate, seats, type State } from './sim/index.ts';
 import type { Seat } from '../../net/protocol/game.ts';
 import { levels, type Level } from './sim/levels.ts';
@@ -31,7 +32,7 @@ function pipes(a: Art, def: Level, power: number) {
       const out = y + 36, into = v === 60 ? v : v + 30;
       const lead = `M${x} ${y}V${out}H${elbow}V${into}H${u}V${v}`;
       const on = (power & bit) !== 0;
-      a.wire(lead, targets.length > 5 ? 3 : 5, on ? '#e5931f' : '#673934', on ? '#fff189' : '#ab7957');
+      a.wire(lead, targets.length > 5 ? 3 : 4, on ? '#a85f18' : '#5a3a33', on ? '#ffdf6a' : '#9c7050');
       a.screw(elbow, out, 0.73);
       a.screw(elbow, into, 0.73);
     }
@@ -41,61 +42,55 @@ function pipes(a: Art, def: Level, power: number) {
 function garden(a: Art, id: number) {
   a.glasshouse(true);
   for (const x of [36, 124, 914, 495, 857]) {
-    for (let i = 0; i < 5; i++) {
-      a.fern(x + i * 12, 564, 0.5 + i * 0.14, i * 0.36 - 0.8, ['#10212b', '#19353b', '#29504a'], null);
-    }
+    for (let i = 0; i < 4; i++) a.fern(x + i * 14, 566, 0.5 + i * 0.13, i * 0.36 - 0.8, ['#0f2b33', '#1b4245', '#2c6053'], null);
   }
   for (const x of [10, 932]) {
-    a.B(x, 38, 19, 560, '#64352a', a.ink, 2);
-    a.L([x + 6, 40, x + 6, 610], '#936445', 4);
+    a.B(x, 38, 19, 560, '#5c332a', a.ink, 2);
+    a.L([x + 6, 40, x + 6, 610], '#8b6043', 4);
     for (let y = 107; y < 596; y += 88) a.iron(x - 3, y, 25, 12);
   }
   a.lamp(270 + id * 14, 86, 0.78);
   a.lamp(716, 92, 0.82);
   a.lamp(125, id === 0 ? 340 : 247, 0.68);
-  a.grain(12);
 }
+
+const mass = ['#241a1b', '#101a22', '#16281f', '#220f18'];
 
 function foreground(a: Art, id: number) {
   const def = levels[id];
+  const chapter = Math.floor(id / 5);
   for (const [x, y, w, h] of def.decks) {
+    a.skirt(x - 1, y + (h ?? 25) - 2, w + 2, id < 5 ? 46 : 38, mass[chapter], chapter);
     if (id < 5) a.bridge(x, y, w, h ?? 25, h ? 'brick' : 'girder');
-    else ledge(a, Math.floor(id / 5), x, y, w, h ?? 25);
+    else ledge(a, chapter, x, y, w, h ?? 25);
   }
   for (const [x, y, w, safe] of def.hazards) {
     if (safe !== -1) a.trench(x, y, w, safe === 0);
     else {
-      a.B(x, y - 4, w, 26, a.V(y, 23, ['#745775', '#17101f', '#110e1d']), a.ink, 2);
-      for (let j = 12; j < w; j += 31) a.E(x + j, y + 2, 7, 5, '#21152e', '#a48fa1', 1);
-      a.stamp('TAR', x + w / 2, y + 10, 12, a.cream, 30, 1);
+      a.B(x, y - 4, w, 26, '#3d2a44', a.ink, 2);
+      for (let j = 12; j < w; j += 31) a.E(x + j, y + 2, 7, 5, '#241730', '#9c86a4', 1);
+      a.stamp('TAR', x + w / 2, y + 10, 12, a.cream, 30);
     }
   }
   def.exits.forEach(([x, y], seat) => a.door(x, y, !seat));
-  a.iron(0, 0, 960, 39);
-  for (const [x, w] of [[14, 235], [362, 144], [583, 175]]) a.B(x, 3, w, 33, '#131821', a.ink, 2, 3);
-  a.type(pad(id + 1), 40, 21, 22, '#ffcf5e');
-  a.stamp(def.name.toUpperCase(), 149, 20, 17, a.cream, Math.min(168, def.name.length * 13));
-  for (const j of seats) a.gem(602 + j * 86, 20, !j, 0.8, false);
-  a.toggle(810, 20, 'RETRY');
-  a.toggle(905, 20, 'MENU');
 }
 
 export function scenery(ctx: CanvasRenderingContext2D) {
   const a = workshop(ctx);
+  const settings = view();
   const heroes = seats.map(i => ['idle', 'jump'].map(pose => bake(80, 90, art => {
-    art.glow(40, 48, 40, i ? '#c4ff52' : '#56dfff', 0.45);
     if (i) art.moss(40, 51, 0.222, -0.03, pose);
     else art.volt(40, 51, 0.223, 0.035, pose);
   })));
-  const gems = seats.map(i => bake(54, 54, art => art.gem(27, 27, !i)));
+  const gems = seats.map(i => bake(54, 54, art => art.gem(27, 27, !i, 0.82)));
   const lamps = seats.map(i => bake(32, 32, art => art.lampEye(16, 16, i, 0.57)));
   const plates = [false, true].map(on => bake(72, 30, art => art.plate(36, 18, on)));
   const switches = [false, true].map(on => bake(62, 64, art => art.knife(31, 61, on)));
-  const arc = bake(14, 27, art => art.L([3, 24, 10, 12, 3, 15, 8, 3], '#a5ffff', 2));
+  const arc = bake(14, 27, art => art.L([3, 24, 10, 12, 3, 15, 8, 3], '#c9ffff', 2));
   const markers = seats.map(i => bake(20, 12, art => {
     art.poly([3, 2, 17, 2, 10, 9], i ? '#dafa52' : '#79fafa', art.ink, 2);
   }));
-  const shadow = bake(44, 10, art => art.E(22, 5, 19, 3, '#190d1baf'));
+  const shadow = bake(44, 10, art => art.E(22, 5, 19, 3, '#190d1bb0'));
   const box = bake(50, 50, art => art.crate(25, 47));
   const lift = bake(126, 620, art => art.lift(63, 580));
   const bursts = seats.map(() => ({ x: 0, y: 0, start: -1000, pickup: false, landed: -1000 }));
@@ -104,42 +99,24 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     if (!pickup) fx.landed = now;
     if (pickup || !fx.pickup || now - fx.start > 300) Object.assign(fx, { start: now, x, y, pickup });
   }
-  let level = -1, power = -1;
+  let level = -1, power = -1, tone = '';
   let back: HTMLCanvasElement, front: HTMLCanvasElement, room: HTMLCanvasElement;
-  let hud: HTMLCanvasElement;
-  let hudKey = '';
-  let banner: HTMLCanvasElement | undefined;
-  let reminder: HTMLCanvasElement | undefined;
-  let previousHint = '', previousControls = '';
-  function hints(text: string, controls: string) {
-    if (text !== previousHint) {
-      previousHint = text;
-      banner = text ? bake(750, 33, art => {
-        art.B(2, 2, 746, 29, '#15191ff2', '#907552', 1.5, 3);
-        art.type(text, 375, 17, 17, art.cream, 700, 'Arial', 709);
-      }) : undefined;
-    }
-    if (controls !== previousControls) {
-      previousControls = controls;
-      reminder = controls ? bake(394, 41, art => {
-        art.B(2, 2, 390, 37, '#161821db', '#93774f', 1.5, 3);
-        art.type(controls, 197, 21, 19);
-      }) : undefined;
-    }
-    if (banner) ctx.drawImage(banner, 105, 579);
-    if (reminder) ctx.drawImage(reminder, 283, 69);
+  function build(id: number) {
+    level = id;
+    tone = settings.quality;
+    back = bake(960, 616, art => id < 5 ? garden(art, id) : interior(art, id), true);
+    front = bake(960, 616, art => foreground(art, id));
+    room = document.createElement('canvas');
+    room.width = 960;
+    room.height = 616;
+    power = -1;
+  }
+  function warm() {
+    if (level < 0) build(0);
   }
   function draw(s: State, now: number, controlled: number) {
     const def = levels[s.level];
-    if (level !== s.level) {
-      level = s.level;
-      back = bake(960, 616, art => level < 5 ? garden(art, level) : interior(art, level), true);
-      front = bake(960, 616, art => foreground(art, level));
-      room = document.createElement('canvas');
-      room.width = 960;
-      room.height = 616;
-      power = -1;
-    }
+    if (level !== s.level || tone !== settings.quality) build(s.level);
     if (power !== s.power) {
       power = s.power;
       const buffer = room.getContext('2d', { alpha: false })!;
@@ -164,12 +141,12 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     for (const [x, y, bit, owner, feed = 0] of def.switches) {
       const on = !!(s.latch & bit);
       if (def.bridges?.some(([u, v, width]) => v === y && x >= u && x <= u + width)) {
-        a.B(x - 24, y - 51, 48, 53, '#211c28', '#797568', 2, 3);
+        a.B(x - 24, y - 51, 48, 53, '#221c28', '#7a7568', 2, 3);
       }
       ctx.drawImage(switches[+on], x - 31, y - 61);
       ctx.drawImage(lamps[+on], x - 16, y - 10);
       const markX = x + (on ? 14 : -14);
-      a.dot(markX, y - 34, 11, '#1b1d29', '#c78b56', 1.5);
+      a.dot(markX, y - 34, 11, '#1d1f2a', '#c78b56', 1.5);
       if (owner) a.brassleaf(markX, y - 34, 0.46, '#bdff62');
       else a.bolt(markX, y - 34, 0.54, '#7cffff');
       if (!on && s.heroes.some(h => h.y === y && Math.abs(h.x - x) <= 38)) {
@@ -186,19 +163,10 @@ export function scenery(ctx: CanvasRenderingContext2D) {
         ctx.drawImage(arc, u - 3, y - 22);
       }
     }
-    const key = `${clock(s.ticks)}:${s.heroes[0].gems}:${s.heroes[1].gems}:${level}`;
-    if (hudKey !== key) {
-      hudKey = key;
-      hud = bake(403, 39, art => {
-        art.segment(clock(s.ticks), 76, 19, 21);
-        for (const i of seats) art.type(`${count(s.heroes[i].gems)}/${def.gems[i].length}`, 279 + i * 86, 21, 19);
-      });
-    }
-    ctx.drawImage(hud, 358, 0);
     for (const i of seats) {
       const h = s.heroes[i];
       const [u, v] = def.exits[i];
-      if (inDoor(s, i)) a.glow(u, v - 40, 60, i ? '#baff4b' : '#5ffaff', 0.75);
+      if (inDoor(s, i)) a.glow(u, v - 40, 54, i ? '#baff4b' : '#5ffaff', 0.5);
       def.gems[i].forEach(([x, y], j) => {
         if (!(h.gems & (1 << j))) ctx.drawImage(gems[i], x - 27, y - 27 + 3 * Math.sin(now / 240 + j));
       });
@@ -214,9 +182,10 @@ export function scenery(ctx: CanvasRenderingContext2D) {
       a.end();
       const t = (now - fx.start) / (fx.pickup ? 390 : 210);
       if (t >= 0 && t < 1) {
+        const sprigs = settings.quality === 'low' ? 4 : 7;
         a.wash(1 - t);
-        for (let j = 0; j < 8; j++) {
-          const angle = (j + 0.5) * Math.PI / 4;
+        for (let j = 0; j < sprigs; j++) {
+          const angle = (j + 0.5) * (Math.PI * 2 / sprigs);
           const x = fx.x + Math.cos(angle) * (13 + t * (fx.pickup ? 42 : 18));
           const y = fx.y + (fx.pickup ? Math.sin(angle) * t * 30 - t * 30 : -Math.abs(Math.sin(angle)) * t * (1 - t) * 49);
           a.at(x, y, 1, angle + t * 3);
@@ -232,5 +201,5 @@ export function scenery(ctx: CanvasRenderingContext2D) {
       }
     }
   }
-  return { draw, hints, impact };
+  return { draw, impact, warm };
 }

@@ -12,8 +12,17 @@ with a check you can see.
   (token needs Workers Scripts: Edit and Workers R2/SQLite storage as the
   account requires). Optionally `LOADTEST_KEY`, a random 32+ character
   string used only to lift rate limits during the staged load test.
-- If `LOADTEST_KEY` is set, add it to the staging Worker:
-  `npx wrangler secret put LOADTEST_KEY -c server/wrangler.jsonc --name flash-arcade-v2-staging`.
+- GitHub repository **variable** `VITE_WORKER_ORIGIN` = the production
+  gateway origin, e.g. `https://flash-arcade-gateway.<account>.workers.dev`
+  with no trailing slash. This is what points the production client at the
+  production Worker: the Pages build reads it, and `deploy.yml` fails when
+  it is empty.
+- The load test bypass needs **two** settings: the `LOADTEST_KEY` secret and
+  `LOADTEST_MODE=true`. Only the temporary staging deploy
+  (`npm run deploy:staging:metrics`) and the local load test Worker
+  (`npm run loadtest:worker`) set `LOADTEST_MODE`, so a key that reaches a
+  production Worker is inert. Never set either of them on production; the
+  full reasoning and the tests behind it are in [security.md](security.md).
 
 ## 1. Staging
 
@@ -24,6 +33,9 @@ gh run watch $(gh run list --branch v2 --limit 1 --json databaseId --jq '.[0].da
 
 Check: the run summary links the workers.dev URL; opening it shows the wall,
 `/presence` returns counts, and two browsers can play a party round.
+`npm run ratelimit:check https://<staging>` must report `refused` above zero
+before you lift the limits for the load test — that is the proof the
+production rate limiters are wired.
 
 ## 2. Staged load test
 
@@ -35,7 +47,10 @@ Stop and fix before going further if any bot fails, if `steady.minOnline`
 drops, or if p95 tick lag exceeds roughly a frame.
 
 Update `matchesPerShard` in [tools/cost.ts](../tools/cost.ts) to the measured
-ceiling before publishing the cost figure.
+ceiling before publishing the cost figure. Revert with
+`npm run deploy:staging` and delete the secret
+(`npx wrangler secret delete LOADTEST_KEY -c server/wrangler.jsonc --name flash-arcade-v2-staging`),
+then confirm `npm run ratelimit:check` refuses again.
 
 ## 3. Production
 
@@ -74,8 +89,10 @@ rules from here on.
 
 ## 5. Launch
 
-Open the single `v2` → `main` PR, and set `VITE_WORKER_ORIGIN` to the gateway
-URL in the Pages build environment (the build warns when it is missing). Pages deploys the client at the existing
-URL, and the Worker URL must already be live because the client build reads
-`VITE_WORKER_ORIGIN`. Re-check the wall, a party link from a fresh browser,
-and that the deployed client and Worker agree on the protocol.
+Open the single `v2` → `main` PR. `VITE_WORKER_ORIGIN` must already be set
+as a repository variable (step 0) because the client reads it at build time,
+and the Worker URL must already be live; `deploy.yml` refuses to build the
+Pages bundle without it. Pages deploys the client at the existing URL.
+Re-check the wall, a party link from a fresh browser, that the presence
+socket goes to the gateway origin rather than the Pages host, and that the
+deployed client and Worker agree on the protocol.

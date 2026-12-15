@@ -1,4 +1,5 @@
 const saveKey = 'snowbank-mute';
+const musicKey = 'snowbank-music';
 
 const lead = [72, 76, 79, 76, 74, 72, 67, 72, 74, 79, 81, 79, 76, 74, 72, 67];
 const bass = [48, 48, 43, 43, 45, 45, 41, 48];
@@ -6,23 +7,34 @@ const bass = [48, 48, 43, 43, 45, 45, 41, 48];
 export class Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
-  private music?: GainNode;
+  private musicGain?: GainNode;
   private beat = 0;
   private timer?: ReturnType<typeof setInterval>;
   muted = localStorage.getItem(saveKey) === '1';
+  musicOn = localStorage.getItem(musicKey) !== '0';
 
-  unlock() {
-    if (!window.AudioContext) return;
-    this.ctx ??= new AudioContext();
-    if (!this.master) {
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 1;
-      this.master.connect(this.ctx.destination);
-      this.music = this.ctx.createGain();
-      this.music.gain.value = 0.14;
-      this.music.connect(this.master);
+  /** Build the audio graph: real work the preloader can honestly report. */
+  prepare() {
+    if (this.ctx || !window.AudioContext) return;
+    this.ctx = new AudioContext();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 1;
+    this.master.connect(this.ctx.destination);
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicOn ? 0.14 : 0;
+    this.musicGain.connect(this.master);
+    for (const hz of [220, 440, 660]) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.frequency.value = hz;
+      g.gain.value = 0;
+      o.connect(g).connect(this.master);
+      o.start();
+      o.stop(this.ctx.currentTime);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+  unlock() {
+    this.prepare();
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
     this.loop();
   }
   toggle() {
@@ -31,6 +43,13 @@ export class Sound {
     if (this.master) this.master.gain.value = this.muted ? 0 : 1;
     if (!this.muted) this.unlock();
   }
+  toggleMusic() {
+    this.musicOn = !this.musicOn;
+    try { localStorage.setItem(musicKey, this.musicOn ? '1' : '0'); } catch {}
+    if (this.musicGain) this.musicGain.gain.value = this.musicOn ? 0.14 : 0;
+    if (this.musicOn) this.unlock();
+  }
+  get music() { return this.musicOn; }
   private note(hz: number, end: number, length: number, delay = 0, shape: OscillatorType = 'square', out?: GainNode, level = 0.035) {
     const ctx = this.ctx;
     if (!ctx || this.muted || ctx.state !== 'running') return;
@@ -51,12 +70,12 @@ export class Sound {
       const n = this.beat++;
       const note = lead[n % lead.length];
       const hz = 440 * 2 ** ((note - 69) / 12);
-      this.note(hz, hz, 0.16, 0, 'square', this.music, 0.05);
+      this.note(hz, hz, 0.16, 0, 'square', this.musicGain, 0.05);
       if (n % 4 === 0) {
         const low = 440 * 2 ** ((bass[(n / 4) % bass.length] - 69) / 12);
-        this.note(low, low, 0.36, 0, 'triangle', this.music, 0.09);
+        this.note(low, low, 0.36, 0, 'triangle', this.musicGain, 0.09);
       }
-      if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, 'square', this.music, 0.03);
+      if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, 'square', this.musicGain, 0.03);
     }, 190);
   }
   click() { this.note(440, 660, 0.09); }

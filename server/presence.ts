@@ -6,8 +6,12 @@ import type { Color } from '../net/protocol/game.ts';
 import { drainSeconds, type Deployment } from './rollout.ts';
 
 const interval = 10_000;
-const reportLifetime = 3 * interval;
 const socketLifetime = 90_000;
+
+function cadence(env: Env): number {
+  const value = Number(env.PRESENCE_INTERVAL_MS);
+  return Number.isFinite(value) && value >= 100 ? Math.min(value, interval) : interval;
+}
 
 function hub(env: Env) {
   return env.PRESENCE_HUB.getByName('site');
@@ -23,17 +27,22 @@ function shardName(id: string): string {
   return String(hash & 15);
 }
 
-export async function handlePresence(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handlePresence(
+  request: Request, env: Env, ctx: ExecutionContext, headers: Headers,
+): Promise<Response> {
   const url = new URL(request.url);
   const query = url.searchParams;
   const upgrade = request.headers.get('Upgrade');
   if (upgrade === null && !url.search) {
     const cached = await caches.default.match(url);
-    if (cached) return cached;
-    const response = Response.json(await hub(env).counts(), {
-      headers: { 'Cache-Control': 'public, max-age=10' },
-    });
-    ctx.waitUntil(caches.default.put(url, response.clone()));
+    const counts = cached ? await cached.json<Counts>() : await hub(env).counts();
+    if (!cached) {
+      const stored = Response.json(counts, { headers: { 'Cache-Control': 'public, max-age=10' } });
+      ctx.waitUntil(caches.default.put(url, stored));
+    }
+    const response = Response.json(counts);
+    headers.forEach((value, key) => response.headers.set(key, value));
+    response.headers.set('Cache-Control', 'public, max-age=10');
     return response;
   }
 
@@ -59,7 +68,7 @@ export class PresenceHub extends DurableObject<Env> {
     const current = this.deployment();
     if (current.active === active) return current;
     const now = Date.now();
-    if (now < current.deadline + reportLifetime) return null;
+    if (now < current.deadline + 3 * cadence(this.env)) return null;
     const seconds = this.env.DEV === 'true' && this.env.TEST_DRAIN_SECONDS
       ? Number(this.env.TEST_DRAIN_SECONDS) : drainSeconds;
     const next = { active, deadline: now + seconds * 1000 };
@@ -70,7 +79,7 @@ export class PresenceHub extends DurableObject<Env> {
   private record(key: string, counts: Counts) {
     const { kv } = this.ctx.storage;
     if (counts.total === 0) kv.delete(key);
-    else kv.put<Report>(key, { ...counts, expires: Date.now() + reportLifetime });
+    else kv.put<Report>(key, { ...counts, expires: Date.now() + 3 * cadence(this.env) });
   }
 
   async reportMatch(id: string, counts: Record<string, number>): Promise<Deployment> {
@@ -123,7 +132,7 @@ export class PresenceShard extends DurableObject<Env> {
     const { storage } = this.ctx;
     const last = storage.kv.get<Counts>('last');
     if (last) server.send(encodePresence(last));
-    if (await storage.getAlarm() === null) await storage.setAlarm(Date.now() + interval);
+    if (await storage.getAlarm() === null) await storage.setAlarm(Date.now() + cadence(this.env));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -155,7 +164,7 @@ export class PresenceShard extends DurableObject<Env> {
     }
 
     const { storage } = this.ctx;
-    if (local.total) await storage.setAlarm(now + interval);
+    if (local.total) await storage.setAlarm(now + cadence(this.env));
     else storage.kv.delete('last');
     const counts = await hub(this.env).reportShard(this.ctx.id.toString(), local);
     if (!local.total || sameCounts(storage.kv.get<Counts>('last'), counts)) return;

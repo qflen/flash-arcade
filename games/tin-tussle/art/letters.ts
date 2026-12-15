@@ -1,4 +1,4 @@
-import { c, cream, ink, rnd } from './pen';
+import { c, cream, grade, ink, rnd } from './pen';
 
 /**
  * Toy-box lettering set from a narrow grotesque, printed in tight caps like a
@@ -18,6 +18,10 @@ export type Lettering = {
   jitter?: number;
   arc?: number;
   plate?: [number, number, string];
+  /** Lit top edge and shaded under edge, the way Flash's Bevel filter sat on a title. */
+  bevel?: [string, string];
+  /** A single blurred impression behind the ink, as the Glow filter did it. */
+  glow?: [string, number];
 };
 
 export const capHeight = 100;
@@ -104,6 +108,16 @@ export function letters(text: string, x: number, y: number, h: number, o: Letter
     c.restore();
   };
 
+  if (o.glow && grade.level) {
+    c.save();
+    c.shadowColor = o.glow[0];
+    c.shadowBlur = o.glow[1];
+    c.globalAlpha = 0.9;
+    c.fillStyle = o.glow[0];
+    for (const run of runs) at(0, 0, run, run.x, 0);
+    c.restore();
+  }
+
   for (const run of runs) {
     const cx = run.x;
     const spread = width > 0 ? cx / width : 0;
@@ -121,6 +135,18 @@ export function letters(text: string, x: number, y: number, h: number, o: Letter
       c.restore();
     }
     if (o.plate) at(o.plate[0] * (h / capHeight), o.plate[1] * (h / capHeight), run, cx, tilt);
+    if (o.bevel) {
+      c.save();
+      c.translate(cx, dy);
+      c.scale(squeeze, 1);
+      c.lineJoin = 'round';
+      c.strokeStyle = o.bevel[1];
+      c.lineWidth = Math.max(2, h * 0.13);
+      c.strokeText(run.text, 1.6, base + 2);
+      c.strokeStyle = o.bevel[0];
+      c.strokeText(run.text, -1.4, base - 1.6);
+      c.restore();
+    }
     c.fillStyle = o.col ?? ink;
     c.strokeStyle = o.col ?? ink;
     c.lineWidth = Math.max(0.6, h * 0.035);

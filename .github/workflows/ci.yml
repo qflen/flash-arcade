@@ -40,6 +40,20 @@ jobs:
       - name: Check staging bundle without credentials
         run: npm run build:staging && npm run deploy:staging -- --dry-run
 
+      - name: Scan both client bundles for server secrets and load test settings
+        run: node tools/bundle-scan.ts dist dist-staging
+
+      - name: Prove production configs never carry load test settings
+        run: npm run live:config && node tools/bundle-scan.ts server/.wrangler/live
+
+      - name: Prove the production client points at the Worker origin
+        run: |
+          VITE_WORKER_ORIGIN=https://flash-arcade-gateway.example.workers.dev npx vite build --outDir dist-origin > /dev/null
+          if ! grep -rq "flash-arcade-gateway.example.workers.dev" dist-origin; then
+            echo "::error::VITE_WORKER_ORIGIN is not inlined into the client bundle"
+            exit 1
+          fi
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
