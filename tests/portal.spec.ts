@@ -125,7 +125,7 @@ test('wall packs the viewport without obscuring any links; small screens explain
       const key = document.querySelector('.key')!.getBoundingClientRect();
       const mobile = innerWidth < 640;
       return document.body.scrollWidth <= innerWidth && wall.width === pitch * (mobile ? 6 : 16) &&
-        wall.left === (innerWidth - wall.width) / 2 && wall.top === Math.max(0, (innerHeight - wall.height) / 2) &&
+        wall.left === (innerWidth - wall.width) / 2 && wall.top === 32 &&
         key.width === pitch * (mobile ? 2 : 5) - 3 && key.height === pitch * (mobile ? 2 : 4) - 3 &&
         Math.min(...boxes.map(b => b.left)) < wall.left + 8 && Math.max(...boxes.map(b => b.right)) > wall.right - 8 &&
         boxes.every((a, i) =>

@@ -33,6 +33,7 @@ a:hover, a:focus-visible { color: #ffed35; }
 .hub .counter { height: 22px; }
 .wall {
   overflow: clip;
+  margin-block: 32px auto;
   width: calc(2 * var(--cols) * var(--cell));
   position: relative;
   display: grid;
