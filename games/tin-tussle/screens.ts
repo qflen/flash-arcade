@@ -184,7 +184,8 @@ export class Menus {
     lidBox(() => {
       backdrop(150);
       rugBand(236, 236);
-      at(320, 348, 0.62, 0.03, () => tinToy(PAINTS.shark, true));
+      at(214, 420, 0.5, 0.03, () => tinToy(PAINTS.shark, true));
+      at(452, 428, 0.42, -0.04, () => tinToy(PAINTS.brass, true));
     });
     insert(AXIS, 244, 296, 250, 6, -0.004);
     heading('CHOOSE A RIVAL', AXIS, 140, 15, '#e0442a', 268);
