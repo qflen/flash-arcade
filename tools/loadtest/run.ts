@@ -5,6 +5,7 @@ import { Timeline } from '../../net/client/timeline.ts';
 import type { Sim } from '../../net/protocol/game.ts';
 import { decodePresence } from '../../net/protocol/presence.ts';
 import { Op, Reader, Writer } from '../../net/protocol/wire.ts';
+import { mixed, scenarios } from '../cost.ts';
 import { Distribution, schedule, Traffic } from './metrics.ts';
 
 const { values } = parseArgs({ options: {
@@ -15,6 +16,10 @@ const { values } = parseArgs({ options: {
   duration: { type: 'string', default: '20' },
   games: { type: 'string', default: 'test-grid,test-rally' },
   rate: { type: 'string', default: '4' },
+  target: { type: 'string', default: 'ws://127.0.0.1:8790' },
+  origin: { type: 'string', default: 'http://127.0.0.1:4173' },
+  key: { type: 'string', default: '' },
+  confirm: { type: 'boolean', default: false },
 } });
 
 function integer(key: keyof typeof values, min: number, max: number) {
@@ -33,8 +38,21 @@ const rate = integer('rate', 1, 10);
 if (party % 2 || quickplay % 2 || !total || total > 5000) {
   throw new Error('Choose even party and quickplay player counts and 1–5000 total players');
 }
-if ((party > 20 && party / ramp > 20 / 60) || (quickplay > 30 && quickplay / ramp > 30 / 60)) {
+if (!values.key && ((party > 20 && party / ramp > 20 / 60) || (quickplay > 30 && quickplay / ramp > 30 / 60))) {
   throw new Error('Increase --ramp to stay within 20 party and 30 quickplay upgrades per minute');
+}
+const target = values.target.replace(/\/$/, '');
+const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(target).hostname);
+if (remote) {
+  if (!/^wss:\/\//.test(target)) throw new Error('--target must be wss:// for a remote run');
+  if (!/^https:\/\//.test(values.origin)) throw new Error('--origin must be the HTTPS site origin');
+}
+const estimate = mixed({ authoritative: 4.14, rollback: 5.87, presence: 0.04 });
+const projected = (party + quickplay) * (duration + ramp) * estimate.total / 7200 + 0.05;
+console.error(`Target ${target}; ${total} players; projected spend about $${projected.toFixed(2)}`);
+if (remote && !values.confirm) {
+  console.error('Refusing to start a remote run without --confirm');
+  process.exit(2);
 }
 const games = await Promise.all(values.games.split(',').map(async slug => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('Invalid slug');
@@ -72,8 +90,9 @@ function fail(reason: string) {
 }
 
 function open(path: string, ticket?: string) {
-  const ws = new WebSocket(`ws://127.0.0.1:8790${path}`, ticket ? [ticket] : [], {
-    origin: 'http://127.0.0.1:4173', handshakeTimeout: 10_000, perMessageDeflate: false,
+  const ws = new WebSocket(`${target}${path}`, ticket ? [ticket] : [], {
+    origin: values.origin, handshakeTimeout: 10_000, perMessageDeflate: false,
+    headers: values.key ? { 'x-loadtest-key': values.key } : {},
   });
   sockets.add(ws);
   ws.binaryType = 'arraybuffer';
@@ -258,6 +277,22 @@ while (!stopping && performance.now() < steadyAt + duration * 1000) {
   }
   await sleep(10);
 }
+function measuredCost() {
+  const per = Object.fromEntries(['authoritative', 'rollback', 'presence'].map(mode =>
+    [mode, traffic[mode as keyof typeof traffic].report(end).upstreamPerPlayerSecond ?? 0]));
+  const rates = {
+    authoritative: per.authoritative || 4.14, rollback: per.rollback || 5.87,
+    presence: per.presence || 0.04,
+  };
+  const hour = mixed(rates);
+  return {
+    rates, perMatchHourUsd: Number(hour.total.toFixed(5)), requestsPerMatchHour: Math.round(hour.requests),
+    monthly: Object.fromEntries(Object.entries(scenarios(rates)).map(([name, row]) =>
+      [name, { concurrentMatches: Math.round(row.concurrent), usd: Number(row.cost.toFixed(2)) }])),
+    projectedRunUsd: Number(projected.toFixed(2)),
+  };
+}
+
 stopping = true;
 const end = performance.now();
 if (online() !== total || failures.size || (party + quickplay && !shards.size)) process.exitCode = 1;
@@ -266,6 +301,7 @@ console.log(JSON.stringify({
   joined, peak, online: online(), rounds, resyncs, presenceUpdates: updates,
   failures: Object.fromEntries(failures), shards: Object.fromEntries(shards), latency, steady,
   traffic: Object.fromEntries(Object.entries(traffic).map(([mode, counter]) => [mode, counter.report(end)])),
+  cost: measuredCost(),
 }, null, 2));
 for (const ws of sockets) ws.close();
 setTimeout(() => { for (const ws of sockets) ws.terminate(); }, 2000).unref();

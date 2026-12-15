@@ -38,6 +38,8 @@ async function group(game: Game) {
     }
     function hide() {
       tip.classList.remove('visible');
+      tip.style.left = '0px';
+      tip.style.top = '0px';
     }
     anchor.onfocus = show;
     anchor.onblur = hide;
@@ -67,7 +69,7 @@ function navigate(event: KeyboardEvent) {
   const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
   if (!keys.includes(event.key)) return;
   event.preventDefault();
-  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile');
+  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile:not([hidden])');
   if (event.key === 'Home' || event.key === 'End') {
     tiles[event.key === 'Home' ? 0 : tiles.length - 1].focus();
     return;
@@ -95,50 +97,53 @@ function navigate(event: KeyboardEvent) {
 }
 
 function arrange(wall: HTMLElement, groups: Group[]) {
-  const pairs = Math.ceil(groups.length / 2);
   const viewport = document.documentElement.clientWidth;
-  const cols = Math.min(8, Math.max(3, Math.floor(viewport / 128)));
-  const large = viewport >= 2400 && innerHeight >= 1100;
-  const cell = large ? 80 : Math.min(64, viewport / (2 * cols));
-  const compact = cols < 6;
-  const width = Math.min(5, cols - 1);
-  const height = Math.min(4, width);
-  const outer = cols - width - 1;
-  const maxLinks = Math.max(...groups.map(group => group.links.length));
-  const reserve = pairs === 1 ? 3 : 1;
-  const rows = Math.max(pairs === 1 ? 6 : 5, Math.ceil((maxLinks + reserve + width * height) / cols));
+  const wide = viewport >= 1000;
+  const a = wide ? 4 : 2;
+  const most = Math.max(0, ...groups.map(group => group.links.length));
+  const half = Math.min(wide ? 6 : 4, Math.max(a + 1, Math.ceil(Math.sqrt(a * a + most))));
+  const cols = half * 2;
+  const rows = half * 2;
+  const room = Math.floor((innerHeight - 70) / rows);
+  const cell = Math.max(wide ? 40 : 34, Math.min(wide && viewport >= 2400 && innerHeight >= 1100 ? 80 : 64,
+    room, (viewport - 12) / cols));
+  const hubX = half - 1;
+  const hubY = half - 1;
   wall.style.setProperty('--cols', String(cols));
   wall.style.setProperty('--rows', String(rows));
   wall.style.setProperty('--cell', `${cell}px`);
-  wall.style.setProperty('--hub', `${cell * rows / (pairs === 1 ? 2 : 1)}px`);
+  wall.style.setProperty('--hub-w', `${cell * 2 - 6}px`);
+  const hub = wall.querySelector<HTMLElement>('.hub');
+  if (hub) hub.style.gridArea = `${hubY + 1}/${hubX + 1}/span 2/span 2`;
+
   groups.forEach(({ key, links }, i) => {
     const right = i % 2 === 1;
     const bottom = i >= 2;
-    function place(tile: HTMLElement, x: number, y: number, w = 1, h = 1) {
-      const column = right ? cols - x - w : x;
-      const row = bottom ? rows - y - h : y;
-      tile.style.gridArea = `${row + 1}/${column + 1}/span ${h}/span ${w}`;
-    }
-    const top = pairs === 1 ? Math.floor((rows - height) / 2) : rows - height;
-    place(key, outer, top, width, height);
-    const cells: { x: number; y: number; rank: number }[] = [];
-    const centre = pairs === 1 ? (rows - 1) / 2 : rows - 1;
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        if (x >= outer && x < cols - 1 && y >= top && y < top + height) continue;
-        const distance = Math.abs(y - centre);
-        if (x === cols - 1 && distance < reserve / 2) continue;
-        const edge = Math.min(Math.abs(top - 1 - y), Math.abs(top + height - y));
-        let rank = (cols - 2 - x) * 2 + edge * cols;
-        if (x === cols - 1) rank = distance - 1;
-        if (x < outer) rank = (outer - x) / 5 + Math.abs(y - top - 1) * 3;
-        if (compact) rank = distance + (cols - 1 - x) / cols;
-        cells.push({ x, y, rank });
+    const x0 = right ? cols - half : 0;
+    const y0 = bottom ? rows - half : 0;
+    const size = Math.min(half - 1, links.length ? a : half - 1);
+    const ax = right ? cols - size : 0;
+    const ay = bottom ? rows - size : 0;
+    key.style.gridArea = `${ay + 1}/${ax + 1}/span ${size}/span ${size}`;
+    const slots: { x: number; y: number; gap: number }[] = [];
+    for (let y = y0; y < y0 + half; y++) {
+      for (let x = x0; x < x0 + half; x++) {
+        if (x >= ax && x < ax + size && y >= ay && y < ay + size) continue;
+        if (x >= hubX && x < hubX + 2 && y >= hubY && y < hubY + 2) continue;
+        const dx = Math.max(0, ax - x, x - ax - size + 1);
+        const dy = Math.max(0, ay - y, y - ay - size + 1);
+        const cx = ax + (size - 1) / 2;
+        const cy = ay + (size - 1) / 2;
+        const turn = (Math.atan2(y - cy, x - cx) + Math.PI * 2.5) % (Math.PI * 2);
+        slots.push({ x, y, gap: Math.max(dx, dy) * 10 + turn });
       }
     }
-    const chosen = cells.sort((a, b) => a.rank - b.rank).slice(0, links.length);
-    chosen.sort((a, b) => (bottom ? b.y - a.y : a.y - b.y) || (right ? b.x - a.x : a.x - b.x));
-    links.forEach((link, n) => place(link, chosen[n].x, chosen[n].y));
+    slots.sort((p, q) => p.gap - q.gap || p.y - q.y || p.x - q.x);
+    links.forEach((link, n) => {
+      const slot = slots[n];
+      link.hidden = slot === undefined;
+      link.style.gridArea = slot ? `${slot.y + 1}/${slot.x + 1}` : '';
+    });
   });
 }
 

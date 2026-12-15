@@ -120,6 +120,7 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
           await action(p2, 'rematch');
           await status(p1, { phase: 'playing', seat: 1 });
           await status(p2, { phase: 'playing', seat: 0 });
+          await delay(300);
           await action(p1, 'forfeit');
           await Promise.all(pages.map(page => status(page, { phase: 'finished', result: 'forfeit', forfeitedBy: 1 })));
         } else {

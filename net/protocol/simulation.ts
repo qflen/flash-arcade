@@ -13,9 +13,9 @@ export function copy<S>(sim: Sim<S>, state: S): S {
   return sim.clone ? sim.clone(state) : structuredClone(state);
 }
 
-export function advance<S>(sim: Sim<S>, state: S, controls: Pair<number>) {
+export function advance<S>(sim: Sim<S>, state: S, controls: Pair<number>, local?: Seat) {
   for (const seat of seats) sim.applyInput(state, seat, controls[seat]);
-  sim.step(state);
+  sim.step(state, local);
 }
 
 export function remember<T>(history: Map<number, T>, frame: number, value: T, limit: number) {

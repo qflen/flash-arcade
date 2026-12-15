@@ -104,7 +104,20 @@ test('the production intro times out, skips by click or key and remembers only t
 
 test('keyboard users can reach the tiles, dismiss help and leave the game for the rail', async ({ page }) => {
   await page.goto('./');
-  const tiles = page.locator('.tile');
+  await expect.poll(() => page.locator('a.tile[hidden]').count()).toBeGreaterThan(0);
+  const tiles = page.locator('.tile:not([hidden])');
+  const parked = page.locator('a.tile[hidden]');
+  await tiles.first().focus();
+  await page.keyboard.press('End');
+  await expect(tiles.last()).toBeFocused();
+  await expect(parked.last()).not.toBeFocused();
+  const tail = page.locator('a.tile').last();
+  await tail.evaluate(node => { (node as HTMLElement).hidden = true; });
+  await tiles.first().focus();
+  await page.keyboard.press('End');
+  await expect(tail).not.toBeFocused();
+  await expect(tiles.last()).toBeFocused();
+  await tail.evaluate(node => { (node as HTMLElement).hidden = false; });
   await tiles.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(tiles.first()).not.toBeFocused();
@@ -148,7 +161,9 @@ test('only real destinations, game art and live counters, with no client bundle 
     if (/\/client[-.]/.test(request.url())) clients.push(request.url());
   });
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
+  expect(await page.locator('.tile').count()).toBeLessThanOrEqual(37);
   await expect(page.locator('.key')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Dune' })).toHaveText('Dune');
   expect(clients).toEqual([]);
@@ -189,24 +204,52 @@ test('party links wait for consent before mounting; invalid rooms cannot join', 
   await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'title');
 });
 
-test('wall packs the viewport without obscuring any links; small screens explain keyboard input', async ({ page }) => {
+test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipped labels', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
-  for (const [width, height, pitch] of [[1280, 800, 64], [1920, 1080, 64], [2560, 1440, 80], [390, 844, 64]]) {
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
+  for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => page.evaluate(pitch => {
-      const boxes = Array.from(document.querySelectorAll('.tile, .hub'), e => e.getBoundingClientRect());
-      const wall = document.querySelector('.wall')!.getBoundingClientRect();
-      const key = document.querySelector('.key')!.getBoundingClientRect();
-      const mobile = innerWidth < 640;
-      return document.body.scrollWidth <= innerWidth && wall.width === pitch * (mobile ? 6 : 16) &&
-        wall.left === (innerWidth - wall.width) / 2 && wall.top === 32 &&
-        key.width === pitch * (mobile ? 2 : 5) - 3 && key.height === pitch * (mobile ? 2 : 4) - 3 &&
-        Math.min(...boxes.map(b => b.left)) < wall.left + 8 && Math.max(...boxes.map(b => b.right)) > wall.right - 8 &&
-        boxes.every((a, i) =>
-          a.width >= 44 && a.height >= 44 && boxes.slice(i + 1).every(b =>
-            a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
-    }, pitch)).toBe(true);
+    const read = () => page.evaluate(() => {
+      const wall = document.querySelector('.wall')!;
+      const box = wall.getBoundingClientRect();
+      const tiles = Array.from(wall.querySelectorAll('.tile:not([hidden])'), tile => tile.getBoundingClientRect());
+      const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
+      return {
+        inner: innerWidth,
+        scroll: document.body.scrollWidth,
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+        cell,
+        columns: Number(getComputedStyle(wall).getPropertyValue('--cols')),
+        rows: Number(getComputedStyle(wall).getPropertyValue('--rows')),
+        narrowest: Math.min(...tiles.map(tile => Math.min(tile.width, tile.height))),
+        anchors: Array.from(wall.querySelectorAll<HTMLElement>('.key'), key => {
+          const [, across = '1', down = '1'] = /span (\d+)[^\d]*span (\d+)/.exec(key.style.gridArea) ?? [];
+          return [Number(across), Number(down)];
+        }),
+        overlaps: tiles.filter((a, i) => tiles.slice(i + 1).some((b) =>
+          !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))).length,
+      };
+    });
+    await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect.poll(async () => (await read()).width > 200).toBe(true);
+    const wall = await read();
+    const floor = width < 1000 ? 34 : 40;
+    expect(wall.scroll, `${width}px page width`).toBeLessThanOrEqual(wall.inner);
+    expect(Math.abs(wall.left - (wall.inner - wall.width) / 2), `${width}px centred`).toBeLessThan(1);
+    expect(Math.abs(wall.top - 32), `${width}px top`).toBeLessThan(1);
+    expect(wall.cell, `${width}px tile size`).toBeGreaterThanOrEqual(floor);
+    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.columns * wall.cell, 1);
+    expect(wall.height, `${width}px rows`).toBeCloseTo(wall.rows * wall.cell, 1);
+    expect(wall.narrowest, `${width}px smallest tile`).toBeGreaterThanOrEqual(floor);
+    expect(wall.overlaps, `${width}px overlaps`).toBe(0);
+    for (const [across, down] of wall.anchors) {
+      expect(across, `${width}px anchor width`).toBeGreaterThanOrEqual(width < 1000 ? 2 : 4);
+      expect(down, `${width}px anchor height`).toBe(across);
+    }
   }
   await page.getByRole('link', { name: 'Blue', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('This game needs a keyboard.');
@@ -218,13 +261,36 @@ test('wall packs the viewport without obscuring any links; small screens explain
   await expect(page.locator('[data-mode]')).toHaveCount(0);
 });
 
+test('shortcuts parked by a narrow wall come back when it grows', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto('./');
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  const parkedNarrow = await page.locator('a.tile[hidden]').count();
+  expect(parkedNarrow).toBeGreaterThan(0);
+  const parkedLabel = await page.locator('a.tile[hidden]').first().getAttribute('aria-label');
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator('a.tile[hidden]')).toHaveCount(1);
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  const restored = page.locator(`a.tile[aria-label="${parkedLabel}"]`);
+  await expect(restored).toBeVisible();
+  await restored.click();
+  await expect(page).toHaveURL(/games\//);
+
+  await page.goBack();
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(page.locator('a.tile[hidden]')).toHaveCount(parkedNarrow);
+  await expect(page.locator(`a.tile[aria-label="${parkedLabel}"]`)).toBeHidden();
+});
+
 test.describe('high density art', () => {
   test.use({ deviceScaleFactor: 2 });
   test('draws each square at the physical size of its longest displayed edge', async ({ page }) => {
     await page.goto('./');
     for (const [width, height] of [[1280, 800], [2560, 1440], [390, 844]]) {
       await page.setViewportSize({ width, height });
-      await expect.poll(() => page.locator('canvas.art').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
+      await expect.poll(() => page.locator('.tile:not([hidden]) canvas.art').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
         const canvas = node as HTMLCanvasElement;
         const { width, height } = canvas.getBoundingClientRect();
         return canvas.width === canvas.height && canvas.width === Math.ceil(Math.max(width, height) * 2);
@@ -237,7 +303,9 @@ test('hover animation at 4x CPU slowdown', { tag: '@perf' }, async ({ page }, in
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
+  expect(await page.locator('.tile').count()).toBeLessThanOrEqual(37);
   const points = await page.locator('.tile:not(.key)').evaluateAll(tiles => tiles.map(node => {
     const r = node.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];

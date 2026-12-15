@@ -56,3 +56,43 @@ Local timing includes contention between the generator and emulator. An
 observed occupancy of 100 confirms slot allocation, not production capacity.
 Staging load, production capacity and the monthly cost model are separate
 launch checks after the games land.
+
+## Staged run (5,000 players)
+
+The local Worker is not a capacity proxy. The launch measurement runs the
+same bots against the Cloudflare staging Worker:
+
+```sh
+npm run --silent loadtest -- \
+  --target wss://flash-arcade-v2-staging.<account>.workers.dev \
+  --origin https://flash-arcade-v2-staging.<account>.workers.dev \
+  --party 1700 --quickplay 2300 --presence 1000 \
+  --ramp 900 --duration 600 --rate 4 \
+  --games volt-and-moss,puffball-pitch,snowbank-scramble \
+  --key "$LOADTEST_KEY" --confirm > staging-run.json
+```
+
+The staged Worker must have telemetry on for this run, or `shards` is empty
+and the script exits nonzero: deploy it once with
+`npm run deploy:staging:metrics` (same bundle, plus `LOADTEST_METRICS=true`),
+then revert with `npm run deploy:staging` after the run. Keep it off
+otherwise, since it adds one small packet per second per live match.
+
+`--confirm` is required for any non-loopback target so a remote run cannot
+start by accident, and the script prints its projected spend first: about
+$0.35 at these numbers, inside the $5 test budget. Without `--key` the
+rate limiters apply per client IP (20 party and 30 quickplay upgrades per
+minute), which caps a single machine at a slow ramp; set `LOADTEST_KEY` as
+a Worker secret on the staging Worker and pass the same value here to
+bypass them for the run only. Never set it on production.
+
+Run it from several cloud machines with the counts split between them when
+`--key` is unavailable, and sum `joined`, `shards` and `traffic` across the
+reports. What to record in the launch summary:
+
+- `steady` p50/p95 for `tickLagMs`, `inputToSnapshotMs` and `inputToRelayMs`.
+- Peak per-shard occupancy from `shards`, which sets the real capacity
+  behind the 100-matches-per-shard assumption.
+- `traffic.*.upstreamPerPlayerSecond`, which feeds the cost model.
+- `cost` in the JSON, recomputed from the measured rates, plus
+  `npm run cost` for the monthly table in [server/cost-model.md](../../server/cost-model.md).
