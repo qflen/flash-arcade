@@ -23,19 +23,22 @@ export function planWall(count: number, vw: number, vh: number): WallPlan {
   const narrow = vw < 700;
   const width = Math.min(vw - (narrow ? 12 : 32), vw >= 2400 ? 1520 : vw >= 1800 ? 1380 : 1160);
   const height = Math.max(narrow ? 260 : 300, vh - (narrow ? 132 : 168));
-  const minCell = narrow ? 30 : 38;
-  const maxCell = narrow ? 64 : vw >= 2400 ? 96 : vw >= 1800 ? 92 : 78;
+  const minCell = narrow ? 34 : 40;
+  /* Period icons were small: a 45 px icon on a 1024 screen is 4.4 % of its width. */
+  const maxCell = narrow ? 56 : 66;
   const minRows = narrow ? 4 : 3;
-  /* The widest cell whose grid also packs the wall closed, so no purple shows through the middle. */
   let best: (WallPlan & { holes: number; score: number }) | undefined;
   for (let cell = maxCell; cell >= minCell; cell--) {
     const cols = Math.floor(width / cell);
     if (cols < 4) continue;
     const rows = Math.max(minRows, Math.ceil(count / cols));
     if (rows * cell > height) continue;
+    /* A hole is purple showing through the wall; a bigger cell is worth a little, not much. */
     const holes = rows * cols - count;
-    const score = holes * 4 - (narrow ? rows : cols);
-    if (!best || score < best.score) best = { cell, cols, rows, holes, score };
+    const score = holes * 4 - cell;
+    if (!best || score < best.score || (score === best.score && holes < best.holes)) {
+      best = { cell, cols, rows, holes, score };
+    }
   }
   if (best) return { cell: best.cell, cols: best.cols, rows: best.rows };
   const cols = Math.max(4, Math.floor(width / minCell));
@@ -66,7 +69,7 @@ function anchorSeats(count: number, seats: number) {
   return out;
 }
 
-function pack(entries: Entry[], plan: WallPlan) {
+function pack(entries: Entry[], plan: WallPlan, plate: { cols: number; rows: number }) {
   const { cols, rows } = plan;
   const total = cols * rows;
   const taken = new Uint8Array(total);
@@ -82,8 +85,8 @@ function pack(entries: Entry[], plan: WallPlan) {
       for (let dc = 0; dc < size; dc++) taken[(row + dr) * cols + col + dc] = 1;
     }
   };
-  const plateTop = rows - 2;
-  const plateLeft = cols - 3;
+  const plateTop = rows - plate.rows;
+  const plateLeft = cols - plate.cols;
   /* Anchors never sit under the logo plate: the last-played ribbon and the counter must stay visible. */
   const underPlate = (row: number, col: number, size: number) => row + size > plateTop && col + size > plateLeft;
   const anchors = entries.filter((entry) => entry.anchor);
@@ -227,13 +230,19 @@ export async function showWall(root: HTMLElement) {
   wall.append(...entries.map((entry) => entry.node), hub);
 
   const layout = () => {
+    const active = document.activeElement instanceof HTMLAnchorElement && wall.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     const plan = planWall(entries.reduce((sum, entry) => sum + (entry.anchor ? ANCHOR * ANCHOR : 1), 0), innerWidth, innerHeight);
+    const plate = plan.cols < 9 ? { cols: 2, rows: 2 } : { cols: 3, rows: 2 };
     wall.style.setProperty('--cell', `${plan.cell}px`);
     wall.style.setProperty('--cols', String(plan.cols));
+    wall.style.setProperty('--plate-cols', String(plate.cols));
+    wall.style.setProperty('--plate-rows', String(plate.rows));
     wall.dataset.cell = String(plan.cell);
     wall.dataset.cols = String(plan.cols);
     wall.dataset.rows = String(plan.rows);
-    const seats = pack(entries, plan);
+    const seats = pack(entries, plan, plate);
     const ordered = [...entries].sort((a, b) => {
       const first = seats.get(a) ?? { row: 99, col: 99 };
       const second = seats.get(b) ?? { row: 99, col: 99 };
@@ -251,9 +260,9 @@ export async function showWall(root: HTMLElement) {
         + (seat.size > 1 ? ` / span ${seat.size} / span ${seat.size}` : '');
     }
     wall.append(hub);
-    /** The plate covers the last three columns of the last two rows; measure in cells, not pixels. */
-    const plateRow = plan.rows - 2;
-    const plateCol = plan.cols - 3;
+    /* Reordering re-appends the links, which blurs the focused one: put focus back, or on the first reachable icon. */
+    const plateRow = plan.rows - plate.rows;
+    const plateCol = plan.cols - plate.cols;
     for (const entry of entries) {
       const seat = seats.get(entry);
       const covered = seat !== undefined
@@ -263,6 +272,15 @@ export async function showWall(root: HTMLElement) {
       else entry.node.removeAttribute('aria-hidden');
     }
     tip.classList.remove('visible');
+    if (active) {
+      const reachable = entries.some((entry) => entry.node === active && entry.node.tabIndex >= 0);
+      const target = reachable ? active : entries.find((entry) => entry.node.tabIndex >= 0)?.node;
+      if (target) {
+        target.focus({ preventScroll: true });
+        /* A pointer-focused icon comes back without its label; only keyboard focus keeps the tip. */
+        if (!target.matches(':focus-visible')) tip.classList.remove('visible');
+      }
+    }
   };
   root.append(wall, tip, footer);
 

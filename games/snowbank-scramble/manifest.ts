@@ -5,4 +5,5 @@ export default {
   width: 550,
   height: 400,
   netcode: 'authoritative',
+  pixelArt: true,
 } satisfies GameManifest;

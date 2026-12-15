@@ -110,6 +110,23 @@ export async function showGame(root: HTMLElement, game: Game) {
   }
   cabinet.style.setProperty('--ratio', String(game.width / game.height));
   cabinet.style.setProperty('--native', `${game.width}px`);
+  /* Period stages were shown scaled up in the frame: vector art smooth, pixel art on integer steps. */
+  const fitStage = () => {
+    const gutter = innerWidth < 1100 ? 214 : 400;
+    const roomWidth = Math.max(240, innerWidth - gutter);
+    const roomHeight = Math.max(200, innerHeight - 96);
+    const room = Math.min(roomWidth / game.width, roomHeight / game.height);
+    const scale = game.pixelArt ? (room >= 1 ? Math.floor(room) : room) : room;
+    cabinet.style.setProperty('--stage-w', `${Math.round(game.width * scale)}px`);
+    cabinet.style.setProperty('--stage-h', `${Math.round(game.height * scale)}px`);
+    stage.dataset.scale = String(Number(scale.toFixed(3)));
+  };
+  fitStage();
+  let refit = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(refit);
+    refit = requestAnimationFrame(fitStage);
+  });
   cabinet.append(stage, rail);
   root.append(cabinet);
   if (publicGame) trackPresence(game.slug);
@@ -122,6 +139,7 @@ export async function showGame(root: HTMLElement, game: Game) {
     const canvas = element('canvas');
     canvas.width = game.width;
     canvas.height = game.height;
+    if (game.pixelArt) canvas.style.imageRendering = 'pixelated';
     canvas.tabIndex = 0;
     canvas.setAttribute('aria-label', game.title);
     canvas.setAttribute('aria-description', 'Tab to reach the game links and controls.');

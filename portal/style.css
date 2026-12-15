@@ -39,8 +39,8 @@ a:hover, a:focus-visible { color: #ffed35; }
   z-index: 2;
   right: 3px;
   bottom: 3px;
-  width: calc(var(--cell) * 3);
-  height: calc(var(--cell) * 2);
+  width: calc(var(--cell) * var(--plate-cols, 3));
+  height: calc(var(--cell) * var(--plate-rows, 2));
   padding: 2px;
   background: #4e0a85;
   border: 2px solid;
@@ -164,7 +164,8 @@ footer button {
   align-items: center;
 }
 .stage {
-  width: min(var(--width), var(--native));
+  width: var(--stage-w, min(var(--width), var(--native)));
+  height: var(--stage-h, auto);
   aspect-ratio: var(--ratio);
   position: relative;
   display: grid;
