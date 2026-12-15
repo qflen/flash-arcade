@@ -208,6 +208,11 @@ export const mount: Mount = (canvas, game, launch) => {
     buttons.push({ label, x: x * K, y: y * K + TOP, w: w * K, h: h * K, ax: x, ay: y, aw: w, ah: h, kind: 'key', run });
     a.key(x, y, w, h, label, red, size);
   }
+  function link(label: string, x: number, y: number, run: () => void, size = 26) {
+    a.type(label, x + 1.5, y + 2, size, '#0a0a0c', 700, 'Verdana, sans-serif');
+    a.type(label, x, y, size, '#f2e6bf', 700, 'Verdana, sans-serif');
+    buttons.push({ label, x: x * K, y: y * K + TOP, w: (label.length * size * 0.72 + 60) * K, h: (size + 20) * K, ax: x, ay: y, aw: label.length * size * 0.72 + 60, ah: size + 20, kind: 'link', run });
+  }
   function back(label: string, run: () => void) {
     a.stamp(label, 480, 512, 17, a.cream, label.length * 12, 0.8);
     buttons.push({ label, x: 480 * K, y: 512 * K + TOP, w: 168 * K, h: 32 * K, ax: 480, ay: 512, aw: 168, ah: 32, kind: 'link', run });
@@ -216,10 +221,10 @@ export const mount: Mount = (canvas, game, launch) => {
     a.P('M0 0H960V616H0Z', null);
     const surface = menu.getContext('2d')!;
     surface.drawImage(titleArt, 0, 0);
-    button('PLAY', 480, 322, 268, 68, () => show('mode'), true, 38);
-    button('LEVELS', 480, 408, 236, 46, () => show('levels'), false, 21);
-    button('HOW TO PLAY', 480, 465, 236, 46, () => show('help'), false, 20);
-    button('MORE GAMES', 480, 522, 236, 46, () => location.assign(import.meta.env.BASE_URL), false, 20);
+    button('PLAY', 480, 300, 296, 66, () => show('mode'), true, 36);
+    link('LEVELS', 480, 388, () => show('levels'));
+    link('HOW TO PLAY', 480, 428, () => show('help'));
+    link('MORE GAMES', 480, 468, () => location.assign(import.meta.env.BASE_URL));
   }
   function lobby() {
     const phase = status.phase;
@@ -276,18 +281,18 @@ export const mount: Mount = (canvas, game, launch) => {
       a.volt(221, 245, 0.42, 0.16);
       a.moss(737, 255, 0.45, -0.13);
       a.stamp('DAYBREAK', 480, 182, 30, '#ffdd72', 0, 0.9);
-      a.type('The greenhouse is humming again.', 480, 361, 21);
+      a.type('The greenhouse is humming again.', 480, 361, 18, a.cream, 400, 'Verdana, sans-serif');
       button('PLAY AGAIN', 289, 437, 172, 54, () => play(0), true, 20);
     } else a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25, a.cream, 0, 0.8);
     ranks(a, world, 251, performance.now() - entered);
     const saved = save.best[world.level]!;
     const best = marks(world.level, saved);
-    a.type(`Best time: ${clock(saved.time)} (${best.time})      Gems: ${saved.gems}/${best.total} (${best.gems})`, 480, 310, 21);
+    a.type(`Best time: ${clock(saved.time)} (${best.time})      Gems: ${saved.gems}/${best.total} (${best.gems})`, 480, 310, 17, a.cream, 400, 'Verdana, sans-serif');
     const online = mode === 'online';
     if (online) {
       const picks = world.votes;
-      a.type(`You: ${votes.get(picks[active]) ?? 'Choose'}     Partner: ${votes.get(picks[1 - active]) ?? 'Choosing…'}`, 480, 367, 21, '#ffda6f');
-    } else if (!last) a.type(`Target time: ${levels[world.level].par} s`, 480, 365, 20);
+      a.type(`You: ${votes.get(picks[active]) ?? 'Choose'}     Partner: ${votes.get(picks[1 - active]) ?? 'Choosing…'}`, 480, 367, 17, '#ffda6f', 400, 'Verdana, sans-serif');
+    } else if (!last) a.type(`Target time: ${levels[world.level].par} s`, 480, 365, 16, a.cream, 400, 'Verdana, sans-serif');
     if (!last) button('NEXT', 289, 437, 157, 54, () => online ? vote(next) : play(world.level + 1));
     button('RETRY', 480, 437, 157, 54, () => online ? vote(retry) : play(world.level), false);
     button(online ? 'FINISH' : 'LEVELS', 671, 437, 157, 54, () => online ? vote(finish) : show('levels'), false);
@@ -404,18 +409,18 @@ export const mount: Mount = (canvas, game, launch) => {
         item.ax = item.x, item.ay = item.y, item.aw = item.w, item.ah = item.h, item.kind = 'level';
         item.x *= K, item.y = item.y * K + TOP, item.w *= K, item.h *= K;
       }
-      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 478, 17, '#ffdc86');
+      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 478, 16, '#e6d7ad', 400, 'Verdana, sans-serif');
       back(mode === 'online' ? 'LEAVE' : 'BACK', home);
     } else if (screen === 'lobby') lobby();
     else if (screen === 'results') results();
     else if (screen === 'menu') {
       cabinet(a, mode === 'online' ? 'ONLINE' : 'PAUSED');
-      a.type(levels[world.level].hint, 480, 184, 21, a.cream, 700, 'Arial', 700);
+      a.type(levels[world.level].hint, 480, 184, 17, a.cream, 400, 'Verdana, sans-serif', 700);
       button('RESUME', 480, 246, 240, 57, pause);
       button('RETRY', 480, 318, 240, 52, restart, false);
       if (mode === 'online') {
         button('FORFEIT', 480, 390, 240, 52, () => session?.forfeit(), false);
-        a.type('The match keeps running.', 480, 450, 18);
+        a.type('The match keeps running.', 480, 450, 14, a.cream, 400, 'Verdana, sans-serif');
       } else button('LEVELS', 480, 390, 240, 52, () => show('levels'), false);
       back('MAIN MENU', home);
     }
@@ -619,9 +624,7 @@ export const mount: Mount = (canvas, game, launch) => {
     () => warm(),
     () => { const art = workshop(titleArt.getContext('2d')!); art.title(); },
     () => {
-      const art = workshop(titleArt.getContext('2d')!);
-      art.B(0, 0, 960, 616, null, null, 0);
-      for (let i = 0; i < 3; i++) art.gem(120 + i * 30, 596, i % 2 === 0, 0.7, false);
+      for (let i = 0; i < 20; i++) bake(64, 64, art => art.gem(32, 32, i % 2 === 0, 1.1, false));
     },
     () => sound.bed(0),
   ];
@@ -678,13 +681,14 @@ export const mount: Mount = (canvas, game, launch) => {
         const record = save.best[index];
         const detail = record ? `Best: ${clock(record.time)}    Gems: ${record.gems}/${marks(index, record).total}` :
           `${levels[index].par} s target`;
-        ink.type(`${levels[index].name}    /    ${detail}`, 480, 448, 20);
+        ink.type(`${levels[index].name}    /    ${detail}`, 480, 448, 17, ink.cream, 400, 'Verdana, sans-serif');
       }
       for (const [i, item] of buttons.entries()) {
         if (item.ax === undefined) continue;
         if (item.kind === 'level') {
           if (i === focus) ink.B(item.ax - item.aw! / 2, item.ay! - item.ah! / 2, item.aw!, item.ah!, null, '#ffcc53', 3, 4);
         } else if (item.kind === 'key' && i === focus) ink.lampEye(item.ax - item.aw! / 2 + 11, item.ay!, 3, 0.6);
+        else if (item.kind === 'link' && i === focus && screen === 'title') ink.lampEye(item.ax! - item.aw! / 2 - 4, item.ay!, 3, 0.7);
       }
       if (screen === 'title') attract(front, now);
       sctx.setTransform(1, 0, 0, 1, 0, 0);

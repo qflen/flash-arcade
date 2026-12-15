@@ -63,9 +63,9 @@ function vignette(a: Art, x: number, y: number, title: string, draw: () => void)
 
 export function tutorial(a: Art) {
   cabinet(a, 'HOW TO PLAY');
-  a.type('Volt  W A S D', 372, 152, 18, '#8ff0ff');
-  a.type('Moss  ↑ ← ↓ →', 592, 152, 18, '#d5ff7c');
-  a.type('Solo: Space swaps heroes  •  online: either set of keys', 480, 178, 15, '#b9c3c9');
+  a.type('Volt  W A S D', 372, 152, 16, '#8ff0ff', 400, 'Verdana, sans-serif');
+  a.type('Moss  ↑ ← ↓ →', 592, 152, 16, '#d5ff7c', 400, 'Verdana, sans-serif');
+  a.type('Solo: Space swaps heroes  •  online: either set of keys', 480, 178, 13, '#b9c3c9', 400, 'Verdana, sans-serif');
   const cells: [string, () => void][] = [
     ['VOLT CROSSES WIRES', () => {
       a.trench(-6, 74, 76, true);
@@ -98,7 +98,7 @@ export function tutorial(a: Art) {
       a.bridge(4, 62, 78, 22);
       a.knife(38, 62, true);
       a.lampEye(34, 30, 1, 0.7);
-      a.type('S or ↓', 92, 32, 12);
+      a.type('S or ↓', 92, 32, 11, a.cream, 400, 'Verdana, sans-serif');
     }],
     ['BUDS LAUNCH HIGH', () => {
       a.bridge(4, 62, 80, 22);
@@ -194,12 +194,12 @@ export function instrument(a: Art, id: string, seat: number, heading: string, an
 }
 
 export function invite(a: Art, link: string, copied: boolean) {
-  a.type(copied ? 'Link copied!' : 'Waiting for a friend…', 480, 366, 26);
+  a.type(copied ? 'Link copied!' : 'Waiting for a friend…', 480, 366, 22, a.cream, 400, 'Verdana, sans-serif');
   a.B(156, 411, 481, 60, '#13191d', a.ink, 4, 4);
   a.L([159, 472, 634, 472], '#8c8e7f', 1.4);
   const split = link.lastIndexOf('games/');
   for (const [j, line] of [link.slice(0, split), link.slice(split)].entries()) {
-    a.type(line, 396, 429 + j * 24, 18, '#ffdc82', 700, 'Courier New, monospace', 461);
+    a.type(line, 396, 429 + j * 24, 16, '#ffdca0', 400, 'Courier New, monospace', 461);
   }
 }
 
@@ -209,7 +209,7 @@ export function ranks(a: Art, state: State, y: number, age = 900) {
   a.B(322, y - 21, 316, 42, '#17171c', a.ink, 2, 4);
   a.segment(clock(value.time), 376, y, 20);
   a.gem(432, y, true, 0.86, false);
-  a.type(`${value.gems} / ${grade.total}`, 466, y, 16);
+  a.type(`${value.gems} / ${grade.total}`, 466, y, 14, a.cream, 400, 'Verdana, sans-serif');
   rivet(a, 540, y, grade.time, (age - 260) / 220);
   rivet(a, 604, y, grade.gems, (age - 520) / 220);
 }

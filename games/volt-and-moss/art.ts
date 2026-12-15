@@ -109,8 +109,8 @@ export function workshop(c: CanvasRenderingContext2D) {
     L([-3.4, 0, 3.4, 0], ink, 1.4);
     end();
   }
-  function wire(d: string, z = 9, l = '#5d4b41', h = '#d6a664') {
-    L(d, ink, z + 3);
+  function wire(d: string, z = 9, l = '#5d4b41', h = '#d6a664', edge: string = ink) {
+    L(d, edge, z + 3);
     L(d, l, z);
     at(0, -z * 0.26);
     L(d, h, Math.max(1, z * 0.17));
@@ -144,84 +144,59 @@ export function workshop(c: CanvasRenderingContext2D) {
     end();
   }
   function glasshouse(play = false) {
-    B(0, 0, W, H, V(0, 616, ['#0a1c2c', '#143d4c', '#236a63', '#3d7a5f']));
-    const mx = play ? 690 : 636,
-      my = play ? 178 : 236;
-    for (let i = 0; i < 16; i++) dot(r(W), r(280), 0.6 + r(1.1), '#fff8d08c');
-    dot(mx, my, 46, '#f4f8cc');
-    dot(mx, my, 46, null, '#cfe3a8', 2);
-    P(`M${mx + 12} ${my - 46} A48 48 0 0 1 ${mx + 12} ${my + 46} A40 40 0 0 0 ${mx + 12} ${my - 46}`, '#e2efb4');
+    B(0, 0, W, H, '#0a1219');
+    const mx = play ? 690 : 640,
+      my = play ? 172 : 208;
+    const pane = [['#122a33', '#162f38', '#0f242c'], ['#16333a', '#1a3a40', '#122a30'], ['#102630', '#142e36', '#0c1f27']];
     for (let j = 0; j < 3; j++) {
-      const l = ['#2f6b6b', '#204f57', '#14363f'][j];
-      for (let x = -55; x < 1000; x += 46 + r(46)) {
-        const y = 300 + 66 * j - r(70),
-          w = 46 + r(64);
-        B(x, y, w, 620, l);
-        if (r() > 0.45) {
-          B(x + 4, y - 14, w * 0.55, 16, l);
-          B(x + 12, y - 34, 5, 24, l);
-        }
-        if (r() > 0.68) poly([x, y, x + 9, y - 86, x + 24, y - 86, x + 28, y], l);
+      const tones = pane[j];
+      for (let x = -40; x < W + 40; x += 120) {
+        const y = 92 + j * 104 + Math.round(r(12));
+        const h = 116 + Math.round(r(24));
+        B(x, y, 112, h, tones[1]);
+        course(x, y, 112, h, tones, 30, 13);
+        L([x, y, x + 112, y], '#0a141a', 2);
       }
     }
-    const far = ['#123436', '#1c4a42', '#2c6154'];
-    for (let j = 0; j < 34; j++) fern(r(W), 592, 0.4 + r(1.5), r(2) - 1, far, '#0b2029');
-    for (let [x, y, s] of [
-      [145, 112, 1],
-      [762, 208, 0.7],
-      [524, 312, 0.4],
-    ]) {
-      at(x, y, s);
-      const f = '#0f2e38';
-      for (const a of [-1, 1]) {
-        L([0, 0, a * 15, 60, a * 50, 330], f, 7);
-        for (let j = 0; j < 8; j++) L([a * (12 + j * 4), 45 + j * 31, -a * (16 + j * 4), 76 + j * 31], f, 3);
+    clip(new Path2D(`M0 0H${W}V320H0Z`), () => {
+      for (let j = 0; j < 300; j++) {
+        const x = Math.round(r(W)),
+          y = Math.round(r(316));
+        L([x, y, x + 10 + r(16), y + r(3)], '#02070a', 2);
       }
-      for (let j = 0; j < 3; j++) {
-        const w = 47 + j * 9,
-          h = j * 34 + 18;
-        poly([-w, h, 0, h + 14, w, h, 0, h - 5], f);
-        for (const a of [-1, 1]) {
-          B(w * a - 2, h, 4, 22, f);
-          L(`M${w * a} ${h + 18} q${a * 140} ${136 + j * 10} ${a * 340} -25`, f, 2);
-        }
-      }
+    });
+    dot(mx, my, 44, '#e8efc4');
+    dot(mx, my, 44, null, '#c8d6a4', 1.5);
+    for (let j = 0; j < 5; j++) {
+      const x = 60 + j * 210;
+      at(x, 0, 1, 0, 1);
+      B(-7, 0, 14, 340, '#0d1a20');
+      L([-6, 0, -6, 340], '#243c42', 2);
+      for (let v = 26; v < 330; v += 46) B(-10, v, 20, 5, '#16262c');
       end();
     }
-    for (let j = -4; j < 5; j++) {
-      const x = j * 135 + 480;
-      if (j % 2) poly([x, 190, x + 133, 45, x + 133, 105, x, 250], '#ccffdd18');
-      L([x, 0, x, 540], '#0d2530', 8);
-      L([x + 4, 0, x + 4, 540], '#4d7a76', 2);
+    for (let j = -3; j < 4; j++) {
+      const x = j * 152 + 480;
+      L(`M${x} 0Q${x + 46} 150 ${x + 68} 330`, '#14262e', 6);
+      L(`M${x + 3} 0Q${x + 49} 150 ${x + 71} 330`, '#2f4b52', 1.5);
     }
-    for (const y of [161, 353, 514]) {
-      B(0, y, W, 7, '#123038');
-      B(0, y, W, 2, '#8ab0a2');
+    B(0, 330, W, 6, '#0e1c22');
+    B(0, 330, W, 2, '#3a5a5e');
+    for (let j = 0; j < 22; j++) {
+      const u = r(W);
+      L([u, 336, u + r(3), 336 + r(90)], '#0a161b', 2);
     }
-    for (let [x, w, y] of [
-      [480, 472, 6],
-      [480, 403, 63],
-      [480, 385, 80],
-    ]) {
-      for (const side of [-1, 1]) {
-        at(x, 0, side, 0, 1);
-        const d = `M0 ${y} Q${w} ${y + 40} ${w} 432V620`;
-        L(d, '#0a1c26', 16);
-        L(d, '#1e4044', 9);
-        L(d, '#547a72', 2);
-        end();
-      }
-    }
-    L('M-30 100Q160 345 424 -10M705 -10Q845 284 1000 154', '#0d1c25', 7);
-    for (let j = 0; j < 2; j++) {
-      at(j * 960, 0, j ? -1 : 1, 0, 1);
-      for (let i = 0; i < 10; i++) fern(r(118) - 20, r(694), 0.45 + r(0.7), r(3), ['#08191f', '#0e2a2c', '#173c3c'], '#0a1a22');
-      end();
+    for (let j = 0; j < 16; j++) fern(r(W), 596, 0.4 + r(1.1), r(2) - 1, ['#0b1c15', '#112a1b', '#183722'], null);
+    for (const x of [12, 940]) {
+      B(x - 9, 0, 18, 616, '#101c22');
+      L([x - 3, 0, x - 3, 616], '#2c464c', 2);
+      for (let y = 40; y < 600; y += 76) B(x - 12, y, 24, 6, '#1b2c32');
     }
     if (play) {
-      B(0, 0, W, H, '#101c2b5c');
-      B(0, 0, W, H, V(0, 616, ['#07101c95', '#0a142200', '#07101f78']));
+      B(0, 0, W, H, '#08121c66');
+      B(0, 0, W, H, V(0, 616, ['#050d1680', '#08131e26', '#050d1670']));
     }
+    motes(play ? 6 : 12);
   }
   function motes(n: number) {
     for (let i = 0; i < n; i++) dot(r(960), r(600), r(1.4) + 0.5, '#fff9a6');
@@ -241,38 +216,38 @@ export function workshop(c: CanvasRenderingContext2D) {
     const body = new Path2D('M-64 -60L-40 -78H54L68 -62V60L50 76H-50L-64 60Z');
     for (const side of [-1, 1]) {
       at(side * 30, 66, side, pose === 'jump' ? side * 0.7 : -0.05, 1);
-      L([0, 0, 4, 34], ink, 11);
+      L([0, 0, 4, 34], '#4a2a17', 11);
       for (let j = 0; j < 3; j++) wire(`M${j * 1.5 - 8} ${j * 9 + 6}l19 4`, 4, '#a65429', '#ffbe6b');
-      P('M-10 30Q-6 24 10 27L15 32Q32 30 31 46Q15 50 -12 45Z', steel[1], ink, 5);
-      L([-8, 41, 28, 43], ink, 3);
+      P('M-10 30Q-6 24 10 27L15 32Q32 30 31 46Q15 50 -12 45Z', steel[1], '#3c2a1c', 4);
+      L([-8, 41, 28, 43], '#241a12', 2.5);
       end();
     }
     for (const side of [-1, 1]) {
       const d = side === 1 ? 'M52 14Q96 62 110 -2' : 'M-58 6Q-112 -6 -94 44';
-      wire(d, 13, '#2b2531', '#7d6f66');
+      wire(d, 12, '#2b2531', '#7d6f66', '#3a2a22');
       at(side === 1 ? 110 : -94, side === 1 ? -4 : 45, side, side === 1 ? 0.26 : -0.28, side);
-      B(-13, -4, 26, 13, copper[1], ink, 4, 3);
-      P('M-11 -4Q-24 -22 -6 -32L-5 -18L5 -16L11 -29Q24 -14 9 -3Z', steel[1], ink, 4);
+      B(-13, -4, 26, 13, copper[1], '#6d3414', 3, 3);
+      P('M-11 -4Q-24 -22 -6 -32L-5 -18L5 -16L11 -29Q24 -14 9 -3Z', steel[1], '#4a341f', 3.5);
       end();
     }
-    paint(body, '#ffc41f', ink, 6);
+    paint(body, '#ffc41f', '#8a4512', 4.5);
     clip(body, () => {
       P('M-70 34L74 10V60L50 80H-50L-70 60Z', '#e08a12');
       P('M-70 -66L-40 -84H54L74 -66V-30L-70 -8Z', '#ffe07a');
       P('M-20 22Q4 18 22 26Q4 34 -18 30Z', '#fff3c5');
     });
     L([-64, 24, 68, 8], '#c2740d', 2);
-    P('M-70 -62L-44 -80H58L70 -62L-46 -52Z', copper[1], ink, 4);
+    P('M-70 -62L-44 -80H58L70 -62L-46 -52Z', copper[1], '#6d3414', 3.5);
     P('M-70 -62L-44 -80H58L70 -62L12 -58Z', copper[0]);
     at(-2, -76, 1, 0.02);
-    B(-15, -18, 30, 18, X(-15, 30, [steel[2], steel[0], steel[3]]), ink, 4);
-    E(0, -18, 15, 5, '#dfa35f', ink, 3);
+    B(-15, -18, 30, 18, X(-15, 30, [steel[2], steel[0], steel[3]]), '#3a2a22', 3.5);
+    E(0, -18, 15, 5, '#dfa35f', '#5d3f28', 2.5);
     end();
-    P('M-54 -34L-46 -46H46L54 -34V8L44 20H-44L-54 8Z', '#1b1426', ink, 5);
-    dot(14, -12, 25, '#0b5a70', ink, 4);
+    P('M-54 -34L-46 -46H46L54 -34V8L44 20H-44L-54 8Z', '#1b1426', '#241a26', 4);
+    dot(14, -12, 25, '#0b5a70', '#2a1c24', 3.5);
     dot(14, -12, 21, '#2be8ff');
     P('M2 -26Q14 -31 26 -20Q14 -24 4 -20Z', '#e8ffff');
-    dot(-30, -8, 11, '#0b5a70', ink, 3.5);
+    dot(-30, -8, 11, '#0b5a70', '#2a1c24', 3);
     dot(-30, -8, 8, '#2be8ff');
     dot(-32, -10, 3, '#c9ffff');
     P('M-66 8L-22 0V22L-66 30Z', '#261d26');
@@ -305,25 +280,25 @@ export function workshop(c: CanvasRenderingContext2D) {
     );
     for (const side of [-1, 1]) {
       at(side * 26, 62, side, pose === 'jump' ? -side * 0.75 : 0, 1);
-      P('M-11 0Q-2 24 -16 43Q-5 41 -4 38L-6 50Q8 49 16 43Q36 48 39 41Q6 37 11 0Z', '#8a5a2e', ink, 5);
+      P('M-11 0Q-2 24 -16 43Q-5 41 -4 38L-6 50Q8 49 16 43Q36 48 39 41Q6 37 11 0Z', '#8a5a2e', '#4a2f16', 4);
       L([8, 26, 10, 39], '#c98a45', 2);
       end();
     }
     if (pose !== 'portrait') {
-      P('M-46 14Q-92 34 -108 -4L-112 -28L-118 -10L-134 -20L-122 -1L-132 3L-114 6Q-96 42 -46 32Z', '#9a6033', ink, 4);
+      P('M-46 14Q-92 34 -108 -4L-112 -28L-118 -10L-134 -20L-122 -1L-132 3L-114 6Q-96 42 -46 32Z', '#9a6033', '#4a2f16', 3.5);
       leaf(-119, -10, 0.5, -0.27, ['#2f7a2c', '#8fc93a', '#d8f06a']);
     }
-    P('M54 17Q96 34 98 51L108 63L97 60L91 69L89 56L78 57L87 47L51 34Z', '#9a6033', ink, 4);
+    P('M54 17Q96 34 98 51L108 63L97 60L91 69L89 56L78 57L87 47L51 34Z', '#9a6033', '#4a2f16', 3.5);
     leaf(46, -34, 1.3, 1.05);
     leaf(-18, -46, 1.25, -0.9);
     fungus(24, -60, 1, 0.34);
-    paint(body, '#8ed13c', ink, 6);
+    paint(body, '#8ed13c', '#33581c', 4.5);
     clip(body, () => {
       dot(58, 34, 92, '#4f9c27');
       dot(-46, -54, 58, '#b6e750');
       poly([-92, 10, -70, -8, -46, -6, -60, 26], '#a8dd44');
     });
-    P('M-70 8Q-84 -26 -42 -36Q-18 -46 18 -26Q54 -10 42 18Q32 50 -8 52Q-58 47 -70 8', '#2b1c34', ink, 4);
+    P('M-70 8Q-84 -26 -42 -36Q-18 -46 18 -26Q54 -10 42 18Q32 50 -8 52Q-58 47 -70 8', '#2b1c34', '#241a2a', 3);
     for (const u of [-46, 2]) {
       E(u, 4, (u === 2 ? 11 : 9) + (Math.abs(s) < 0.3 ? 3 : 0), u === 2 ? 19 : 16, '#ffbe31', ink, 3);
       E(u - 2, 1, 6, 12, '#fff6b8');
@@ -523,8 +498,8 @@ export function workshop(c: CanvasRenderingContext2D) {
       const x = (j < 4 ? -347 : 47) + (j % 4) * 76;
       const d = forms['VOLTMOSS'[j]],
         color = j < 4 ? '#ffd363' : '#c6de74';
-      at(x, -46);
-      P(d, '#0d1c1c');
+      at(x, -43);
+      P(d, '#0a1414');
       end();
       at(x, -50);
       P(d, color);
@@ -534,7 +509,8 @@ export function workshop(c: CanvasRenderingContext2D) {
           v = r(90);
         poly([u, v, u + 4, v - 3, u + 6, v, u - 5, v + 6], '#2b4548');
       }
-      P(d, null, '#e6f0c0', 1.2);
+      P(d, null, '#eef6d2', 1.4);
+      clip(new Path2D(d), () => P('M-6 -8H90V44H-6Z', '#00000022'));
       end();
     }
     wire('M36 34Q-30 -8 -21 -35C-13 -57 21 -47 12 -26C6 -9 -40 -9 -34 24C-27 57 24 47 31 -4', 12, '#be4923', '#f8964b');
@@ -546,31 +522,34 @@ export function workshop(c: CanvasRenderingContext2D) {
   }
   function title() {
     glasshouse();
-    wire('M-40 44 Q261 479 1040 12', 8, '#2b2330', '#7a5a4e');
-    wire('M-40 -10Q172 370 541 -32', 6);
-    for (let i = 0; i < 7; i++) fern(762 + r(200), 598, 1.2 + r(1), r(1.5) - 0.6, ['#123c2e', '#1f5c3a', '#3d8347']);
-    for (let i = 0; i < 5; i++) fern(r(160), 540, 0.9 + r(0.6), r(1.9) - 1.4, ['#123c2e', '#1f5c3a', '#3d8347']);
-    B(0, 528, 960, 150, '#122a2e');
-    B(0, 528, 960, 6, '#2f5348');
-    wire('M-16 392Q77 620 413 584T997 566', 20, '#35212c', '#8c4b3c');
-    wire('M-16 505Q495 728 1010 470', 11, '#7f2d1c', '#ed8b31');
-    coil(196, 500, 1.04);
-    pot(764, 506, 1);
-    for (const [x, y] of [
-      [-20, 596],
-      [100, 634],
-      [895, 628],
-      [948, 642],
-    ])
-      for (let j = 0; j < 6; j++) leaf(x, y, 1 + r(1.5), r(3.6) - 1.8, ['#155034', '#2c7a3a', '#59a34c']);
-    motes(22);
+    B(0, 470, W, 146, '#1a0f10');
+    course(-2, 470, W + 4, 90, ['#2a1512', '#6d3f2d', '#5e3730', '#7a4632', '#523028'], 42, 17);
+    B(-2, 560, W + 4, 56, '#120c10');
+    for (let j = 0; j < 22; j++) {
+      const u = r(W),
+        v = 566 + r(40);
+      poly([u, v, u + 10 + r(10), v - 5 - r(6), u + 18 + r(12), v + 4], r(2) ? '#2a1815' : '#1c1113');
+    }
+    brick(-2, 466, W + 4, 22);
+    for (let j = 0; j < 14; j++) {
+      const u = r(W);
+      leaf(u, 468, 0.5 + r(0.5), 3.1 + r(1.2), ['#2f6b3a', '#4c9a3e', '#9cc85a'], null);
+    }
+    for (const x of [40, 916]) {
+      B(x - 10, 0, 20, 470, '#101c22');
+      L([x - 4, 0, x - 4, 470], '#2c464c', 2);
+    }
+    for (let j = 0; j < 3; j++) wire(`M-20 ${132 + j * 26}Q240 ${196 + j * 20} 500 ${150 + j * 30}T980 ${118 + j * 24}`, 8, '#22343c', '#43626a', '#0c181d');
+    pot(792, 462, 0.5);
+    for (let i = 0; i < 4; i++) fern(838 + r(40), 470, 0.5 + r(0.3), r(1.2) - 0.4, ['#1e5233', '#2f7a3a', '#59a34c']);
     sign();
-    at(290, 206);
-    dot(0, 0, 10, ink);
-    dot(0, 0, 6, '#80ffff');
-    end();
-    volt(196, 392, 0.82, 0.09);
-    moss(772, 402, 0.78, -0.06);
+    volt(128, 470, 0.44, 0.06);
+    moss(846, 474, 0.42, -0.05);
+    for (const [x, y] of [[232, 300], [744, 296]]) {
+      L([x, 0, x, y - 46], '#1a2a30', 3);
+      dot(x, y - 40, 7, '#0e1a20', '#2c464c', 2);
+      lamp(x, y - 32, 0.62);
+    }
   }
   function icon(z: number) {
     c.scale(z / 256, z / 256);
@@ -648,24 +627,33 @@ export function workshop(c: CanvasRenderingContext2D) {
     B(x, y + 1, w, 2, '#a9b7a6');
     for (let u = x + 7; u < x + w - 4; u += 36) screw(u, y + h / 2, 0.52);
   }
-  function brick(x: number, y: number, w: number, h: number) {
-    B(x, y, w, h, '#2a1d20', ink, 2);
+  function course(x: number, y: number, w: number, h: number, tones: string[], bw = 36, bh = 16) {
+    B(x, y, w, h, tones[0]);
     clip(new Path2D(`M${x} ${y}H${x + w}V${y + h}H${x}Z`), () => {
-      for (let j = 0; j < h; j += 16) {
-        let i = -r(30);
-        while (i < w) {
-          const a = 30 + r(22);
-          poly([x + i + 2, y + j + 1, x + i + a - 3, y + j + 1, x + i + a - 1, y + j + 3, x + i + a - 1, y + j + 14, x + i + 2, y + j + 15, x + i + 1, y + j + 12], pick(['#a05c42', '#94543f', '#8a5344', '#a4674b']));
-          L([x + i + 3, y + j + 2, x + i + a - 4, y + j + 2], '#c88a63', 1.4);
-          i += a;
+      let row = 0;
+      for (let v = y; v < y + h - 1; v += bh) {
+        const off = row % 2 ? bw * 0.5 : 0;
+        const tall = Math.min(bh - 2, y + h - v - 1);
+        if (tall < 3) break;
+        for (let u = x - off; u < x + w; u += bw) {
+          const left = Math.max(x + 1, u + 1);
+          const right = Math.min(x + w - 1, u + bw - 1);
+          if (right - left < 5) continue;
+          const tone = tones[1 + Math.floor(r(tones.length - 1))];
+          B(left, v + 1, right - left, tall, tone);
+          L([left, v + 1, right, v + 1], '#ffffff14', 1);
         }
+        row++;
       }
     });
-    B(x, y, w, h, V(y, h, ['#2a131900', '#0a101b80']), null, 0);
-    L([x + 1, y + 1, x + w - 1, y + 1], '#e2a273', 2);
-    L([x + 1, y + h - 1, x + w - 1, y + h - 1], ink, 2.5);
   }
-  function skirt(x: number, y: number, w: number, tone: string, depth = 24) {
+  function brick(x: number, y: number, w: number, h: number) {
+    course(x, y, w, h, ['#3b241d', '#9a5a3f', '#8d4f38', '#a06446', '#7f4834', '#93583f'], 38, 15);
+    L([x, y + 1, x + w, y + 1], '#d1956a99', 1.2);
+    L([x, y + h - 1, x + w, y + h - 1], '#1e100e', 2);
+  }
+  function skirt(x: number, y: number, w: number, h: number, tone: string, kind = 0) {
+    const depth = h;
     const points = [x, y, x + w, y];
     let i = x + w;
     while (i > x + 10) {
@@ -673,14 +661,36 @@ export function workshop(c: CanvasRenderingContext2D) {
       points.push(Math.max(x, i - step), y + depth * (0.45 + r(0.75)));
       i -= step;
     }
-    poly(points, tone, ink, 2.5);
-    wash(0.5);
-    poly(points, '#0a0810');
-    end();
-    for (let j = 0; j < Math.max(1, Math.floor(w / 70)); j++) {
-      const u = x + 10 + r(Math.max(4, w - 20));
-      L([u, y + 2, u + r(6) - 3, y + 8 + r(depth * 0.7)], '#0000004d', 2);
-    }
+    const shape = new Path2D(path(points) + 'Z');
+    paint(shape, tone);
+    clip(shape, () => {
+      const mats = [
+        ['#40261f', '#8d5138', '#7d4631', '#98603f', '#6f3e2d'],
+        ['#1d2a31', '#455660', '#3e4e58', '#4d5f69', '#37454e'],
+        ['#2e251c', '#6a5138', '#5f4830', '#755a3f', '#52412c'],
+        ['#33191a', '#8b4429', '#7a3a22', '#9a4d2f', '#6b3221'],
+      ][kind];
+      if (kind === 1) {
+        for (let v = y; v < y + depth; v += 22) {
+          B(x, v, w, 20, mats[1 + Math.floor(r(3))]);
+          L([x, v, x + w, v], '#0f171d', 1.5);
+          for (let u = x + 10; u < x + w - 6; u += 34) dot(u, v + 5, 1.6, '#8fa0a4');
+        }
+      } else if (kind === 2) {
+        for (let v = y; v < y + depth; v += 14) {
+          B(x, v, w, 12, mats[1 + Math.floor(r(3))]);
+          L([x, v, x + w, v], '#1b1611', 1.2);
+        }
+        for (let j = 0; j < w / 40; j++) {
+          const u = x + r(w);
+          L([u, y, u + r(4) - 2, y + depth], '#241c14', 1.2);
+        }
+      } else {
+        course(x, y, w, depth, mats, 40, 15);
+      }
+    });
+    paint(shape, null, kind === 1 ? '#0f1a22' : kind === 2 ? '#1d1712' : kind === 3 ? '#2a1214' : '#2a1512', 1.6);
+    L([x + 1, y + 1, x + w - 1, y + 1], '#0b0a0c66', 2);
   }
   function frill(x: number, y: number, s = 1) {
     at(x, y, s);
@@ -859,12 +869,13 @@ export function workshop(c: CanvasRenderingContext2D) {
   }
   function lamp(x: number, y: number, s: number) {
     at(x, y, s);
-    L([0, -100, 0, -7], ink, 4);
-    poly([-18, 0, -102, 167, 100, 167, 18, 0], V(0, 167, ['#ffd7682e', '#ffc85800']));
-    glow(0, 6, 64, '#ffcd52', 0.36);
-    E(0, 2, 12, 7, '#fff6b2');
-    B(-7, -24, 14, 11, '#7b4429', ink, 2);
-    P('M-26 0Q-18 -18 -5 -17H5Q18 -18 26 0Z', V(-18, 18, steel), ink, 2);
+    L([0, -100, 0, -7], '#101c22', 4);
+    poly([-18, 0, -102, 167, 100, 167, 18, 0], '#ffd2591c');
+    poly([-18, 0, -62, 167, 60, 167, 18, 0], '#ffe07a14');
+    E(0, 150, 74, 16, '#ffd2591e');
+    E(0, 2, 12, 7, '#ffeaa8');
+    B(-7, -24, 14, 11, '#5d3422', '#2a1a12', 2);
+    P('M-26 0Q-18 -18 -5 -17H5Q18 -18 26 0Z', V(-18, 18, steel), '#2c3a3e', 2);
     L([-23, 1, 23, 1], '#ffbc52', 2);
     end();
   }
