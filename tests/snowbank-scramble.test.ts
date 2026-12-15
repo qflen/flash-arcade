@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import sim, { FIND, SNOW, cell, rank, start, type State } from '../games/snowbank-scramble/sim/index.ts';
+import { plots } from '../games/snowbank-scramble/sim/plots.ts';
+import { direction } from './snowbank-solver.ts';
+
+function play(s: State) {
+  for (let tick = 0; tick < 4000 && !sim.result(s); tick++) {
+    sim.applyInput(s, 0, direction(s, 0));
+    if (s.players[1]) sim.applyInput(s, 1, direction(s, 1));
+    sim.step(s);
+  }
+  return s;
+}
+
+test('every plot is completable by walking to the buried finds', () => {
+  for (const [i, plot] of plots.entries()) {
+    const s = play(start(i, false));
+    assert.equal(sim.result(s), 'won', `plot ${i} ${plot.name}`);
+    assert.ok(rank(s) >= 1);
+    assert.ok(s.tick < plots[i].par * 10, `plot ${i} should beat par in ${s.tick} ticks`);
+  }
+});
+
+test('solo plots end as soon as the last find is dug', () => {
+  const s = start(0, true);
+  assert.equal(s.players.length, 1);
+  play(s);
+  assert.equal(sim.result(s), 'won');
+});
+
+test('shovelling raises a row and breaks it back down', () => {
+  const s = start(0, true);
+  s.ground.fill(0);
+  const p = s.players[0];
+  sim.applyInput(s, 0, p.dir | 8);
+  sim.step(s);
+  const ahead = cell(p) + 1;
+  assert.equal(s.ground[ahead] & SNOW, SNOW);
+  s.players[0].input = 0;
+  sim.step(s);
+  sim.applyInput(s, 0, p.dir | 8);
+  sim.step(s);
+  assert.equal(s.ground[ahead] & SNOW, 0);
+});
+
+test('a snowbank blocks walking and two moles cannot share a tile', () => {
+  const s = start(0, false);
+  s.ground.fill(0);
+  const [a, b] = s.players;
+  sim.applyInput(s, 0, a.dir | 8);
+  sim.step(s);
+  const wall = cell(a) + 1;
+  assert.equal(s.ground[wall] & SNOW, SNOW);
+  sim.applyInput(s, 0, a.dir);
+  for (let i = 0; i < 20; i++) sim.step(s);
+  assert.notEqual(cell(a), wall);
+  assert.notEqual(cell(a), cell(b));
+});
+
+test('snapshots round-trip as keyframes and as deltas', () => {
+  const s = play(start(1, false));
+  s.tick = 42;
+  s.hearts = 2;
+  const full = sim.decodeSnapshot(sim.encodeSnapshot(s));
+  assert.deepEqual(full, { ...s, ground: full.ground });
+  assert.deepEqual([...full.ground], [...s.ground]);
+  const base = start(1, false);
+  const delta = sim.decodeSnapshot(sim.encodeSnapshot(s, base), base);
+  assert.deepEqual([...delta.ground], [...s.ground]);
+  assert.equal(delta.tick, 42);
+  assert.equal(delta.left, 0);
+});
+
+test('input masks outside the rules are rejected', () => {
+  for (const bits of [16, 5, 24, 512, 65535, -1, 1.5]) assert.equal(sim.validInput(bits), false, `${bits}`);
+  for (const bits of [0, 1, 2, 3, 4, 8, 10, 12, 32, 34]) assert.equal(sim.validInput(bits), true, `${bits}`);
+});
+
+test('the party host chooses the plot and both moles then share it', () => {
+  const s = sim.init(7, { mode: 'party', host: 1 });
+  assert.equal(s.chooser, 1);
+  sim.applyInput(s, 1, 33);
+  sim.step(s);
+  assert.equal(s.chooser, -1);
+  assert.equal(s.level, 1);
+  assert.equal(s.players.length, 2);
+  assert.equal(s.ground[plots[1].waves[0][0]], FIND);
+});
