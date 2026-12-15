@@ -54,24 +54,35 @@ export class Pitch {
   private lastKeys = '';
   private impact = { tick: -1, x: 0, y: 0 };
   quality = 2;
-  private stages: (HTMLCanvasElement | undefined)[] = [];
+  private stages = new Map<string, HTMLCanvasElement>();
 
   // Everything the first frame needs, split into one job per frame so the
   // preloader can report honest progress.
   prepare(): (() => void)[] {
-    const list: (() => void)[] = [0, 1, 2].map((arena) => () => this.stage(arena));
+    const list: (() => void)[] = [0, 1, 2].flatMap((arena) => [
+      () => this.stage(arena, true),
+      () => this.stage(arena, false),
+    ]);
     for (const captain of [0, 1, 2, 3])
       for (const pose of ['idle', 'run', 'jump', 'kick', 'win', 'sad'])
         list.push(() => this.poses(captain, pose));
     return list;
   }
 
-  // The ground is baked once at the size the frame draws it, so a match blits
-  // one stage-sized image instead of rescaling a 960x540 arena every tick.
-  private stage(arena: number) {
-    return (this.stages[arena] ??= layer(W, H, () =>
-      at(-36, TOP - 40.5, PITCH, () => c.drawImage(ground(arena), 0, 0))
-    ));
+  // The ground is baked at the size the frame draws it, so a match blits one
+  // stage-sized image instead of rescaling a 960x540 arena every tick. Quality
+  // zero draws it unsmoothed, so the bake is keyed by that too.
+  private stage(arena: number, smooth: boolean) {
+    const key = `${arena}:${smooth ? 1 : 0}`;
+    let baked = this.stages.get(key);
+    if (!baked) {
+      baked = layer(W, H, () => {
+        c.imageSmoothingEnabled = smooth;
+        at(-36, TOP - 40.5, PITCH, () => c.drawImage(ground(arena), 0, 0));
+      });
+      this.stages.set(key, baked);
+    }
+    return baked;
   }
 
   private poses(captain: number, pose: string) {
@@ -100,7 +111,7 @@ export class Pitch {
     // The pitch is drawn a little larger than the band it sits in: the outer
     // stands and the top of the sky are cropped so the heads and the ball read
     // at Sports-Heads size instead of floating in empty air.
-    c.drawImage(this.stage(state.arena), 0, 0);
+    c.drawImage(this.stage(state.arena, quality > 0), 0, 0);
     at(-36, TOP - 40.5, PITCH, () => {
       weather(state.arena, quality ? tick : 0, state.wind);
       if (state.pickup && !freeze)
