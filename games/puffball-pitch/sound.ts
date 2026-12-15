@@ -1,0 +1,65 @@
+export class Sound {
+  private context?: AudioContext;
+  private gain?: GainNode;
+  muted = false;
+
+  unlock() {
+    if (!window.AudioContext) return;
+    if (!this.context) {
+      this.context = new AudioContext();
+      this.gain = this.context.createGain();
+      this.gain.connect(this.context.destination);
+    }
+    if (this.context.state === 'suspended') void this.context.resume();
+  }
+
+  toggle() {
+    this.muted = !this.muted;
+    if (this.gain) this.gain.gain.value = this.muted ? 0 : 1;
+  }
+
+  private note(
+    from: number,
+    to: number,
+    time: number,
+    volume: number,
+    delay = 0,
+    type: OscillatorType = 'triangle',
+  ) {
+    const ctx = this.context;
+    if (!ctx || !this.gain || this.muted) return;
+    const start = ctx.currentTime + delay;
+    const voice = ctx.createOscillator(),
+      envelope = ctx.createGain();
+    voice.type = type;
+    voice.frequency.setValueAtTime(from, start);
+    voice.frequency.exponentialRampToValueAtTime(to, start + time);
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(volume, start + 0.004);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + time);
+    voice.connect(envelope).connect(this.gain);
+    voice.start(start);
+    voice.stop(start + time);
+  }
+  click() {
+    this.note(840, 400, 0.08, 0.12);
+  }
+  jump() {
+    this.note(190, 610, 0.18, 0.085);
+  }
+  hit() {
+    this.note(190, 48, 0.19, 0.33);
+    this.note(1450, 290, 0.065, 0.07, 0, 'square');
+  }
+  whistle() {
+    this.note(1320, 1590, 0.21, 0.064, 0, 'sine');
+    this.note(1440, 1510, 0.31, 0.075, 0.12, 'sine');
+  }
+  goal() {
+    this.hit();
+    for (const [i, f] of [392, 523, 659, 784, 1046].entries()) {
+      this.note(f - 20, f, 0.34, 0.13, 0.08 * i);
+      this.note(f / 2, f / 2, 0.32, 0.045, 0.08 * i, 'square');
+    }
+  }
+}
