@@ -11,6 +11,7 @@ import { captains, grounds, legs, type Lineup } from './content';
 import type { Records } from './records';
 
 export type Screen =
+  | 'pick'
   | 'splash'
   | 'title'
   | 'online'
@@ -26,6 +27,10 @@ export type Screen =
   | 'trophies';
 export type Mode = 'two' | 'solo' | 'practice' | 'online' | 'cup';
 export type Action =
+  | 'pick0'
+  | 'pick1'
+  | 'pick2'
+  | 'pick3'
   | 'coach'
   | 'team'
   | 'cycleLeft'
@@ -75,6 +80,8 @@ export interface Panel {
   records: Records;
   earned: string[];
   saved: boolean;
+  locked: number;
+  pickSeconds: number;
 }
 
 function lobby(status: Status, elapsed: number, copied: boolean) {
@@ -218,6 +225,50 @@ export class Screens {
       this.club.lesson();
       add('home', 'GOT IT!', 474, 426, 240, 47, true);
       add('instructions', 'MORE TIPS', 474, 485, 210, 39);
+    } else if (screen === 'pick') {
+      const { locked, pickSeconds } = panel;
+      const seat = status.seat ?? 0;
+      const decided = (locked & (1 << seat)) !== 0;
+      this.club.team(
+        {
+          ...lineup,
+          left: locked & 1 ? lineup.left : -1,
+          right: locked & 2 ? lineup.right : -1,
+        },
+        true,
+      );
+      for (const i of [0, 1]) {
+        const x = i ? 701 : 259;
+        bevel(x, 414, 326, 48, i ? 'red' : 'teal');
+        const who = i === seat ? 'YOU' : 'RIVAL';
+        text(
+          `P${i + 1}   ${who}: ${locked & (1 << i) ? names[i] : 'Choosing…'}`,
+          x,
+          414,
+          22,
+          white,
+          301,
+          ink,
+          2,
+          0.06,
+        );
+      }
+      bevel(480, 414, 82, 48, 'blue');
+      text(locked === 3 ? 'GO!' : String(pickSeconds), 480, 414, 29, golden, 76, ink, 2);
+      const ground = grounds[lineup.arena];
+      text(`${ground.name}  •  ${ground.weather}`, 480, 466, 21, white, 600, ink, 4);
+      const message =
+        locked === 3
+          ? 'Kickoff!'
+          : decided
+            ? 'Locked in! Waiting for your rival…'
+            : 'Click a captain or press 1–4. No pick? You get a random captain.';
+      text(message, 480, 503, 22, white, 894, ink, 4);
+      if (!decided)
+        for (const [i, id] of (['pick0', 'pick1', 'pick2', 'pick3'] as const).entries()) {
+          add(id, `${i + 1} ${captains[i].name}`, 165 + i * 210, 230, 198, 286);
+        }
+      add('pause', 'Match menu', 925, 30, 38, 37);
     } else if (screen === 'team') {
       this.club.team(lineup);
       const ground = grounds[lineup.arena];
@@ -334,6 +385,7 @@ export class Screens {
               pose,
               win ? -0.045 : -0.02,
               i,
+              pair[0] === pair[1],
             );
           }
           if (result && result.winner >= 0 && !left)
@@ -367,7 +419,7 @@ export class Screens {
         text('Send a private link to a friend.', 476, 244, 20, white);
         add('quickplay', 'QUICKPLAY', 476, 311, 290, 47, true);
         text('Take on the next player in line.', 476, 360, 20, white);
-        text('Captains and ground drawn at kickoff', 476, 393, 17, golden, 469);
+        text('You’ll have 10 seconds to pick your captain.', 476, 393, 17, golden, 469);
       } else if (screen === 'difficulty') {
         text('Choose your opponent’s skill', 476, 161, 23, white);
         add('easy', 'EASY', 476, 222);
@@ -395,7 +447,9 @@ export class Screens {
 
 export function drawTargets(targets: Target[], highlight: number, mode: Mode, muted: boolean) {
   for (const [index, t] of targets.entries()) {
-    if (t.action === 'pause' || t.action === 'sound') {
+    if (t.action.startsWith('pick')) {
+      if (index === highlight) box(t.x - t.w / 2, t.y - t.h / 2, t.w, t.h, '#ffec541f', golden, 4, 4);
+    } else if (t.action === 'pause' || t.action === 'sound') {
       tvButton(
         t.x,
         t.y,

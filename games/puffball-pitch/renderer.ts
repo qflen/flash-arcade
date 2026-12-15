@@ -9,11 +9,11 @@ import { pop, streaks, turf } from './art/effects';
 import { footer, scoreboard } from './art/broadcast';
 import { word } from './art/lettering';
 
-function sprite(id: number, pose: string, seat: number) {
+function sprite(id: number, pose: string, seat: number, mirror: boolean) {
   const player = layer(
     160,
     200,
-    () => captain(id, 80, id === 1 ? 107 : 103, id === 1 ? 0.59 : 0.64, pose, 0, seat),
+    () => captain(id, 80, id === 1 ? 107 : 103, id === 1 ? 0.59 : 0.64, pose, 0, seat, mirror),
     2,
   );
   return layer(160, 200, () => {
@@ -82,12 +82,13 @@ export class Pitch {
       );
     for (const i of [0, 1]) {
       const p = players[i];
-      const key = p.captain * 2 + i;
+      const mirror = players[0].captain === players[1].captain;
+      const key = p.captain * 2 + i + (mirror ? 8 : 0);
       let poses = this.players.get(key);
       if (!poses) {
         poses = {};
         for (const name of ['idle', 'run', 'jump', 'kick', 'win', 'sad'])
-          poses[name] = sprite(p.captain, name, i);
+          poses[name] = sprite(p.captain, name, i, mirror);
         this.players.set(key, poses);
       }
       if (p.power) {

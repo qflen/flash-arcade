@@ -6,10 +6,19 @@ export const RIGHT = 2;
 export const JUMP = 4;
 export const KICK = 8;
 export const POWER_DURATION = 5 * 60;
+export const PICKS = [1, 2, 4, 8] as const;
+const PICK_TIME = 10 * 60;
+const LOCKED = 3;
 
-const CLOD = 0, PIP = 1, SPRIG = 2, MOREL = 3;
-const BOOT = 1, SPEED = 2, SPRING = 3;
-const RAIN = 1, GUSTS = 2;
+const CLOD = 0,
+  PIP = 1,
+  SPRIG = 2,
+  MOREL = 3;
+const BOOT = 1,
+  SPEED = 2,
+  SPRING = 3;
+const RAIN = 1,
+  GUSTS = 2;
 const WIDTH = 960 * UNIT;
 const MID = 480 * UNIT;
 const POST = 95 * UNIT;
@@ -41,6 +50,8 @@ interface Player extends Motion {
 }
 
 export interface State {
+  pickTime: number;
+  locked: number;
   players: [Player, Player];
   ball: Motion;
   seed: number;
@@ -70,8 +81,15 @@ function clamp(n: number, lo: number, hi: number) {
 
 function kickoff(x: number) {
   return {
-    x: x * UNIT, y: STAND, vx: 0, vy: 0,
-    input: 0, previous: 0, kick: 0, cooldown: 0, struck: 0,
+    x: x * UNIT,
+    y: STAND,
+    vx: 0,
+    vy: 0,
+    input: 0,
+    previous: 0,
+    kick: 0,
+    cooldown: 0,
+    struck: 0,
   };
 }
 
@@ -87,7 +105,7 @@ function launch(s: State, serve: boolean) {
     s.ball.y = 162 * UNIT;
   }
   const right = s.ball.x === MID ? s.seed & 1 : s.ball.x < MID;
-  s.ball.vx = (right ? 1 : -1) * (UNIT + (s.seed >>> 24) % 160);
+  s.ball.vx = (right ? 1 : -1) * (UNIT + ((s.seed >>> 24) % 160));
   s.ball.vy = serve ? -2 * UNIT - ((s.seed >>> 16) & 127) : -11 * UNIT;
   s.idle = 0;
   s.anchor = s.ball.x;
@@ -95,12 +113,25 @@ function launch(s: State, serve: boolean) {
 
 export function exhibition(seed: number, arena: number, left: number, right: number): State {
   const state: State = {
+    pickTime: 0,
+    locked: LOCKED,
     players: [player(245, left), player(715, right)],
     ball: { x: 0, y: 0, vx: 0, vy: 0 },
-    arena, wind: arena === GUSTS ? (seed & 128 ? -1 : 1) : 0,
-    seed, tick: 0, time: REGULATION, overtime: 0,
-    pickup: 0, px: 0, py: 0, hitter: -1,
-    freeze: 0, scorer: -1, hit: -1, anchor: MID, idle: 0,
+    arena,
+    wind: arena === GUSTS ? (seed & 128 ? -1 : 1) : 0,
+    seed,
+    tick: 0,
+    time: REGULATION,
+    overtime: 0,
+    pickup: 0,
+    px: 0,
+    py: 0,
+    hitter: -1,
+    freeze: 0,
+    scorer: -1,
+    hit: -1,
+    anchor: MID,
+    idle: 0,
   };
   launch(state, true);
   return state;
@@ -110,8 +141,29 @@ function init(seed: number, context?: StartContext): State {
   if (!context) return exhibition(seed, 0, CLOD, PIP);
   const roll = Math.imul(seed, 0x9e3779b1) >>> 8;
   const left = roll % 4;
-  const right = (left + 1 + div(roll, 4) % 3) % 4;
-  return exhibition(seed, div(roll, 12) % 3, left, right);
+  const right = (left + 1 + (div(roll, 4) % 3)) % 4;
+  const s = exhibition(seed, div(roll, 12) % 3, left, right);
+  s.pickTime = PICK_TIME;
+  s.locked = 0;
+  return s;
+}
+
+function select(s: State) {
+  s.pickTime--;
+  const revealing = s.locked === LOCKED;
+  for (const [seat, p] of s.players.entries()) {
+    const flag = 1 << seat;
+    const choice = PICKS.findIndex((bits) => bits === p.input);
+    if (!(s.locked & flag) && choice !== -1) {
+      p.captain = choice;
+      s.locked |= flag;
+    }
+    p.input = 0;
+  }
+  if (!revealing && (!s.pickTime || s.locked === LOCKED)) {
+    s.locked = LOCKED;
+    s.pickTime = 30;
+  }
 }
 
 function direction(p: Player) {
@@ -123,11 +175,10 @@ function move(p: Player, side: number) {
   const speed = 7 * UNIT + (p.captain === SPRIG ? UNIT >> 1 : 0) + (p.power === SPEED ? 2 * UNIT : 0);
   p.vx = dx ? clamp(p.vx + dx * 100, -speed, speed) : div(p.vx * 2, 3);
   const x = p.x + p.vx;
-  p.x = side === 1 ? clamp(x, 175 * UNIT, MID - 65 * UNIT)
-    : clamp(x, MID + 65 * UNIT, WIDTH - 175 * UNIT);
+  p.x = side === 1 ? clamp(x, 175 * UNIT, MID - 65 * UNIT) : clamp(x, MID + 65 * UNIT, WIDTH - 175 * UNIT);
   if (p.x !== x) p.vx = 0;
 
-  if (p.y === STAND && (p.input & ~p.previous & JUMP)) {
+  if (p.y === STAND && p.input & ~p.previous & JUMP) {
     p.vy = -15 * UNIT - (p.captain === MOREL ? UNIT >> 1 : 0) - (p.power === SPRING ? 2 * UNIT : 0);
   }
   p.vy += 39;
@@ -139,7 +190,7 @@ function move(p: Player, side: number) {
 
   if (p.kick > 0) p.kick--;
   if (p.cooldown > 0) p.cooldown--;
-  if (!p.cooldown && (p.input & KICK)) {
+  if (!p.cooldown && p.input & KICK) {
     p.kick = 10;
     p.cooldown = 22;
     p.struck = 0;
@@ -256,9 +307,9 @@ function pickups(s: State, elapsed: number) {
   }
   if (elapsed % (8 * 60) === 2 * 60) {
     const roll = Math.imul(s.seed ^ elapsed, 0x9e3779b1) >>> 0;
-    s.pickup = 1 + roll % 3;
-    s.px = (390 + (roll >>> 8) % 181) * UNIT;
-    s.py = (210 + (roll >>> 16) % 131) * UNIT;
+    s.pickup = 1 + (roll % 3);
+    s.px = (390 + ((roll >>> 8) % 181)) * UNIT;
+    s.py = (210 + ((roll >>> 16) % 131)) * UNIT;
   }
 }
 
@@ -280,8 +331,13 @@ function play(s: State) {
     b.vx = 0;
     b.vy = -14 * UNIT;
   }
-  if (b.x > left.x + 35 * UNIT && b.x < right.x - 35 * UNIT && right.x - left.x < 140 * UNIT &&
-      Math.abs(b.y - left.y) < 60 * UNIT && Math.abs(b.y - right.y) < 60 * UNIT) {
+  if (
+    b.x > left.x + 35 * UNIT &&
+    b.x < right.x - 35 * UNIT &&
+    right.x - left.x < 140 * UNIT &&
+    Math.abs(b.y - left.y) < 60 * UNIT &&
+    Math.abs(b.y - right.y) < 60 * UNIT
+  ) {
     b.x = div(left.x + right.x, 2);
     b.vy = -13 * UNIT;
     s.hitter = -1;
@@ -321,6 +377,7 @@ function result(s: State) {
 
 function step(s: State) {
   if (result(s)) return;
+  if (s.pickTime) return select(s);
   s.tick++;
   if (s.freeze) {
     if (--s.freeze === 0) {
@@ -339,14 +396,46 @@ function step(s: State) {
 function words(s: State) {
   function controls(p: Player) {
     return [
-      p.x, p.y, p.vx, p.vy, p.score, p.input, p.previous, p.kick, p.cooldown, p.struck,
-      p.captain, p.power, p.remaining, p.collected,
+      p.x,
+      p.y,
+      p.vx,
+      p.vy,
+      p.score,
+      p.input,
+      p.previous,
+      p.kick,
+      p.cooldown,
+      p.struck,
+      p.captain,
+      p.power,
+      p.remaining,
+      p.collected,
     ];
   }
   return [
-    s.seed, s.tick, s.time, s.overtime, s.freeze, s.scorer, s.hit, s.anchor, s.idle,
-    s.hitter, s.arena, s.wind, s.pickup, s.px, s.py,
-    s.ball.x, s.ball.y, s.ball.vx, s.ball.vy, ...controls(s.players[0]), ...controls(s.players[1]),
+    s.pickTime,
+    s.locked,
+    s.seed,
+    s.tick,
+    s.time,
+    s.overtime,
+    s.freeze,
+    s.scorer,
+    s.hit,
+    s.anchor,
+    s.idle,
+    s.hitter,
+    s.arena,
+    s.wind,
+    s.pickup,
+    s.px,
+    s.py,
+    s.ball.x,
+    s.ball.y,
+    s.ball.vx,
+    s.ball.vy,
+    ...controls(s.players[0]),
+    ...controls(s.players[1]),
   ];
 }
 
@@ -377,21 +466,44 @@ const sim = {
     return bytes;
   },
   decodeSnapshot(bytes, _base?: State): State {
-    if (bytes.length !== 47 * 4) throw new Error('Invalid Puffball snapshot size');
+    if (bytes.length !== 49 * 4) throw new Error('Invalid Puffball snapshot size');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     let i = 0;
     const read = () => view.getInt32(4 * i++, true);
     const motion = () => ({ x: read(), y: read(), vx: read(), vy: read() });
     const readPlayer = () => ({
-      ...motion(), score: read(), input: read(), previous: read(),
-      kick: read(), cooldown: read(), struck: read(),
-      captain: read(), power: read(), remaining: read(), collected: read(),
+      ...motion(),
+      score: read(),
+      input: read(),
+      previous: read(),
+      kick: read(),
+      cooldown: read(),
+      struck: read(),
+      captain: read(),
+      power: read(),
+      remaining: read(),
+      collected: read(),
     });
     return {
-      seed: read() >>> 0, tick: read(), time: read(), overtime: read(), freeze: read(),
-      scorer: read() as State['scorer'], hit: read(), anchor: read(), idle: read(),
-      hitter: read() as State['hitter'], arena: read(), wind: read(), pickup: read(), px: read(), py: read(),
-      ball: motion(), players: [readPlayer(), readPlayer()],
+      pickTime: read(),
+      locked: read(),
+      seed: read() >>> 0,
+      tick: read(),
+      time: read(),
+      overtime: read(),
+      freeze: read(),
+      scorer: read() as State['scorer'],
+      hit: read(),
+      anchor: read(),
+      idle: read(),
+      hitter: read() as State['hitter'],
+      arena: read(),
+      wind: read(),
+      pickup: read(),
+      px: read(),
+      py: read(),
+      ball: motion(),
+      players: [readPlayer(), readPlayer()],
     };
   },
 } satisfies Sim<State>;

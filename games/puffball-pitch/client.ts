@@ -1,6 +1,6 @@
 import type { Mount, Launch } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
-import sim, { exhibition, LEFT, RIGHT, JUMP, KICK, type State } from './sim/index';
+import sim, { PICKS, exhibition, LEFT, RIGHT, JUMP, KICK, type State } from './sim/index';
 import { cpu } from './cpu';
 import { H, W, at, drawOn, layer } from './art/pen';
 import { Pitch } from './renderer';
@@ -45,6 +45,9 @@ export const mount: Mount = (canvas, game, launch) => {
   let targets: Target[] = [];
   let switches: HTMLCanvasElement;
   let highlighted = -1;
+  let picking = false;
+  let wantPick = 0;
+  let resend = 0;
   let dirty = true;
   let frames = 0;
   let copyUntil = 0;
@@ -70,6 +73,7 @@ export const mount: Mount = (canvas, game, launch) => {
     session?.input(0);
   }
   function show(next: Screen) {
+    if (next !== 'pick' && next !== 'match') wantPick = 0;
     if (screen === 'coach' && !records.coached) {
       records.coached = true;
       saved = saveRecords(records);
@@ -107,14 +111,16 @@ export const mount: Mount = (canvas, game, launch) => {
     earned = [];
     credited = false;
   }
+  const choosing = () => !!state && state.pickTime > 0 && state.locked !== 3;
   function begin() {
     pitch ??= new Pitch();
     lastHit = state?.hit ?? -1;
     lastGoal = state ? state.players[0].score + state.players[1].score : 0;
     lastJump = state?.players.map((p) => p.vy) ?? [0, 0];
     collected = state?.players.reduce((n, p) => n + p.collected, 0) ?? 0;
-    show('match');
-    sound.whistle();
+    picking = choosing();
+    show(picking ? 'pick' : 'match');
+    if (!picking) sound.whistle();
   }
   function startLocal(next: 'two' | 'solo' | 'practice' | 'cup') {
     if (next !== 'practice') close();
@@ -242,7 +248,14 @@ export const mount: Mount = (canvas, game, launch) => {
         show('pause');
         break;
       case 'resume':
-        show('match');
+        show(picking ? 'pick' : 'match');
+        break;
+      case 'pick0':
+      case 'pick1':
+      case 'pick2':
+      case 'pick3':
+        wantPick = PICKS[Number(action.slice(4))];
+        session?.input(wantPick);
         break;
       case 'forfeit':
         session?.forfeit();
@@ -311,7 +324,7 @@ export const mount: Mount = (canvas, game, launch) => {
       return;
     }
     if (code === 'Escape' || code === 'KeyP') {
-      if (screen === 'match') activate('pause');
+      if (screen === 'match' || screen === 'pick') activate('pause');
       else if (screen === 'pause') activate('resume');
       else if (code === 'Escape') activate('home');
       return;
@@ -330,6 +343,11 @@ export const mount: Mount = (canvas, game, launch) => {
             : targets.length - 1
           : (highlighted + step + targets.length) % targets.length;
       dirty = true;
+    }
+    if (screen === 'pick' && /^Digit[1-4]$/.test(code)) {
+      e.preventDefault();
+      activate(`pick${Number(code.slice(5)) - 1}` as Action);
+      return;
     }
     if ((code === 'Enter' || code === 'Space') && screen !== 'match') {
       e.preventDefault();
@@ -435,19 +453,28 @@ export const mount: Mount = (canvas, game, launch) => {
         dirty = true;
       }
     }
-    if (mode === 'online' && (screen === 'match' || screen === 'pause')) state = session?.sample() ?? null;
-    else if (screen === 'match') local(now);
-    const moving = screen === 'match' || (screen === 'pause' && mode === 'online');
+    if (mode === 'online' && screen !== 'lobby' && screen !== 'results') {
+      state = session?.sample() ?? null;
+      if (wantPick && state && status.seat !== undefined && !(state.locked & (1 << status.seat)) && resend++ % 8 === 0)
+        session?.input(wantPick);
+      const next = choosing();
+      if (next !== picking && (screen === 'pick' || screen === 'match')) {
+        picking = next;
+        show(next ? 'pick' : 'match');
+        if (!next) sound.whistle();
+      }
+    } else if (screen === 'match') local(now);
+    const moving = screen === 'match' || screen === 'pick' || (screen === 'pause' && mode === 'online');
     if (moving || dirty)
       drawOn(ctx, () => {
         if ((moving || screen === 'pause') && state) {
           pitch.draw(state, { two: mode === 'two', practice: mode === 'practice', seat: status.seat });
-          if (moving) {
+          if (screen === 'match') {
             frames++;
             effects(state);
           }
         }
-        if (dirty || screen === 'pause') {
+        if (dirty || screen === 'pause' || screen === 'pick') {
           targets = screens.paint({
             screen,
             status,
@@ -462,19 +489,21 @@ export const mount: Mount = (canvas, game, launch) => {
             records,
             earned,
             saved,
+            locked: state?.locked ?? 3,
+            pickSeconds: state ? Math.max(0, Math.ceil((state.pickTime - 60) / 60)) : 0,
           });
           if (dirty) {
             canvas.setAttribute(
               'aria-label',
               `${game.title}: ${screen}. ${targets.map((t) => t.label).join(', ')}`,
             );
-            if (screen === 'match')
+            if (screen === 'match' || screen === 'pick')
               switches = layer(109, 60, () =>
                 at(-851, 0, 1, () => drawTargets(targets, highlighted, mode, sound.muted)),
               );
           }
         }
-        if (screen === 'match') ctx.drawImage(switches, 851, 0);
+        if (screen === 'match' || screen === 'pick') ctx.drawImage(switches, 851, 0);
         else drawTargets(targets, highlighted, mode, sound.muted);
         dirty = false;
       });

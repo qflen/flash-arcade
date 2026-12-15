@@ -23,18 +23,22 @@ export class Clubhouse {
     box(0, 0, W, H, G(0, H, '#ecfffe42', '#fcffe678', '#1e2a1677'));
   }
 
-  team(team: Lineup) {
+  team(team: Lineup, online = false) {
     this.backdrop(team.arena);
-    word('TEAM SHEET', 480, 46, 44, 470, 'gold');
+    word(online ? 'PICK A CAPTAIN' : 'TEAM SHEET', 480, 46, 44, online ? 550 : 470, 'gold');
     for (let i = 0; i < captains.length; i++) {
       const x = 165 + 210 * i;
+      const mirror = i === team.left && i === team.right;
       const side = i === team.left ? 1 : i === team.right ? 2 : 0;
       const f = side === 1 ? 'teal' : side === 2 ? 'red' : 'steel';
       const col = side ? white : blue;
       if (side) {
         bevel(x, 106, 90, 32, f);
-        text(`P${side}`, x, 105, 21, white, 70, ink, 2, 0.1);
+        text(mirror ? 'P1 + P2' : `P${side}`, x, 105, 21, white, 70, ink, 2, 0.1);
         path(`M${x - 9} 123 h18 l-9 12Z`, golden, blue, 2);
+      } else if (online) {
+        bevel(x + 76, 146, 34, 28, 'ice');
+        text(`${i + 1}`, x + 76, 146, 19, blue);
       }
       oval(x, 314, 72, 11, '#192c3477');
       captain(i, x, 235, 0.73, 'idle', side === 2 ? 0.09 : -0.08, side ? side - 1 : Number(i > 1));

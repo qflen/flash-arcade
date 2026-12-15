@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cpu } from '../games/puffball-pitch/cpu.ts';
-import sim, { exhibition, JUMP, KICK, LEFT, RIGHT, UNIT, type State } from '../games/puffball-pitch/sim/index.ts';
+import sim, {
+  exhibition,
+  JUMP,
+  KICK,
+  LEFT,
+  RIGHT,
+  PICKS,
+  UNIT,
+  type State,
+} from '../games/puffball-pitch/sim/index.ts';
 import { advance } from '../net/protocol/simulation.ts';
 
 function ball(s: State, x: number, y: number, vx = 0, vy = 0) {
@@ -14,12 +23,59 @@ test('online draws are seed-only and cover every arena and ordered pair of disti
   for (let seed = 0; seed < 256; seed++) {
     const s = sim.init(seed, { mode: 'party', host: 1 });
     assert.deepEqual(s, sim.init(seed, { mode: 'quickplay', host: 0 }));
-    const [left, right] = s.players.map(p => p.captain);
+    assert.equal(s.pickTime, 600);
+    for (let tick = 0; tick < 630; tick++) advance(sim, s, [0, 0]);
+    const [left, right] = s.players.map((p) => p.captain);
     assert.notEqual(left, right);
     assert.deepEqual(s, exhibition(seed, s.arena, left, right));
     draws.add(`${s.arena}:${left}:${right}`);
   }
   assert.equal(draws.size, 3 * 4 * 3);
+});
+
+test('online picks lock independently, allow all mirror pairs and survive rollback', () => {
+  for (const [id, pick] of PICKS.entries()) {
+    const s = sim.init(67, { mode: 'party', host: 0 });
+    advance(sim, s, [pick, LEFT | JUMP]);
+    assert.equal(s.locked, 1);
+    assert.equal(s.players[0].captain, id);
+    const copy = sim.decodeSnapshot(sim.encodeSnapshot(s));
+    for (const state of [s, copy]) {
+      advance(sim, state, [PICKS[(id + 1) % 4], pick]);
+      assert.equal(state.locked, 3);
+      assert.deepEqual(
+        state.players.map((p) => p.captain),
+        [id, id],
+      );
+      for (let i = 0; i < 30; i++) advance(sim, state, [0, 0]);
+      assert.equal(state.pickTime, 0);
+      assert.equal(state.time, 3600);
+      advance(sim, state, [LEFT, RIGHT]);
+      assert.equal(state.tick, 1);
+      assert.deepEqual(
+        state.players.map((p) => p.captain),
+        [id, id],
+      );
+    }
+    assert.equal(sim.hash(copy), sim.hash(s));
+  }
+});
+
+test('a partial pick gets all ten seconds; only the undecided seat takes the draw', () => {
+  const s = sim.init(11, { mode: 'quickplay', host: 0 });
+  const guest = s.players[1].captain;
+  for (let i = 0; i < 599; i++) advance(sim, s, [0, 0]);
+  assert.equal(s.locked, 0);
+  assert.equal(s.pickTime, 1);
+  advance(sim, s, [PICKS[guest], 0]);
+  assert.deepEqual(
+    s.players.map((p) => p.captain),
+    [guest, guest],
+  );
+  for (let i = 0; i < 30; i++) advance(sim, s, [0, PICKS[(guest + 1) % 4]]);
+  assert.equal(s.pickTime, 0);
+  assert.equal(s.players[1].captain, guest);
+  assert.equal(s.time, 3600);
 });
 
 test('captain perks follow the player on either side, and only affect their specialty', () => {
@@ -47,7 +103,7 @@ test('captain perks follow the player on either side, and only affect their spec
 });
 
 test('rain softens the bounce; only gusts accelerate airborne balls and reverse direction', () => {
-  const [sun, rain, gusts] = [0, 1, 2].map(arena => exhibition(5, arena, 0, 1));
+  const [sun, rain, gusts] = [0, 1, 2].map((arena) => exhibition(5, arena, 0, 1));
   for (const s of [sun, rain, gusts]) {
     ball(s, 480, 240);
     sim.step(s);
@@ -86,7 +142,13 @@ test('only the last hitter earns the token, and the five-second timer pauses thr
   s.ball = { x: s.px + 42 * UNIT, y: s.py, vx: 0, vy: 0 };
   sim.step(s);
   assert.equal(s.pickup, 0);
-  assert.deepEqual(s.players.map(p => [p.collected, p.power, p.remaining]), [[0, 0, 0], [1, token, 300]]);
+  assert.deepEqual(
+    s.players.map((p) => [p.collected, p.power, p.remaining]),
+    [
+      [0, 0, 0],
+      [1, token, 300],
+    ],
+  );
   ball(s, 864, 390, 4);
   sim.step(s);
   assert.equal(s.freeze, 60);
@@ -102,7 +164,7 @@ test('only the last hitter earns the token, and the five-second timer pauses thr
 });
 
 test('boot, speed and spring each improve one action; boosted headers stay below the ceiling', () => {
-  const [base, boot, speed, spring] = [0, 1, 2, 3].map(power => {
+  const [base, boot, speed, spring] = [0, 1, 2, 3].map((power) => {
     const s = exhibition(0, 0, 3, 0);
     s.players[0].power = power;
     s.players[0].remaining = power ? 300 : 0;
@@ -123,6 +185,7 @@ test('boot, speed and spring each improve one action; boosted headers stay below
 
 test('online snapshots replay through token respawns, wind reversals and active powers', () => {
   const s = sim.init(1, { mode: 'party', host: 0 });
+  while (s.pickTime) advance(sim, s, [0, 0]);
   let replay = sim.clone(s);
   const spawns: number[] = [];
   while (s.tick < 1200 && !sim.result(s)) {
@@ -138,15 +201,19 @@ test('online snapshots replay through token respawns, wind reversals and active 
     }
   }
   assert.deepEqual(spawns, [120, 600, 1080]);
-  assert.ok(s.players.some(p => p.collected > 0));
+  assert.ok(s.players.some((p) => p.collected > 0));
 });
 
 test('stronger CPUs retain their advantage across all arenas and captain pairings', () => {
-  for (const [easy, hard] of [[0, 1], [1, 2]] as const) {
+  for (const [easy, hard] of [
+    [0, 1],
+    [1, 2],
+  ] as const) {
     for (let arena = 0; arena < 3; arena++) {
       let wins = 0;
       for (let pair = 0; pair < 16; pair++) {
-        const left = pair >> 2, right = pair & 3;
+        const left = pair >> 2,
+          right = pair & 3;
         if (left === right) continue;
         for (const swap of [false, true]) {
           const s = exhibition(Math.imul(pair, 0x9e3779b1), arena, left, right);

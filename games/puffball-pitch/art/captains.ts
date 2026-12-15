@@ -267,6 +267,7 @@ export function captain(
   pose = 'idle',
   angle = 0,
   flip = id % 2,
+  mirror = false,
 ) {
   at(
     x,
@@ -320,7 +321,16 @@ export function captain(
         0,
         sad ? 7 : 0,
         1,
-        () => portrait(id, sad, won, jump),
+        () => {
+          portrait(id, sad, won, jump);
+          if (mirror) {
+            path('M-57 -23 Q-79 -40 -99 -17 L-87 -14 L-95 -4 L-53 -13Z', T[2], ink, 3);
+            path('M-61 -4 L-65 -26 Q-16 -58 59 -38 L62 -20 Q-3 -34 -61 -4Z', G(-44, -7, ...T), ink, 3);
+            path('M-63 -22 Q-14 -49 60 -34 L60 -29 Q-6 -45 -62 -17Z', white);
+            for (let j = 0; j < (flip ? 2 : 1); j++)
+              at(-33 + 10 * j, -25, 1, () => box(-3, -4, 6, 12, white, ink, 1), -0.45);
+          }
+        },
         sad ? 0.16 : won ? -0.13 : jump ? 0.08 : kick ? 0.14 : 0,
       );
       if (won)

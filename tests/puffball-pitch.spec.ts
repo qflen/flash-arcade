@@ -47,6 +47,14 @@ multiplayer({
     await click(page, action);
   },
   async play(p1, p2) {
+    await Promise.all(
+      [p1, p2].map(async (page, seat) => {
+        await expect.poll(async () => (await read(page)).screen).toBe('pick');
+        await page.keyboard.press(`Digit${seat + 2}`);
+        await expect.poll(async () => (await read(page)).state!.locked).toBe(3);
+      }),
+    );
+    await Promise.all([p1, p2].map((page) => expect.poll(async () => (await read(page)).screen).toBe('match')));
     await Promise.all([p1.keyboard.down('d'), p1.keyboard.down('s'), p2.keyboard.down('ArrowLeft')]);
     const sample = async (page: Page) => (await read(page)).state!;
     await Promise.all(
