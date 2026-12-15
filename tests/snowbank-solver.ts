@@ -3,9 +3,19 @@ import { cols, plots, rows } from '../games/snowbank-scramble/sim/plots.ts';
 
 const step = [0, -cols, 1, cols, -1];
 const bits = [0, UP, RIGHT, DOWN, LEFT];
+const forbidden = new Set<number>();
+
+export function hold(s: State, keep: number) {
+  forbidden.clear();
+  if (!keep) return;
+  const room = [...s.ground].flatMap((v, i) => (v & FIND ? [i] : []));
+  const away = (i: number) =>
+    Math.min(...s.players.map(p => Math.abs(p.x - i % cols) + Math.abs(p.y - Math.floor(i / cols))));
+  for (const i of room.sort((a, b) => away(b) - away(a)).slice(0, keep)) forbidden.add(i);
+}
 
 function blocked(s: State, i: number, seat: number, avoid: boolean) {
-  if ('#tcw'.includes(plots[s.level].cells[i]) || s.ground[i] & 1) return true;
+  if ('#tcw'.includes(plots[s.level].cells[i]) || s.ground[i] & 1 || forbidden.has(i)) return true;
   if (s.pests.some(a => cell(a) === i || (avoid && Math.abs(a.x - i % cols) + Math.abs(a.y - Math.floor(i / cols)) < 2))) return true;
   return s.players.some((p, n) => n !== seat && cell(p) === i);
 }
