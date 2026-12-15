@@ -1,5 +1,17 @@
-export const W = 960,
-  H = 540,
+// The stage is the period frame every screen is composed in: 600x450, the 4:3
+// shape the sports games on the reference board were drawn at, one and a half
+// times the classic 400x300 Flash stage so heads and keycaps stay readable. The
+// page upscales it smoothly; nothing here ever draws at display resolution.
+export const W = 600,
+  H = 450;
+// The pitch is simulated in 960x540 units and drawn through one uniform 0.625
+// scale inside the field band, so circles stay circles at every stage size.
+export const FW = 960,
+  FH = 540,
+  SCALE = W / FW,
+  PITCH = 0.7,
+  TOP = 58,
+  FOOT = 396,
   ink = '#20182c',
   blue = '#11264a',
   white = '#fffef2',
@@ -36,6 +48,12 @@ let seed = 7189;
 export function rand(n = 1) {
   seed = (seed * 16807) % 2147483647;
   return (n * seed) / 2147483647;
+}
+// A hand-drawn vector wobble: the sampled offsets are stable for a given seed so
+// a redrawn shape never shimmers between frames.
+export function wobble(x: number, y: number, r: number) {
+  const a = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return (a - Math.floor(a) - 0.5) * 2 * r;
 }
 export function at(x: number, y: number, s: number, f: () => void, angle = 0, sy = s) {
   c.save();
@@ -138,3 +156,18 @@ export function text(
 }
 export const mint = ['#91fff2', '#0ddbcc', '#00838e', '#034a68', '#1c3061'],
   red = ['#ffab68', '#ff5027', '#ca1433', '#8a133a', '#471841'];
+
+// Cel shading the period way: one flat base, one hard shadow across the lower
+// right of the shape and one flat light band on its upper left. No gradients.
+export function cel(p: Path2D, base: string, shade: string, light?: string, edge = 0.1, tilt = -0.34) {
+  paint(p, base);
+  clip(p, () => {
+    if (light) at(edge * 60, edge * 60, 1, () => box(-400, -400, 800, 400, light));
+    c.save();
+    c.translate(edge * 90, edge * 90);
+    c.rotate(tilt);
+    box(-400, 0, 800, 400, shade);
+    c.restore();
+  });
+  return p;
+}

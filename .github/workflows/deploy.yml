@@ -28,7 +28,18 @@ jobs:
 
       - run: npm ci
 
+      - name: Require the production Worker origin
+        env:
+          VITE_WORKER_ORIGIN: ${{ vars.VITE_WORKER_ORIGIN }}
+        run: |
+          if [ -z "$VITE_WORKER_ORIGIN" ]; then
+            echo "::error::Set the repository variable VITE_WORKER_ORIGIN to the gateway URL before deploying (see server/go-live.md, step 5)."
+            exit 1
+          fi
+
       - run: npm run build
+        env:
+          VITE_WORKER_ORIGIN: ${{ vars.VITE_WORKER_ORIGIN }}
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

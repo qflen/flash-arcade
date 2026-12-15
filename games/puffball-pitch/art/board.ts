@@ -140,14 +140,14 @@ export function boardPanel(label: string) {
   word(label, 476, 81, 42, 368, 'gold', null, 0, 0.14, 14);
 }
 export function split(t: string, x: number, y: number, n: boolean = false) {
-  const w = n ? 59 : 49,
-    h = n ? 76 : 63;
+  const w = n ? 34 : 29,
+    h = n ? 44 : 38;
   for (let i = 0; i < t.length; i++)
     at(x + (i - (t.length - 1) / 2) * (w + 5), y, 1, () => {
       box(-w / 2, -h / 2, w, h, '#0b101c', '#677695', 2, 4);
       box(-w / 2 + 2, -h / 2 + 2, w - 4, h / 2 - 3, G(-h / 2, 0, '#3e536e', '#19243a'), ink, 1, 3);
       box(-w / 2 + 2, 1, w - 4, h / 2 - 4, G(0, h / 2, '#39435d', '#222b3d'), ink, 1, 2);
-      text(t[i], 0, 0, h * 0.825, n ? '#fffad5' : '#f7fcff', w * 0.79, ink, 2, 0, 'Arial, sans-serif');
+      text(t[i], 0, 0, h * 0.78, n ? '#fffad5' : '#f7fcff', w * 0.8, ink, 1.4, 0, 'Arial, sans-serif');
       box(-w / 2, 0, w, 1.5, '#080c1ac9');
       for (let j of [-1, 1]) box(j * (w / 2 - 2) - 2, -5, 4, 10, '#55627a', ink, 1, 1);
     });

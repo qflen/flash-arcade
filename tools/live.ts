@@ -1,6 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const base = JSON.parse(readFileSync('server/wrangler.jsonc', 'utf8'));
+if (JSON.stringify(base).includes('LOADTEST')) {
+  throw new Error('server/wrangler.jsonc is deployed to staging and production; load test settings belong on the command line only');
+}
 const test = process.argv.includes('--test');
 const root = `server/.wrangler/${test ? 'cutover' : 'live'}`;
 const gateway = 'flash-arcade-gateway';
@@ -9,9 +12,9 @@ const stable = base.durable_objects.bindings.filter((b: { name: string }) => b.n
 
 mkdirSync(root, { recursive: true });
 function write(file: string, config: object) {
-  writeFileSync(`${root}/${file}.json`, JSON.stringify({
-    compatibility_date: base.compatibility_date, ...config,
-  }, null, 2), { mode: 0o600 });
+  const text = JSON.stringify({ compatibility_date: base.compatibility_date, ...config }, null, 2);
+  if (/LOADTEST/.test(text)) throw new Error(`Refusing to write ${file}: load test settings never belong in a deploy config`);
+  writeFileSync(`${root}/${file}.json`, text, { mode: 0o600 });
 }
 
 const router = {

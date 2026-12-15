@@ -3,26 +3,39 @@ import type { Lineup } from '../games/puffball-pitch/content';
 import type { State } from '../games/puffball-pitch/sim';
 import type { Records } from '../games/puffball-pitch/records';
 import { recordKey } from '../games/puffball-pitch/records';
+import type { Target } from '../games/puffball-pitch/screens';
+import { W, H } from '../games/puffball-pitch/art/pen';
 
 const url = 'games/puffball-pitch/';
 const stage = '.stage > canvas';
-type Club = { team: Lineup; records: Records; screen: string; state: State | null; difficulty: number };
+type Club = {
+  team: Lineup;
+  records: Records;
+  screen: string;
+  state: State | null;
+  difficulty: number;
+  targets: Target[];
+};
 const read = (p: Page) =>
   p.locator(stage).evaluate((canvas) => (canvas as HTMLCanvasElement & { pitch: Club }).pitch);
 
-async function click(page: Page, label: string, x: number, y: number) {
-  const canvas = page.locator(stage);
-  await expect(canvas).toHaveAttribute('aria-label', new RegExp(label));
-  const bounds = (await canvas.boundingBox())!;
-  await page.mouse.click(bounds.x + (x * bounds.width) / 960, bounds.y + (y * bounds.height) / 540);
+async function click(page: Page, action: string) {
+  await expect.poll(async () => (await read(page)).targets?.map((t) => t.action)).toContain(action);
+  const t = (await read(page)).targets.find((target) => target.action === action)!;
+  const bounds = (await page.locator(stage).boundingBox())!;
+  const scale = Math.min(bounds.width / W, bounds.height / H);
+  await page.mouse.click(
+    bounds.x + bounds.width / 2 + (t.x - W / 2) * scale,
+    bounds.y + bounds.height / 2 + (t.y - H / 2) * scale,
+  );
 }
 
 test('coach runs on first launch; switches, Cup and cabinet survive a reload', async ({ page }) => {
   await page.goto(url);
-  await click(page, 'GOT IT', 474, 426);
-  await click(page, 'GARDEN CUP', 777, 313);
-  await click(page, 'PLAY CUP', 185, 429);
-  await click(page, 'You: Pip', 478, 429);
+  await click(page, 'home');
+  await click(page, 'cup');
+  await click(page, 'cycleLeft');
+  await click(page, 'startLeg');
   await expect.poll(async () => (await read(page)).state?.players.map((p) => p.captain)).toEqual([1, 2]);
   await page.reload();
   await expect(page.locator(stage)).toHaveAttribute('aria-label', /title/);
@@ -32,8 +45,8 @@ test('coach runs on first launch; switches, Cup and cabinet survive a reload', a
     recordKey,
   );
   await page.reload();
-  await click(page, 'GARDEN CUP', 777, 313);
-  await click(page, 'CONTINUE', 478, 429);
+  await click(page, 'cup');
+  await click(page, 'startLeg');
   await expect
     .poll(async () => {
       const { state, records, difficulty } = await read(page);
@@ -41,8 +54,8 @@ test('coach runs on first launch; switches, Cup and cabinet survive a reload', a
     })
     .toEqual([7, 2, 2, 3]);
   await page.keyboard.press('Escape');
-  await click(page, 'MAIN MENU', 480, 309);
-  await click(page, 'TROPHIES', 777, 369);
+  await click(page, 'home');
+  await click(page, 'trophies');
   await expect(page.locator(stage)).toHaveAttribute('aria-label', /trophies/);
 });
 
@@ -54,12 +67,10 @@ test('a real captain tile opens the squad, and venue and side choices reach the 
   });
   await page.goto('./');
   await page.getByRole('link', { name: 'Puffball Pitch: Sprig', exact: true }).click();
-  await click(page, 'P1: Sprig', 480, 412);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
+  await click(page, 'arena');
   await expect.poll(async () => (await read(page)).team.arena).toBe(1);
   const team = (await read(page)).team;
-  await click(page, '2 PLAYERS', 785, 479);
+  await click(page, 'two');
   await expect
     .poll(async () => {
       const s = (await read(page)).state;
@@ -79,7 +90,7 @@ test('a corrupt or unavailable save cannot block play', async ({ page }) => {
     recordKey,
   );
   await page.goto(url);
-  await click(page, 'GOT IT', 474, 426);
+  await click(page, 'home');
   const records = (await read(page)).records;
   expect([records.leg, records.skipper, records.games]).toEqual([0, 0, 0]);
   await page.addInitScript(() =>
@@ -90,8 +101,8 @@ test('a corrupt or unavailable save cannot block play', async ({ page }) => {
     }),
   );
   await page.reload();
-  await click(page, 'GOT IT', 474, 426);
-  await click(page, 'GARDEN CUP', 777, 313);
-  await click(page, 'PLAY CUP', 478, 429);
+  await click(page, 'home');
+  await click(page, 'cup');
+  await click(page, 'startLeg');
   await expect.poll(async () => (await read(page)).state?.tick ?? 0).toBeGreaterThan(5);
 });
