@@ -60,7 +60,7 @@ function foreground(a: Art, id: number) {
   const def = levels[id];
   const chapter = Math.floor(id / 5);
   for (const [x, y, w, h] of def.decks) {
-    a.skirt(x - 1, y + (h ?? 25) - 2, w + 2, mass[chapter], id < 5 ? 26 : 30);
+    a.skirt(x - 1, y + (h ?? 25) - 2, w + 2, id < 5 ? 46 : 38, mass[chapter], chapter);
     if (id < 5) a.bridge(x, y, w, h ?? 25, h ? 'brick' : 'girder');
     else ledge(a, chapter, x, y, w, h ?? 25);
   }
@@ -82,7 +82,7 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     if (i) art.moss(40, 51, 0.222, -0.03, pose);
     else art.volt(40, 51, 0.223, 0.035, pose);
   })));
-  const gems = seats.map(i => bake(54, 54, art => art.gem(27, 27, !i)));
+  const gems = seats.map(i => bake(54, 54, art => art.gem(27, 27, !i, 0.82)));
   const lamps = seats.map(i => bake(32, 32, art => art.lampEye(16, 16, i, 0.57)));
   const plates = [false, true].map(on => bake(72, 30, art => art.plate(36, 18, on)));
   const switches = [false, true].map(on => bake(62, 64, art => art.knife(31, 61, on)));
