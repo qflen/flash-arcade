@@ -6,7 +6,7 @@ import { drawOn } from './art/pen';
 import { Field } from './renderer';
 import { Menus, type Action, type Screen, type Target } from './screens';
 import { Sound } from './sound';
-import { load, owned, save, shelf, type Profile } from './store';
+import { load, owned, save, shelf, tally, type Profile } from './store';
 import { PAINTS, type Paint } from './art/toy';
 
 const keys: Record<string, number> = {
@@ -46,17 +46,19 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let searchStart = 0;
   let last = performance.now();
   let shells = 0;
+  let bouts = 0;
   let rang = 0;
   let clanged = 0;
   let taps: [number, number] = [0, 0];
   let sent = -1;
   let practice = false;
   let profile: Profile = load();
+  /** Only an official finish counts, once per match, keyed by the server's match number. */
   const record = (won: boolean, rounds: number) => {
-    profile.played++;
-    profile.rounds += rounds;
-    if (won) profile.wins++;
-    else profile.losses++;
+    const id = `${mode}:${status.match ?? bouts}:${rounds}`;
+    const next = tally(profile, id, won, rounds);
+    if (next === profile) return;
+    profile = next;
     save(profile);
   };
   const seat = () => status.seat ?? 0;
@@ -103,6 +105,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     copyUntil = 0;
   }
   function begin() {
+    bouts++;
     scored = [0, 0];
     shells = 0;
     sent = -1;
@@ -135,12 +138,14 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
           }
         } else if (update.phase === 'finished' || update.phase === 'opponent-left') {
           state = connection.sample();
-          if (previous === 'playing') {
+          if (update.phase === 'finished') {
             const mine = update.seat === 0 ? 'p1' : 'p2';
             const won = update.result === mine || update.forfeitedBy === (1 - (update.seat ?? 0));
             if (won) sound.fanfare();
             else sound.lose();
             record(won, state ? state.round : 1);
+          } else {
+            sound.clatter();
           }
           show('lobby');
         } else {

@@ -334,3 +334,31 @@ test('the client predicts a seat but never decides a hit', () => {
   assert.deepEqual(late.tanks.map(t => t.score), [0, 0], 'the client never awards a point');
   assert.equal(sim.result(late), null);
 });
+
+test('one pickup rewards one toy even when both are in reach', () => {
+  const state = sim.init(4242);
+  state.age = 60;
+  const spot = { x: 300, y: 300 };
+  state.pickup = { ...spot, gift: 'spring' };
+  state.tanks[0] = { ...state.tanks[0], x: spot.x - 20, y: spot.y, input: 0 };
+  state.tanks[1] = { ...state.tanks[1], x: spot.x + 20, y: spot.y, input: 0 };
+  sim.step(state);
+  assert.equal(state.pickup, null);
+  assert.equal(state.gifts, 1);
+  assert.equal(state.tanks.filter((t) => t.boost || t.rapid).length, 1);
+});
+
+test('a pickup is claimed once across a rollback and resync', () => {
+  const state = sim.init(999);
+  state.age = 60;
+  state.pickup = { ...state.tanks[0], gift: 'oil' };
+  const before = state.gifts;
+  sim.step(state);
+  const after = state.gifts;
+  assert.equal(after, before + 1);
+  const rewound = sim.decodeSnapshot(sim.encodeSnapshot(state));
+  assert.equal(rewound.gifts, after);
+  assert.equal(rewound.pickup, null);
+  sim.step(rewound);
+  assert.equal(rewound.gifts, after);
+});
