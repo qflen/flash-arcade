@@ -1,4 +1,3 @@
-import logo from './logo.svg';
 import type { GameTiles } from './catalog';
 
 export const base = import.meta.env.BASE_URL;
@@ -13,7 +12,7 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
 
 export function mark() {
   const image = element('img', 'mark');
-  image.src = logo;
+  image.src = `${base}logo.svg`;
   image.alt = 'Flash Arcade';
   return image;
 }
@@ -34,13 +33,24 @@ export function art(module: GameTiles, id: string) {
   return canvas;
 }
 
-export function keyboardNotice(title: string) {
+export function notice(title: string, message: string) {
   const dialog = element('dialog', 'panel');
   const back = element('button', 'press', 'Back to games');
   dialog.setAttribute('aria-label', title);
-  dialog.append(element('h2', '', title), element('p', '', 'This game needs a keyboard.'), back);
+  dialog.append(element('h2', '', title), element('p', '', message), back);
   document.body.append(dialog);
   back.onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
+}
+
+const recentKey = 'flash-arcade:last-game';
+
+export function lastGame(slug?: string) {
+  try {
+    if (slug) localStorage.setItem(recentKey, slug);
+    return localStorage.getItem(recentKey);
+  } catch {
+    return null;
+  }
 }

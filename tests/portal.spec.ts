@@ -11,6 +11,7 @@ test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'arcade-'));
   cpSync('index.html', join(root, 'index.html'));
   cpSync('portal', join(root, 'portal'), { recursive: true });
+  cpSync('public', join(root, 'public'), { recursive: true });
   mkdirSync(join(root, 'net/client'), { recursive: true });
   cpSync('net/client/game.ts', join(root, 'net/client/game.ts'));
   writeFileSync(join(root, 'net/client/index.ts'), `
@@ -53,11 +54,85 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route('**/flash-arcade/**', route => {
     const path = new URL(route.request().url()).pathname.slice('/flash-arcade/'.length);
-    return route.fulfill({ path: join(root, 'dist', path.startsWith('assets/') ? path : 'index.html') });
+    const asset = path.startsWith('assets/') || path.endsWith('.svg');
+    return route.fulfill({ path: join(root, 'dist', asset ? path : 'index.html') });
   });
 });
 
 test.afterEach(() => expect(errors).toEqual([]));
+
+test('player-facing titles, favicon and a static 404 with a working route home', async ({ page, request }) => {
+  await page.unrouteAll();
+  const missing = await request.get('games/no-such-game/', { headers: { Accept: 'text/html' } });
+  expect(missing.status()).toBe(404);
+  expect(await missing.text()).toContain('Back to all games');
+  const staging = await request.get('http://127.0.0.1:8787/unknown', { headers: { Accept: 'text/html' } });
+  expect(staging.status()).toBe(404);
+  expect(await staging.text()).toContain('href="/"');
+  await page.goto('404.html');
+  await expect(page).toHaveTitle('Page not found · Flash Arcade');
+  await page.getByRole('link', { name: 'Back to all games' }).click();
+  await expect(page).toHaveTitle('Flash Arcade · Two-player games');
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/flash-arcade/favicon.svg');
+  expect((await request.get('favicon.svg')).headers()['content-type']).toContain('image/svg+xml');
+  await page.goto('games/puffball-pitch/');
+  await expect(page).toHaveTitle('Puffball Pitch · Flash Arcade');
+  await expect(page.locator('.stage canvas')).toBeVisible();
+  await expect(page.locator('.present')).toHaveCount(0);
+});
+
+test('the production intro times out, skips by click or key and remembers only the mounted title', async ({ page }) => {
+  await page.goto('games/amber/');
+  await expect(page.locator('.present')).toBeVisible();
+  await expect(page.locator('.stage canvas')).toHaveCount(0);
+  await page.keyboard.press('x');
+  await expect(page.locator('.stage canvas')).toBeVisible({ timeout: 1000 });
+  await page.goto('games/blue/');
+  await page.getByRole('button', { name: /Skip introduction/ }).click();
+  await expect(page.locator('.stage canvas')).toBeVisible({ timeout: 1000 });
+  await page.goto('games/amber/?room=K7X4BM');
+  await expect(page).toHaveTitle('Party invitation · Amber · Flash Arcade');
+  await page.getByRole('link', { name: 'All games' }).click();
+  await expect(page.locator('.recent')).toHaveAccessibleName('Blue');
+  await expect(page.locator('.recent')).toHaveAccessibleDescription('Last played');
+  await page.goto('games/amber/');
+  await expect(page.locator('.present')).toBeVisible();
+  await expect(page.locator('.stage canvas')).toBeVisible({ timeout: 3000 });
+  await page.getByRole('link', { name: 'All games' }).click();
+  await expect(page.locator('.recent')).toHaveAccessibleName('Amber');
+});
+
+test('keyboard users can reach the tiles, dismiss help and leave the game for the rail', async ({ page }) => {
+  await page.goto('./');
+  const tiles = page.locator('.tile');
+  await tiles.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tiles.first()).not.toBeFocused();
+  await expect(page.locator('.tip.visible')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tip.visible')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(tiles.last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Keyboard help' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('arrow keys');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Home');
+  await expect(tiles.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.present')).toBeVisible();
+  await page.keyboard.press('Enter');
+  const stage = page.locator('.stage canvas');
+  await stage.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'All games' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: /^Party/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'party');
+});
 
 test('the real wall receives Worker counts and never publishes the multiplayer fixtures', async ({ page }, info) => {
   await page.unrouteAll();
