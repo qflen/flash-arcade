@@ -35,3 +35,41 @@ value as untrusted. Use `import.meta.env.BASE_URL` for the portal link.
 
 The Worker catalog is generated locally by `npm run generate` and never
 committed. Do not edit a central registry or add game-specific HTML.
+
+## Portal art and shortcuts
+
+Optionally add `games/<slug>/tiles.ts`. Vite loads this module separately
+from `client.ts`; keep it small and independent of the client, simulation,
+network and audio. Import only your game's drawing code. With no module the
+portal displays one plain title link. Export these named values:
+
+```ts
+import type { GameTiles } from '../../portal/catalog';
+
+export const tiles: GameTiles['tiles'] = [
+  { id: 'level-4', label: 'Level 4', params: { level: '4' } },
+];
+
+export const controls: GameTiles['controls'] = {
+  players: ['First', 'Second'], up: 'Jump', down: 'Use', move: 'Run',
+};
+
+export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
+  if (id === 'main') drawPoster(ctx, size);
+  else drawLevel(ctx, id, size);
+}
+```
+
+Draw synchronously across the whole `size` × `size` canvas. `main` is
+reserved for the title art, not an entry in `tiles`. Keep its subject in
+the centre: the portal crops it to fill the anchor. Other IDs are unique
+per game; use close-ups readable at 60 px. Supply only real characters,
+levels or arenas, not mode buttons. `controls` is optional; it describes
+the WASD / arrow-key diagram. Keep action names short.
+
+Each shortcut links to the game with `params` as query parameters. Use
+`new URLSearchParams(location.search)` at mount to read your own keys,
+e.g. `level`, `arena` or `character`. Accept only supported values, enforce
+unlock rules, and ignore client choices that don't apply to an online
+match. `mode` and `room` belong to the portal, not `params`. A party URL
+shows an invitation before mounting with `mode: 'join'`.
