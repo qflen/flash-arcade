@@ -24,23 +24,26 @@ export function planWall(count: number, vw: number, vh: number): WallPlan {
   const width = Math.min(vw - (narrow ? 12 : 32), vw >= 2400 ? 1520 : vw >= 1800 ? 1380 : 1160);
   const height = Math.max(narrow ? 260 : 300, vh - (narrow ? 132 : 168));
   const minCell = narrow ? 34 : 40;
-  /* Period icons were small: a 45 px icon on a 1024 screen is 4.4 % of its width. */
-  const maxCell = narrow ? 56 : 66;
-  const minRows = narrow ? 4 : 3;
-  let best: (WallPlan & { holes: number; score: number }) | undefined;
+  /* Period icons were small, but the wall ran down the page: take the tallest block of icons. */
+  const maxCell = narrow ? 60 : 74;
+  const minRows = narrow ? 4 : 4;
+  let best: (WallPlan & { holes: number; height: number }) | undefined;
+  let fewest: (WallPlan & { holes: number }) | undefined;
   for (let cell = maxCell; cell >= minCell; cell--) {
     const cols = Math.floor(width / cell);
     if (cols < 4) continue;
     const rows = Math.max(minRows, Math.ceil(count / cols));
     if (rows * cell > height) continue;
-    /* A hole is purple showing through the wall; a bigger cell is worth a little, not much. */
     const holes = rows * cols - count;
-    const score = holes * 4 - cell;
-    if (!best || score < best.score || (score === best.score && holes < best.holes)) {
-      best = { cell, cols, rows, holes, score };
+    if (!fewest || holes < fewest.holes) fewest = { cell, cols, rows, holes };
+    if (holes > 4) continue;
+    const tall = rows * cell;
+    if (!best || tall > best.height || (tall === best.height && cell > best.cell)) {
+      best = { cell, cols, rows, holes, height: tall };
     }
   }
   if (best) return { cell: best.cell, cols: best.cols, rows: best.rows };
+  if (fewest) return { cell: fewest.cell, cols: fewest.cols, rows: fewest.rows };
   const cols = Math.max(4, Math.floor(width / minCell));
   return { cell: minCell, cols, rows: Math.max(minRows, Math.ceil(count / cols)) };
 }
