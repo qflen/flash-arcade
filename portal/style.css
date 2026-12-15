@@ -54,9 +54,11 @@ a:hover, a:focus-visible { color: #ffed35; }
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--cols), var(--cell));
+  grid-template-rows: repeat(var(--rows, 1), var(--cell));
   grid-auto-rows: var(--cell);
   grid-auto-flow: row dense;
-  width: calc(var(--cols) * var(--cell));
+  /* Border-box width, padding included: the columns must not overflow it or the plate drifts off the grid. */
+  width: calc(var(--cols) * var(--cell) + 6px);
   padding: 3px;
   outline: 2px solid #43077f;
   outline-offset: -1px;

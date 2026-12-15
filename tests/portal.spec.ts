@@ -298,6 +298,9 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
         overlaps: tiles.filter((a, i) => tiles.slice(i + 1).some((b) =>
           !(a.rect.right <= b.rect.left || a.rect.left >= b.rect.right
             || a.rect.bottom <= b.rect.top || a.rect.top >= b.rect.bottom))).length,
+        /* The plate is opaque and painted last: any real overlap is an icon a player cannot see or click. */
+        plateOverlaps: tiles.filter((a) => Math.min(a.rect.right, plate.right) - Math.max(a.rect.left, plate.left) > 0.5
+          && Math.min(a.rect.bottom, plate.bottom) - Math.max(a.rect.top, plate.top) > 0.5).length,
       };
     });
     await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
@@ -310,7 +313,8 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     expect(wall.top + wall.height, `${width}px bottom edge`).toBeLessThan(height);
     expect(wall.cell, `${width}px tile size`).toBeGreaterThanOrEqual(floor);
     expect(wall.cell, `${width}px tile size`).toBeLessThanOrEqual(width < 700 ? 64 : 96);
-    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.cols * wall.cell, 0);
+    /* Border-box width: the columns plus the wall's 3px padding on each side. */
+    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.cols * wall.cell + 6, 0);
     expect(wall.height, `${width}px rows`).toBeLessThanOrEqual(height);
     /* The wall starts full at the top left; how ragged it ends depends on how many tiles a game ships. */
     expect(wall.holes.filter((cell) => cell.split(',').some((part) => part === '0')), `${width}px top and left edges full`).toEqual([]);
@@ -322,6 +326,9 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     }
     expect(wall.plate.width).toBeCloseTo(wall.plateCols * wall.cell, 0);
     expect(wall.plate.height).toBeCloseTo(wall.plateRows * wall.cell, 0);
+    /* The plate is painted over the wall's corner, so that corner is reserved: no icon ships out of sight. */
+    expect(wall.seats.filter((seat) => seat.underPlate).map((seat) => seat.label), `${width}px icons under the plate`).toEqual([]);
+    expect(wall.plateOverlaps, `${width}px icons overlapped by the plate`).toBe(0);
     for (const seat of wall.seats) {
       expect(seat.hidden, `${width}px ${seat.label} under the plate`).toBe(seat.underPlate);
       expect(seat.tab, `${width}px ${seat.label} tab order`).toBe(seat.underPlate ? -1 : 0);

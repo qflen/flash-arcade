@@ -6,6 +6,11 @@ import { counter, trackPresence } from './presence';
 /** A game's anchor is this many cells across, the base tile being one. */
 const ANCHOR = 2;
 
+/** Grid cells the logo plate covers in its corner; it is drawn over the wall, never over an icon. */
+function plateCells(cols: number) {
+  return cols < 9 ? 4 : 6;
+}
+
 export interface WallPlan {
   cell: number;
   cols: number;
@@ -32,9 +37,10 @@ export function planWall(count: number, vw: number, vh: number): WallPlan {
   for (let cell = maxCell; cell >= minCell; cell--) {
     const cols = Math.floor(width / cell);
     if (cols < 4) continue;
-    const rows = Math.max(minRows, Math.ceil(count / cols));
+    const usable = count + plateCells(cols);
+    const rows = Math.max(minRows, Math.ceil(usable / cols));
     if (rows * cell > height) continue;
-    const holes = rows * cols - count;
+    const holes = rows * cols - usable;
     if (!fewest || holes < fewest.holes) fewest = { cell, cols, rows, holes };
     if (holes > 4) continue;
     const tall = rows * cell;
@@ -45,7 +51,7 @@ export function planWall(count: number, vw: number, vh: number): WallPlan {
   if (best) return { cell: best.cell, cols: best.cols, rows: best.rows };
   if (fewest) return { cell: fewest.cell, cols: fewest.cols, rows: fewest.rows };
   const cols = Math.max(4, Math.floor(width / minCell));
-  return { cell: minCell, cols, rows: Math.max(minRows, Math.ceil(count / cols)) };
+  return { cell: minCell, cols, rows: Math.max(minRows, Math.ceil((count + plateCells(cols)) / cols)) };
 }
 
 interface Group {
@@ -90,6 +96,10 @@ function pack(entries: Entry[], plan: WallPlan, plate: { cols: number; rows: num
   };
   const plateTop = rows - plate.rows;
   const plateLeft = cols - plate.cols;
+  /* Nothing is drawn under the logo plate: those cells are the plate's, so the tip and the aria-hidden flags never disagree with what a player can see. */
+  for (let row = plateTop; row < rows; row++) {
+    for (let col = plateLeft; col < cols; col++) taken[row * cols + col] = 1;
+  }
   /* Anchors never sit under the logo plate: the last-played ribbon and the counter must stay visible. */
   const underPlate = (row: number, col: number, size: number) => row + size > plateTop && col + size > plateLeft;
   const anchors = entries.filter((entry) => entry.anchor);
@@ -244,6 +254,7 @@ export async function showWall(root: HTMLElement) {
     wall.style.setProperty('--plate-rows', String(plate.rows));
     wall.dataset.cell = String(plan.cell);
     wall.dataset.cols = String(plan.cols);
+    wall.style.setProperty('--rows', String(plan.rows));
     wall.dataset.rows = String(plan.rows);
     const seats = pack(entries, plan, plate);
     const ordered = [...entries].sort((a, b) => {
