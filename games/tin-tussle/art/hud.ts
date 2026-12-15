@@ -5,80 +5,101 @@ import { PAINTS } from './toy';
 
 export type HudTargets = { pause: Box; sound: Box };
 type Box = { x: number; y: number; w: number; h: number };
-const pause: Box = { x: 922, y: 26, w: 24, h: 24 };
 
+/**
+ * The printed edge of the tin box, laid out on fixed slots:
+ * dot + name + YOU tab | flip drum | wind-up tallies, then the centre round
+ * plate, then the same three slots mirrored for the other toy, with the two
+ * toggles in their own corner cell. Every x is mirrored about the plate axis
+ * so the two halves stay exact.
+ */
+const cell = 20;
+const toggleY = 27;
+const edge = 20;
+const nameX = 30;
+const capName = 16;
+const drumX = 120;
+const tallyX = 150;
+const tallyGap = 19;
+const axis = 449;
+const bar = 64;
+/** hudArt is drawn 6 units low inside its plate; this puts content back on the bar. */
+const lift = 6;
+
+/** A wind-up key: bow, shaft and bit, still legible at 16 units. */
 function tally(x: number, y: number, filled: boolean) {
-  at(x, y, 1.02, 0, () => {
-    path('M-2 3 L-2 12', null, filled ? deep : '#a29c86', 2.6);
-    path(
-      'M0 -4 C-15 -21 -23 14 -2 4 L-2 7 H2 V4 C23 14 15 -21 0 -4Z',
-      filled ? v(-21, 26, '#fff3bb', '#e9bd52', '#a9762c') : v(-21, 26, '#efe6c8', '#cfc4a3', '#9d947c'),
-      filled ? ink : '#7d7a68',
-      filled ? 1.5 : 1.2,
-    );
+  at(x, y, 1, 0, () => {
+    const tone = filled ? v(-8, 8, '#fff3bb', '#e9bd52', '#a9762c') : v(-8, 8, '#f2e9cd', '#cfc4a3', '#9d947c');
+    const edgeInk = filled ? '#7a4a1c' : '#8d8a76';
+    dot(0, -5.4, 4.2, tone, edgeInk, 1.3);
+    rect(-1.3, -2, 2.6, 9.4, tone, 0, edgeInk, 1);
+    rect(-6.4, 5.6, 12.8, 2.4, tone, 0, edgeInk, 1);
+    rect(-1.3, 7.4, 2.6, 2.2, filled ? '#a9762c' : '#9d947c', 0);
   });
 }
 
 const plates = new Map<string, HTMLCanvasElement>();
 
 export function drawHud(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean): HudTargets {
-  const key = `${round}|${scores[0]}|${scores[1]}|${local}|${muted}`;
+  const key = `${round}|${scores[0]}|${scores[1]}|${local}|${muted}|${target}`;
   let plate = plates.get(key);
   if (!plate) {
-    plate = layer(964, 64, () => at(2, 6, 1, 0, () => hudArt(round, scores, target, local, muted)));
+    plate = layer(964, bar + 8, () => at(0, lift, 1, 0, () => hudArt(round, scores, target, local, muted)));
     if (plates.size > 24) plates.delete(plates.keys().next().value!);
     plates.set(key, plate);
   }
-  c.drawImage(plate, -2, -6);
-  return { pause, sound: { x: 886, y: pause.y, w: 24, h: 24 } };
+  c.drawImage(plate, -2, 0);
+  return {
+    pause: { x: 910, y: toggleY, w: cell, h: cell },
+    sound: { x: 934, y: toggleY, w: cell, h: cell },
+  };
 }
 
 function hudArt(round: number, scores: [number, number], target: number, local: 0 | 1, muted: boolean) {
   resetSeed(90210);
-  rect(-2, -6, 964, 64, v(-6, 64, '#d4ccb4', '#96917f', '#625f55'), 0, ink, 2);
-  rect(-2, 0, 964, 52, v(0, 52, '#f4e7c1', '#e8d6ab', '#d8c08d'), 0, ink, 2);
-  screen(-2, 0, 964, 52, '#b79b6755', 4);
-  crimp(-2, 46, 964, 9);
-  rect(-2, -2, 964, 4, red, 0);
+  rect(-2, 0, 964, bar + 8, v(0, bar + 8, '#d4ccb4', '#96917f', '#625f55'), 0, ink, 2);
+  rect(-2, 0, 964, bar, v(0, bar, '#f4e7c1', '#e8d6ab', '#d8c08d'), 0, ink, 2);
+  screen(-2, 0, 964, bar, '#b79b6755', 4);
+  crimp(-2, bar - 7, 964, 9);
+  rect(-2, 0, 964, 4, red, 0);
+  line('M897 6 V46', '#c0a877', 1.2);
 
   for (const seat of [0, 1] as const) {
     const p = seat ? PAINTS.shark : PAINTS.tiger;
-    const name = seat ? 'FIN' : 'TIG';
-    const tags = lettersWidth(name, 22, { track: 9 });
-    const x = seat ? 950 - tags : 16;
-    letters(name, x, 8, 22, { col: seat ? deep : '#8f3325', key: null, track: 9, weight: 20 });
-    dot(seat ? x - 7 : x + tags + 7, 19, 3.2, seat ? p.ink[2] : p.ink[3]);
+    const label = seat ? 'FIN' : 'TIG';
+    const w = lettersWidth(label, capName, { track: 10 });
+    const x = seat ? axis * 2 - nameX - w : nameX;
+    const dotX = seat ? axis * 2 - edge : edge;
+    letters(label, x, 10, capName, { col: seat ? deep : '#8f3325', key: null, track: 10, weight: 700 });
+    dot(dotX, 18, 3.2, seat ? p.ink[2] : p.ink[3]);
     if (local === seat) {
-      const tag = lettersWidth('YOU', 9, { track: 7 });
-      const tx = seat ? x + tags - tag : x;
-      rect(tx - 3, 33, tag + 6, 12, seat ? deep : '#8f3325', 1.4);
-      letters('YOU', tx, 34.5, 9, { col: cream, key: null, track: 7, weight: 28 });
+      const tag = lettersWidth('YOU', 9, { track: 8 }) + 9;
+      const tx = seat ? x - tag - 7 : x + w + 7;
+      rect(tx, 12, tag, 15, seat ? deep : '#8f3325', 1.6);
+      letters('YOU', tx + 4.5, 14.4, 9, { col: cream, key: null, track: 8, weight: 700 });
     }
-    const drumX = seat ? 836 : 128;
-    drum(String(scores[seat]), drumX, 24, 30, 38);
+    drum(String(scores[seat]), seat ? axis * 2 - drumX : drumX, 27, 28, 34);
     for (let i = 0; i < target; i++) {
-      const key = seat ? 196 + i * 20 : 768 - i * 20;
-      tally(key, 22, i < scores[seat]);
+      const step = tallyX + i * tallyGap;
+      tally(seat ? axis * 2 - step : step, 27, i < scores[seat]);
     }
   }
 
   const title = 'ROUND ' + String(round);
-  const w = lettersWidth(title, 17, { track: 8 });
-  letters(title, 480 - w / 2, 6, 17, { col: deep, key: cream, track: 8, weight: 22 });
-  c.font = 'bold 9px Verdana, Geneva, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.fillStyle = '#5f5c4c';
-  c.fillText(`BEST OF ${target * 2 - 1}`, 480, 33);
+  const w = lettersWidth(title, 14, { track: 9 });
+  letters(title, axis - w / 2, 8, 14, { col: deep, key: cream, track: 9, weight: 700 });
+  const sub = `BEST OF ${target * 2 - 1}`;
+  const sw = lettersWidth(sub, 8, { track: 7 });
+  letters(sub, axis - sw / 2, 28, 8, { col: '#6a6250', key: null, track: 7, weight: 700 });
 
-  toggle(pause.x, pause.y, pause.w, () => path('M-5 -7 L-5 7 L5 0Z', ink));
-  toggle(886, pause.y, 24, () => {
-    path('M-7 -6 H-3 L2 -10 V10 L-3 6 H-7Z', ink);
-    if (muted) line('M-11 -10 L11 10', red, 2.6);
+  toggle(910, toggleY, cell, () => path('M-4.5 -6 L-4.5 6 L5 0Z', ink));
+  toggle(934, toggleY, cell, () => {
+    path('M-6 -5 H-2.5 L1.5 -8.5 V8.5 L-2.5 5 H-6Z', ink);
+    if (muted) line('M-9 -8 L9 8', red, 2.2);
     else {
-      line('M5 -4 Q10 0 5 4', ink, 1.8);
-      line('M8 -7 Q14 0 8 7', ink, 1.6);
+      line('M4 -3 Q8 0 4 3', ink, 1.6);
+      line('M7 -6 Q12 0 7 6', ink, 1.4);
     }
   });
-  wear(-2, 0, 964, 52, 260);
+  wear(-2, 0, 964, bar, 260);
 }

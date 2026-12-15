@@ -70,10 +70,14 @@ export class Menus {
     target(this.targets, action, x, y, w, h, label);
   }
 
-  private link(action: Action, label: string, x: number, y: number, h = 22, col = '#2a3d4e') {
+  private link(action: Action, label: string, x: number, y: number, h = 22, col = '#2a3d4e', room = 0) {
+    if (room) {
+      const wide = lettersWidth(label, h, { track: 8 });
+      if (wide > room) h *= room / wide;
+    }
     const w = lettersWidth(label, h, { track: 8 }) + 14;
     const hot = this.hot === action;
-    letters(label, x - w / 2, y - h / 2, h, { col: hot ? red : col, key: null, track: 8, weight: 20 });
+    letters(label, x - w / 2, y - h / 2, h, { col: hot ? red : col, key: null, track: 8, weight: 700 });
     if (hot) line(`M${x - w / 2 + 2} ${y + h / 2 + 3} H${x + w / 2 - 2}`, red, 2);
     target(this.targets, action, x, y, w, h + 12, label);
   }
@@ -113,21 +117,21 @@ export class Menus {
         [458, 429, 9],
       ])
         star(x, y, s, '#fffdec', null, 1, 0.21, 4, 0.2);
-      logo(96, 84, 88);
+      logo(84, 74, 96, 690);
       badge(156, 494, 1.05);
       sticker(684, 176, 0.78, -0.12);
     });
-    sheet(800, 372, 196, 250, -0.012);
-    at(800, 300, 1, 0, () => {
+    sheet(798, 366, 206, 244, -0.012);
+    at(798, 276, 1, 0, () => {
       const title2 = 'SELECT';
-      const w = lettersWidth(title2, 15, { track: 10 });
-      letters(title2, -w / 2, 0, 15, { col: '#7b7261', key: null, track: 10, weight: 24 });
-      line(`M${-w / 2} 20 H${w / 2}`, '#b39a6d', 1);
+      const w = lettersWidth(title2, 13, { track: 10 });
+      letters(title2, -w / 2, 0, 13, { col: '#7b7261', key: null, track: 10, weight: 700 });
+      line(`M${-w / 2} 18 H${w / 2}`, '#b39a6d', 1);
     });
-    this.plate('play', 'PLAY', 800, 350, 172, 58, 40);
-    this.link('how', 'HOW TO PLAY', 800, 404, 19);
-    this.link('portal', 'MORE GAMES', 800, 442, 19);
-    this.link('sound', this.muted ? 'SOUND OFF' : 'SOUND ON', 800, 480, 16, '#6b6455');
+    this.plate('play', 'PLAY', 798, 322, 168, 54, 32);
+    this.link('how', 'HOW TO PLAY', 798, 376, 16, '#2a3d4e', 172);
+    this.link('portal', 'MORE GAMES', 798, 412, 16, '#2a3d4e', 172);
+    this.link('sound', this.muted ? 'SOUND OFF' : 'SOUND ON', 798, 448, 14, '#6b6455', 172);
     toggle(892, 546, 26, () => {
       path('M-7 -6 H-3 L2 -10 V10 L-3 6 H-7Z', ink);
       if (this.muted) line('M-11 -10 L11 10', red, 2.6);
@@ -172,7 +176,7 @@ export class Menus {
       this.plate((['easy', 'normal', 'hard'] as Action[])[i], label, 480, 250 + i * 46, 300, 36, 17);
     });
     if (level >= 0) {
-      for (let i = 0; i < 3; i++) star(588, 250 + level * 46, 5, i <= level ? '#c0492f' : '#b9ad93', null, 1);
+      for (let i = 0; i < 3; i++) star(604, 250 + level * 46, 5, i <= level ? '#c0492f' : '#b9ad93', null, 1);
     }
     this.link('back', 'BACK', 480, 402, 16);
   }
@@ -180,7 +184,6 @@ export class Menus {
   private how() {
     lidBox(() => {
       backdrop();
-      at(480, 486, 0.78, 0.02, () => tinToy(PAINTS.tiger));
     });
     sheet(480, 300, 640, 372, 0.004);
     heading('HOW TO PLAY', 480, 142, 24);
@@ -189,11 +192,16 @@ export class Menus {
       ['SPACE', 'FIRE A SHELL'],
       ['ARROWS + ENTER', 'PLAYER TWO'],
     ];
+    const chip = (label: string) => {
+      const wide = lettersWidth(label, 14, { track: 5 });
+      return { wide, h: wide > 140 ? (14 * 140) / wide : 14 };
+    };
     rows.forEach(([key, text], i) => {
       const y = 194 + i * 32;
+      const size = chip(key);
       rect(200, y - 12, 156, 24, '#22394a', 1.4);
-      letters(key, 214, y - 9, 15, { col: cream, key: null, track: 5, weight: 24 });
-      letters(text, 372, y - 9, 14, { col: '#3d3a30', key: null, track: 6, weight: 24 });
+      letters(key, 200 + (156 - size.wide) / 2, y - 12 + (24 - size.h) / 2, size.h, { col: cream, key: null, track: 5, weight: 700 });
+      letters(text, 372, y - 8, 13, { col: '#3d3a30', key: null, track: 6, weight: 700 });
     });
     line('M200 306 H760', '#b39a6d', 1.1);
     const tips = [
@@ -217,7 +225,19 @@ export class Menus {
     lidBox(() => {
       backdrop();
       cloud(150, 430, 1.05);
-      at(158, 512, 0.42, -0.05, () => tinToy(PAINTS.tiger));
+      if (party) {
+        at(196, 186, 0.46, -0.04, () => tinToy(PAINTS.tiger));
+        at(744, 246, 1, 0, () => {
+          c.save();
+          c.setLineDash([7, 6]);
+          path('M-46 0 A46 46 0 1 0 46 0 A46 46 0 1 0 -46 0', '#cdbb96', '#8f8a76', 2.2);
+          c.restore();
+          dot(0, 0, 34, '#c3ae86', '#a8996f', 1.6);
+          dot(0, 0, 7, '#e6d9b8', '#a8996f', 1.8);
+          const tag = lettersWidth('WAITING', 9, { track: 8 });
+          letters('WAITING', -tag / 2, 54, 9, { col: '#8b8271', key: null, track: 8, weight: 700 });
+        });
+      }
       if (left) {
         at(852, 262, 0.52, 0.42, () => {
           path('M-46 -8 L46 -8 L52 0 L46 8 L-46 8 L-52 0Z', '#f0e7c6', '#2a4a3a', 2.4);
@@ -232,17 +252,18 @@ export class Menus {
     rect(44, 132, 872, 58, '#f3e7c4', 2, ink, 2.2);
     screen(44, 132, 872, 58, '#c2a87744', 4);
     line('M50 186 H910', '#a8573c', 1.2);
-    heading(party ? 'PARTY' : searching ? 'QUICKPLAY' : left ? 'RIVAL GONE' : reconnecting ? 'HOLD ON' : 'RESULT', 330, 146, 26);
-    badge(804, 161, 0.74);
+    heading(party ? 'PARTY' : searching ? 'QUICKPLAY' : left ? 'RIVAL GONE' : reconnecting ? 'HOLD ON' : 'RESULT', 452, 146, 26);
+    badge(852, 161, 0.68);
 
     if (party) {
-      letters('ROOM CODE', 480 - lettersWidth('ROOM CODE', 15, { track: 9 }) / 2, 194, 14, {
+      const label = 'ROOM CODE';
+      letters(label, 480 - lettersWidth(label, 12, { track: 14 }) / 2, 198, 12, {
         col: deep,
         key: null,
-        track: 9,
-        weight: 22,
+        track: 14,
+        weight: 700,
       });
-      reels(code, 266, 42);
+      reels(code, 250, 40);
     } else if (searching) {
       dial(`${String(Math.floor(elapsed / 60)).padStart(1, '0')}:${String(elapsed % 60).padStart(2, '0')}`);
     } else {
@@ -255,7 +276,7 @@ export class Menus {
       reels(`${options.scores[0]}-${options.scores[1]}`, 268, 36);
     }
 
-    sheet(480, 404, 720, 132, 0.003);
+    sheet(480, 440, 770, 120, 0.003);
     const say = (t: string, y: number, size = 16) => {
       c.font = `bold ${size}px Verdana, Geneva, sans-serif`;
       c.textAlign = 'center';
@@ -264,15 +285,15 @@ export class Menus {
       c.fillText(t, 480, y);
     };
     if (party) {
-      say('Waiting for a friend to wind you up…', 366, 15);
-      c.font = 'bold 13px Verdana, Geneva, sans-serif';
+      say('Waiting for a friend to wind you up…', 400, 15);
+      c.font = 'bold 12px Verdana, Geneva, sans-serif';
       c.fillStyle = '#4a4438';
       const link = status.link ?? 'https://qflen.github.io/flash-arcade/games/tin-tussle/?room=K7P4MX';
       link.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=')
         .split('\n')
-        .forEach((row, i) => c.fillText(row, 402, 392 + i * 19));
-      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 736, 396, 178, 46, 18);
-      this.link('home', 'LEAVE PARTY', 480, 454, 16, '#3f3a2e');
+        .forEach((row, i) => c.fillText(row, 372, 426 + i * 18));
+      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 742, 452, 176, 44, 18);
+      this.link('home', 'LEAVE PARTY', 480, 530, 13, '#3f3a2e');
       return;
     }
     if (searching) {
@@ -326,11 +347,11 @@ export class Menus {
       at(660, 250, 0.8, 0.05, () => tinToy(PAINTS.shark, true));
       if (won) crown(300, 190, 0.9, 0.25);
     });
-    sheet(480, 330, 400, 220, 0);
-    heading(won ? 'TIG TAKES IT' : 'FIN TAKES IT', 480, 262, 24, won ? '#8f3325' : '#1d4a60');
-    reels(`${options.scores[0]}-${options.scores[1]}`, 314, 40);
-    this.plate('rematch', 'PLAY AGAIN', 480, 372, 240, 46, 20);
-    this.link('home', 'MAIN MENU', 480, 424, 16, '#5d5747');
+    sheet(480, 342, 400, 244, 0);
+    heading(won ? 'TIG TAKES IT' : 'FIN TAKES IT', 480, 248, 24, won ? '#8f3325' : '#1d4a60');
+    reels(`${options.scores[0]}-${options.scores[1]}`, 318, 40);
+    this.plate('rematch', 'PLAY AGAIN', 480, 390, 240, 44, 20);
+    this.link('home', 'MAIN MENU', 480, 436, 15, '#5d5747');
   }
 
 }

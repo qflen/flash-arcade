@@ -3,7 +3,7 @@ import { letters, lettersWidth } from './letters';
 
 /** A rag rug in oatmeal and grey-green, so both toy paints read against it. */
 export function rug() {
-  rect(-40, -40, 1040, 680, R(446, 317, 700, '#a89a83', '#948874', '#6f665a', '#514b42'));
+  rect(-40, -40, 1040, 680, R(446, 317, 700, '#e0cfa8', '#d6c39a', '#a2937a', '#6d6152'));
   const weave = (() => {
     c.save();
     const p = c.createPattern(
@@ -12,23 +12,23 @@ export function rug() {
         cv.width = 96;
         cv.height = 96;
         const g = cv.getContext('2d')!;
-        g.fillStyle = '#9b8f7b';
+        g.fillStyle = '#d9c9a8';
         g.fillRect(0, 0, 96, 96);
         for (let i = 0; i < 96; i += 4) {
-          g.fillStyle = '#948872';
+          g.fillStyle = '#c9b791';
           g.fillRect(0, i, 96, 2);
-          g.fillStyle = '#a89b85';
+          g.fillStyle = '#e6d8ba';
           g.fillRect(0, i + 2, 96, 1);
-          g.fillStyle = '#948872';
+          g.fillStyle = '#c9b791';
           g.fillRect(i, 0, 2, 96);
-          g.fillStyle = '#a89b85';
+          g.fillStyle = '#e6d8ba';
           g.fillRect(i + 2, 0, 1, 96);
         }
         for (let i = 0; i < 240; i++) {
-          g.fillStyle = i % 6 === 0 ? '#c4b79c' : '#857a67';
+          g.fillStyle = i % 6 === 0 ? '#efe3c6' : '#b2a184';
           g.fillRect((i * 37) % 96, (i * 59) % 96, 3, 1.2);
         }
-        g.fillStyle = '#8b8574';
+        g.fillStyle = '#b8a684';
         g.fillRect(0, 30, 96, 4);
         g.fillRect(0, 70, 96, 3);
         return cv;
@@ -40,7 +40,7 @@ export function rug() {
     c.restore();
   })();
   void weave;
-  rect(-40, -40, 1040, 680, R(446, 317, 700, '#fff6d800', '#fff6d800', '#3a312644'));
+  rect(-40, -40, 1040, 680, R(446, 317, 700, '#fff6d800', '#fff6d800', '#5a4a3260'));
 }
 
 function wrapper() {
@@ -145,13 +145,16 @@ export function cloud(x: number, y: number, s: number, col = '#f7efd2') {
   });
 }
 
-export function logo(x: number, y: number, h = 96) {
+export function logo(x: number, y: number, h = 96, room = 700) {
   resetSeed(4417);
-  const width = lettersWidth('TIN TUSSLE', h, { track: 14 });
+  const track = 14;
+  const natural = lettersWidth('TIN TUSSLE', h, { track });
+  if (natural > room) h *= room / natural;
+  const width = lettersWidth('TIN TUSSLE', h, { track });
   at(x, y, 1, -0.028, () => {
     c.save();
     c.translate(width / 2, 0);
-    letters('TIN TUSSLE', -width / 2, 0, h, { col: red, key: cream, weight: 24, track: 12, arc: 6, plate: [1.6, 2, '#1f4a63'] });
+    letters('TIN TUSSLE', -width / 2, 0, h, { col: red, key: cream, weight: 700, track: 12, arc: 5, plate: [1.6, 2, '#1f4a63'] });
     c.restore();
     for (let i = 0; i < 70; i++) {
       const px = rnd(0, width);
@@ -201,7 +204,7 @@ export function pressed(x: number, y: number, w: number, h: number, label: strin
   crimp(a + 4, b + h - 6, w - 8, 7);
     let type = Math.min(h * 0.46, size);
     const track = Math.max(6, Math.round(type * 0.34));
-    const room = w - 24;
+    const room = w - 40;
     const wide = lettersWidth(label, type, { track });
     if (wide > room) type *= room / wide;
     const total = lettersWidth(label, type, { track });
@@ -225,9 +228,11 @@ export function toggle(x: number, y: number, size: number, draw: () => void) {
 
 /** One flip drum, drawn about its own centre. */
 export function drum(ch: string, x: number, y: number, w: number, h: number) {
+  const cap = h * 0.6;
+  const wide = lettersWidth(ch, cap, { track: 0 });
   at(x, y, 1, 0, () => {
     rect(-w / 2, -h / 2, w, h, v(-h / 2, h, '#8d6134', '#edd094', '#fffbe0', '#fdefc8', '#e2c286', '#946a38'), 3);
-    letters(ch, ch === '1' ? -w * 0.14 : -w * 0.2, -h * 0.36, h * 0.72, { col: deep, key: null, track: 0, weight: 19 });
+    letters(ch, -wide / 2, -cap / 2, cap, { col: deep, key: null, track: 0, weight: 700 });
     rect(-w / 2, -h * 0.26, w, h * 0.04, '#ffffff3a');
     rect(-w / 2, h * 0.01, w, h * 0.016, '#7a3a2438');
     wear(-w / 2, -h / 2, w, h, 6);
