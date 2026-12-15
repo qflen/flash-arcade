@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test('the anchor tile keeps each toy in its own paint', async ({ page }) => {
   await page.goto('./');
-  const tile = page.locator('.tile.key canvas').first();
+  // Scope to Tin Tussle's own anchor: every game's anchor shares `.tile.key`, and
+  // the wall draws groups in glob order, so `.first()` was another game's art.
+  const tile = page.getByRole('link', { name: 'Tin Tussle', exact: true }).locator('canvas.art');
   await expect(tile).toBeVisible();
   const probe = () => tile.evaluate((canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext('2d')!;

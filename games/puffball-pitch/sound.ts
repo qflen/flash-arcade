@@ -1,7 +1,10 @@
 export class Sound {
   private context?: AudioContext;
   private gain?: GainNode;
+  private beat = 0;
+  private timer?: number;
   muted = false;
+  music = true;
 
   unlock() {
     if (!window.AudioContext) return;
@@ -16,6 +19,59 @@ export class Sound {
   toggle() {
     this.muted = !this.muted;
     if (this.gain) this.gain.gain.value = this.muted ? 0 : 1;
+    if (this.muted) this.stopMusic();
+    else this.startMusic();
+  }
+
+  // A four bar potting-shed stomp: oompah bass on the beat, a two note melody
+  // over it. Everything is synthesised, so there is nothing to download.
+  private static tune = [
+    [0, -1],
+    [7, -1],
+    [12, 14],
+    [7, 9],
+    [5, 7],
+    [0, -1],
+    [12, 14],
+    [17, 19],
+    [5, -1],
+    [12, 14],
+    [17, 19],
+    [12, -1],
+    [7, 9],
+    [14, 16],
+    [19, 21],
+    [7, -1],
+  ];
+  private chords = [0, 0, 5, 7];
+
+  startMusic() {
+    if (!this.music || this.timer) return;
+    this.unlock();
+    if (!this.context) return;
+    this.timer = window.setInterval(() => this.pulse(), 208);
+  }
+
+  stopMusic() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  musicOn(on: boolean) {
+    this.music = on;
+    if (on) this.startMusic();
+    else this.stopMusic();
+  }
+
+  private pulse() {
+    if (!this.context || this.muted || !this.music || this.context.state !== 'running') return;
+    const step = this.beat++ % 16;
+    const root = this.chords[step >> 2];
+    const [lead, harmony] = Sound.tune[step];
+    if (step % 2 === 0) this.note(98 + root * 2, 98 + root * 2, 0.2, 0.05, 0, 'triangle');
+    if (step % 4 === 0) this.note(196 + root * 4, 196 + root * 4, 0.16, 0.035, 0, 'square');
+    if (lead >= 0) this.note(392 + lead * 4, 392 + lead * 4, 0.17, 0.028, 0.01, 'square');
+    if (harmony >= 0 && step % 2 === 0) this.note(392 + harmony * 4, 392 + harmony * 4, 0.14, 0.02, 0.02, 'square');
   }
 
   private note(

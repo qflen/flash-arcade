@@ -76,3 +76,34 @@ export function recordMatch(
   }
   return previous.filter((a) => a.earned(r)).map((a) => a.name);
 }
+
+export const prefsKey = 'puffball-pitch:prefs';
+
+export interface Prefs {
+  sound: boolean;
+  music: boolean;
+  quality: number;
+}
+
+export function loadPrefs(): Prefs {
+  const prefs: Prefs = { sound: true, music: true, quality: 2 };
+  try {
+    const raw = JSON.parse(localStorage.getItem(prefsKey) ?? 'null');
+    if (!raw || typeof raw !== 'object') return prefs;
+    if (typeof raw.sound === 'boolean') prefs.sound = raw.sound;
+    if (typeof raw.music === 'boolean') prefs.music = raw.music;
+    if (Number.isInteger(raw.quality) && raw.quality >= 0 && raw.quality <= 2) prefs.quality = raw.quality;
+  } catch {
+    return prefs;
+  }
+  return prefs;
+}
+
+export function savePrefs(prefs: Prefs) {
+  try {
+    localStorage.setItem(prefsKey, JSON.stringify(prefs));
+  } catch {
+    return false;
+  }
+  return true;
+}

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Phase, Status } from '../net/client/types.ts';
 import sim, { LEFT, RIGHT, KICK, REGULATION, UNIT, type State } from '../games/puffball-pitch/sim/index.ts';
+import { W as STAGE_W, H as STAGE_H } from '../games/puffball-pitch/art/pen.ts';
 import type { Action, Target } from '../games/puffball-pitch/screens.ts';
 import { multiplayer } from './multiplayer.ts';
 
@@ -44,10 +45,10 @@ async function click(page: Page, action: Action) {
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain(action);
   const t = (await read(page)).targets.find((t) => t.action === action)!;
   const bounds = (await page.locator(stage).boundingBox())!;
-  const scale = Math.min(bounds.width / 960, bounds.height / 540);
+  const scale = Math.min(bounds.width / STAGE_W, bounds.height / STAGE_H);
   await page.mouse.click(
-    bounds.x + bounds.width / 2 + (t.x - 480) * scale,
-    bounds.y + bounds.height / 2 + (t.y - 270) * scale,
+    bounds.x + bounds.width / 2 + (t.x - STAGE_W / 2) * scale,
+    bounds.y + bounds.height / 2 + (t.y - STAGE_H / 2) * scale,
   );
 }
 
