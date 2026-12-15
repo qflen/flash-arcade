@@ -4,6 +4,7 @@ import { multiplayer } from './multiplayer.ts';
 for (const slug of ['test-grid', 'test-rally']) {
   multiplayer({
     slug,
+    acceptInvite: guest => guest.getByRole('button', { name: 'Join party' }).click(),
     read: page => page.evaluate(() => window.rally),
     action: (page, action) => page.keyboard.press({ rematch: 'r', forfeit: 'f', leave: 'Escape' }[action]),
     async play(p1, p2) {
