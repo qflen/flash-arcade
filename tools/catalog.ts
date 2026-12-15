@@ -17,9 +17,14 @@ export function slugs(cwd = process.cwd()): string[] {
 export function serverCatalog(games: string[]): string {
   return [
     `import type { GameManifest } from '../net/protocol/manifest';`,
+    `import type { Sim } from '../net/protocol/game';`,
     ...games.map((slug, i) => `import game${i} from '../games/${slug}/manifest';`),
+    ...games.map((slug, i) => `import sim${i} from '../games/${slug}/sim/index';`),
     `export const games = new Map<string, GameManifest>([`,
     ...games.map((slug, i) => `  ['${slug}', game${i}],`),
+    `]);`,
+    `export const sims = new Map<string, Sim<unknown>>([`,
+    ...games.map((slug, i) => `  ['${slug}', sim${i}],`),
     `]);`,
     '',
   ].join('\n');

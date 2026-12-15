@@ -6,7 +6,10 @@ APIs. `games/<slug>/sim/index.ts` default-exports a `Sim<State>` from
 must be structured-cloneable; optional `clone(state)` can supply a faster
 deep copy. No wall clock or unseeded random numbers in the simulation.
 
-1. `init(seed)` starts a new round. `validInput(bits)` checks a complete
+1. `init(seed, context?)` starts a new round. Online, the server supplies
+   `context: { mode: 'party' | 'quickplay', host: Seat }`. In a party the
+   host follows the creator across side swaps. Keep this in your snapshot
+   if it affects match rules. `validInput(bits)` checks a complete
    unsigned 16-bit control mask (zero means neutral). Reject unknown bits
    and illegal combinations. Validate actions against game rules in `step`.
 2. Each frame calls `applyInput(state, seat, bits)` for seats 0 then 1,
@@ -16,7 +19,10 @@ deep copy. No wall clock or unseeded random numbers in the simulation.
    for the team. The server decides when the round ends.
 3. `encodeSnapshot(state, base?)` returns a `Uint8Array`; `decodeSnapshot(bytes,
    base?)` reconstructs a new independent state. No base means a keyframe.
-   Include all state needed to resume play. Never mutate a base.
+   Include all state needed to resume play. Never mutate a base. Aim for
+   <1 KiB deltas and <16 KiB keyframes (64 KiB hard limit). Use `Writer`
+   and `Reader` in `protocol/wire.ts`: `uint` for unsigned varints, `u16`
+   for integers, `position` for coordinates quantised to 16 bits.
 4. `mode: 'authoritative'` uses `simHz: 60, netHz: 20` or `10,10` for a
    grid. `interpolate(predicted, from, to, alpha, local)` returns a render
    state: keep the local hero from `predicted`, blend remote positions from
@@ -28,14 +34,12 @@ deep copy. No wall clock or unseeded random numbers in the simulation.
 ## Client
 
 ```ts
-import { connect, watchPresence } from '../../net/client/index.ts';
+import { connect } from '../../net/client/index.ts';
 import sim from './sim/index.ts';
 
-const stopPresence = watchPresence(game.slug, counts => drawCounts(counts));
 const session = connect({
   slug: game.slug, sim, launch,
   onStatus(status) {
-    if (status.phase === 'playing') stopPresence();
     drawLobby(status);
   },
 });
@@ -52,5 +56,27 @@ on changes, including `input(0)` on blur. The library runs its own clock.
 ends the session. `session.forfeit()` ends a round. In `finished`, read
 `result`, `forfeitedBy`, `voted` and `opponentVoted`; `session.rematch()`
 votes for another round with swapped seats. `session.close()` leaves.
-Stop presence on exit, and subscribe again on return to a lobby. The portal
-uses `watchPresence(null, callback)`; counts are `{total, games}` by slug.
+The portal owns one `watchPresence(null, callback)` on the wall or
+`watchPresence(game.slug, callback)` in a game frame and calls the returned
+cleanup function on exit. Don't subscribe a second time in the game. During
+a match the watcher switches to cached HTTP and the match shard reports
+the players. Counts are `{total, games}` by slug.
+
+## Two-browser test
+
+In `tests/<slug>.spec.ts`, call `multiplayer` from `./multiplayer.ts` with:
+
+- `slug` and `read(page)` returning `{status, phases, frames}` (current
+  status, observed phase history, and number of gameplay renders).
+- `play(p1, p2)` driving both players and checking that each sees both
+  inputs. Return the expected official `Result`; allow at least two more
+  seconds of gameplay for performance sampling.
+- `action(page, name)` invoking `rematch`, `forfeit` or `leave` in the game.
+
+See `tests/multiplayer.spec.ts` for the complete example. Run `npm test --
+tests/<slug>.spec.ts`. The harness uses two isolated Chromium contexts, 4×
+CPU slowdown and ordered WebSocket delivery with 120 ± 30 ms round trip
+and delayed retransmission of 2% of messages. The party case checks a
+completed round, both votes, side swap and forfeit. Quickplay checks
+reconnection and departure. The example games exist only in the separate
+`dist-e2e` and `tests/worker.ts` builds.

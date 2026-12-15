@@ -1,9 +1,10 @@
 export type Region = 'wnam' | 'enam' | 'sam' | 'weur' | 'apac';
 export type Seat = 0 | 1;
+export type StartContext = { mode: 'party' | 'quickplay'; host: Seat };
 export type Result = 'p1' | 'p2' | 'draw' | 'won' | 'lost';
 
 interface Rules<S> {
-  init(seed: number): S;
+  init(seed: number, context?: StartContext): S;
   validInput(bits: number): boolean;
   applyInput(state: S, seat: Seat, bits: number): void;
   step(state: S): void;
