@@ -10,6 +10,8 @@ declare global {
       screen: string; mode: string; status: Status; state: State | null;
       targets: { action: string | number; label: string }[]; frames: number; phases: Phase[]; best: number[]; trail: string[];
       quality: string; width: number; height: number;
+      view: { ox: number; oy: number; scale: number };
+      canvas: { w: number; h: number };
     };
   }
 }
@@ -40,8 +42,12 @@ async function click(page: Page, label: string) {
     });
   const box = (await target.jsonValue()) as unknown as { x: number; y: number };
   const bounds = (await page.locator(stage).boundingBox())!;
-  const { width, height } = await read(page);
-  await page.mouse.click(bounds.x + (box.x * bounds.width) / width, bounds.y + (box.y * bounds.height) / height);
+  const { view, canvas } = await read(page);
+  // Aim like a player: through the letterboxed transform the client actually rendered with.
+  await page.mouse.click(
+    bounds.x + ((view.ox + box.x * view.scale) * bounds.width) / canvas.w,
+    bounds.y + ((view.oy + box.y * view.scale) * bounds.height) / canvas.h,
+  );
 }
 
 const held: (string | null)[] = [null, null];
@@ -149,6 +155,30 @@ test('the preloader, the studio splash and the title come in order', async ({ pa
   expect(targets.map(t => t.label)).toContain('MORE GAMES');
   expect(targets.map(t => t.label)).toContain('QUALITY HIGH');
   await expect(page.locator('.stage canvas')).toHaveCSS('width', '550px');
+  expect(errors).toEqual([]);
+});
+
+test('a small desktop frame scales the whole stage down instead of cropping it', async ({ page }) => {
+  test.setTimeout(40_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.setViewportSize({ width: 660, height: 900 });
+  await page.goto(url + '?mode=solo&nointro');
+  await screen(page, 'map');
+  const { view } = await read(page);
+  expect(view.scale).toBeLessThan(1);
+  expect(view.ox).toBeGreaterThanOrEqual(0);
+  expect(view.oy).toBeGreaterThanOrEqual(0);
+  // The HUD and shelf must still be on screen, and a stake must still be clickable.
+  const box = (await page.locator(stage).boundingBox())!;
+  expect(box.height).toBeGreaterThan(200);
+  await click(page, 'Plot 1');
+  await screen(page, 'play');
+  await page.keyboard.press('Escape');
+  await screen(page, 'pause');
+  await click(page, 'RESUME');
+  await screen(page, 'play');
   expect(errors).toEqual([]);
 });
 

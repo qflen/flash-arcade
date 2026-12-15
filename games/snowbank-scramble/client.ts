@@ -55,19 +55,21 @@ export const mount: Mount = (canvas, game, launch) => {
   const firstOpen = () => { const i = plots.findIndex((_, n) => !best[n] && unlocked(n)); return i < 0 ? 0 : i; };
 
   if (import.meta.env.MODE === 'e2e') Object.defineProperty(window, 'snow', {
-    get: () => ({ screen, mode, status, state, targets, frames, phases, best, trail, quality, width: STAGE_W, height: STAGE_H }),
+    get: () => ({ screen, mode, status, state, targets, frames, phases, best, trail, quality, width: STAGE_W, height: STAGE_H, view: { ...view }, canvas: { w: canvas.width, h: canvas.height } }),
   });
   if (import.meta.env.MODE === 'e2e') trail.push(`${Math.round(performance.now())}:${screen}`);
   canvas.tabIndex = 0;
   canvas.style.imageRendering = 'pixelated';
   ctx.imageSmoothingEnabled = false;
 
-  // Period stage: one fixed 550 x 400 back buffer, scaled up by whole steps, letterboxed in ink.
+  // Period stage: one fixed 550 x 400 back buffer, scaled by whole steps when it fits and
+  // letterboxed in ink. Below the native size it scales down rather than cropping the HUD.
+  const view = { ox: 0, oy: 0, scale: 1 };
   function fit() {
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true; }
   }
   new ResizeObserver(fit).observe(canvas);
   fit();
@@ -284,7 +286,10 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function hit(e: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * STAGE_W / rect.width, y = (e.clientY - rect.top) * STAGE_H / rect.height;
+    const px = (e.clientX - rect.left) * canvas.width / rect.width;
+    const py = (e.clientY - rect.top) * canvas.height / rect.height;
+    const x = (px - view.ox) / view.scale, y = (py - view.oy) / view.scale;
+    if (x < 0 || y < 0 || x > STAGE_W || y > STAGE_H) return -1;
     return targets.findIndex(t => Math.abs(x - t.x) <= t.w / 2 && Math.abs(y - t.y) <= t.h / 2);
   }
   canvas.addEventListener('pointermove', e => {
@@ -409,16 +414,17 @@ export const mount: Mount = (canvas, game, launch) => {
           if (choice) activate(choice.action);
         }
       });
-      // Integer nearest-neighbour upscale, centred, letterboxed in the game's own ink.
-      const dpr = window.devicePixelRatio || 1;
-      const cssW = canvas.getBoundingClientRect().width, cssH = canvas.getBoundingClientRect().height;
-      const scale = Math.max(1, Math.floor(Math.min((cssW * dpr) / STAGE_W, (cssH * dpr) / STAGE_H)));
-      const w = STAGE_W * scale, h = STAGE_H * scale;
+      // Whole-step nearest-neighbour upscale, centred, letterboxed in the game's own ink;
+      // if the frame is smaller than the stage it scales down instead of cropping.
+      const raw = Math.min(canvas.width / STAGE_W, canvas.height / STAGE_H);
+      view.scale = raw >= 1 ? Math.floor(raw) : raw;
+      view.ox = Math.round((canvas.width - STAGE_W * view.scale) / 2);
+      view.oy = Math.round((canvas.height - STAGE_H * view.scale) / 2);
       ctx.imageSmoothingEnabled = quality === 'low';
       ctx.fillStyle = I;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = quality === 'low';
-      ctx.drawImage(buffer, Math.round((canvas.width - w) / 2), Math.round((canvas.height - h) / 2), w, h);
+      ctx.drawImage(buffer, view.ox, view.oy, STAGE_W * view.scale, STAGE_H * view.scale);
       ctx.imageSmoothingEnabled = false;
       if (alive) frames++;
     }
