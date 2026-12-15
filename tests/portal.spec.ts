@@ -59,6 +59,14 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(() => expect(errors).toEqual([]));
 
+test('the real wall receives Worker counts and never publishes the multiplayer fixtures', async ({ page }, info) => {
+  await page.unrouteAll();
+  await page.goto('./');
+  await expect(page.locator('.hub .counter')).toHaveAttribute('aria-label', /^\d+ players online$/);
+  await expect(page.locator('a[href*="/test-grid/"], a[href*="/test-rally/"]')).toHaveCount(0);
+  await info.attach('wall', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
 test('only real destinations, game art and live counters, with no client bundle on the wall', async ({ page }) => {
   const clients: string[] = [];
   page.on('request', request => {
@@ -94,7 +102,7 @@ test('only real destinations, game art and live counters, with no client bundle 
 });
 
 test('party links wait for consent before mounting; invalid rooms cannot join', async ({ page }) => {
-  await page.goto('games/amber/index.html?room=K7X4BM&mode=solo');
+  await page.goto('games/amber/index.html?room=k7x4bm&mode=solo');
   await expect(page.getByText('K7X4BM')).toBeVisible();
   await expect(page.locator('[data-mode]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Join party' }).click();

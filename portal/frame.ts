@@ -80,7 +80,8 @@ export async function showGame(root: HTMLElement, game: Game) {
   const panel = element('div', 'panel');
   panel.append(element('h2', '', 'Party invitation'));
   stage.append(module ? art(module, 'main') : game.title);
-  if (/^[A-Z2-9]{6}$/.test(launch.room)) {
+  if (/^[A-HJ-NP-Z2-9]{6}$/i.test(launch.room)) {
+    launch.room = launch.room.toUpperCase();
     const join = element('button', 'press', 'Join party');
     join.onclick = () => {
       panel.remove();
