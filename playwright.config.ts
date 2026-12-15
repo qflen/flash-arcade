@@ -9,7 +9,10 @@ export default defineConfig({
   // Tag FPS tests with { tag: '@perf' } so each runs alone after the parallel functional suite.
   projects: [
     { name: 'functional', grepInvert: perf },
-    { name: 'perf', grep: perf, dependencies: ['functional'], workers: 1 },
+    {
+      name: 'perf', grep: perf, dependencies: ['functional'], workers: 1,
+      use: { trace: 'off', video: 'off' },
+    },
   ],
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
