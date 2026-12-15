@@ -40,6 +40,7 @@ a:hover, a:focus-visible { color: #ffed35; }
   grid-template-columns: repeat(var(--cols), var(--cell));
   grid-template-rows: repeat(var(--rows), var(--cell));
 }
+.wall .hub .counter { height: calc(var(--cell) * .34); }
 .wall .hub {
   width: min(118px, var(--hub-w));
   padding: 2px;
@@ -61,6 +62,7 @@ a:hover, a:focus-visible { color: #ffed35; }
   text-align: center;
   contain: paint;
 }
+.tile[hidden] { display: none; }
 .key { transform: translateZ(0); }
 .tile:hover, .tile:focus-visible, .group:focus-within .key, .group:has(.tile:hover) .key {
   border-color: #ffed35;
