@@ -1,6 +1,6 @@
 import { at, c, clip, crimp, dot, drawOn, ink, layer, path, R, rect, resetSeed, rnd, screen, screw, v, wear } from './art/pen';
 import { backdrop, cloud, logo } from './art/lid';
-import { PAINTS, tinToy } from './art/toy';
+import { PAINTS, tinToy, toyBounds, type Paint } from './art/toy';
 import { ball, ping } from './art/field';
 import { lettersWidth } from './art/letters';
 
@@ -78,6 +78,16 @@ function ricochet() {
   ball(898, 184, -0.28, false, 44);
 }
 
+/** Puts a toy's drawn bounds exactly inside a box, so key art never crops a tread. */
+function place(paint: Paint, flip: boolean, box: [number, number, number, number]) {
+  const [x, y, w, h] = box;
+  const bounds = toyBounds(paint, flip);
+  const scale = Math.min(w / bounds.w, h / bounds.h);
+  at(x + (w - bounds.w * scale) / 2 - bounds.x * scale, y + (h - bounds.h * scale) / 2 - bounds.y * scale, scale, 0, () =>
+    tinToy(paint, flip),
+  );
+}
+
 /** Lettering on the top plate, centred and never clipped. */
 function title(y: number, h: number) {
   const room = S - 60;
@@ -108,11 +118,33 @@ function face() {
   rect(P, P, S, S, R(480, 470, 640, '#00000000', '#00000000', '#4a2c1747'));
 }
 
-function frame() {
+/** The anchor: a square poster of the two toys facing off, nothing cropped. */
+function keyFace() {
+  rect(P, P, S, S, '#f2e5bd');
+  landscape();
+  at(480, 872, 1, 0, () => dot(0, 0, 430, '#4a2c1733'), 0.07);
+  at(300, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
+  at(660, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
+  place(PAINTS.tiger, true, [P + 4, 436, 404, 392]);
+  place(PAINTS.shark, false, [N - P - 408, 436, 404, 392]);
+  ribbon([-40, 596], [470, 470], 0, 18, '#ffe9ab3d');
+  ribbon([470, 470], [N + 40, 398], 16, 3, '#ffe9ab3d');
+  ribbon([-40, 596], [470, 470], 0, 10, '#fffcead9');
+  ribbon([470, 470], [N + 40, 398], 9, 1.8, '#fffcead9');
+  ping(474, 464, 0.4, 1.35);
+  ball(536, 456, -0.14, false, 44);
+  title(96, 104);
+  screen(P, P, S, S, '#7d5a2a0e', 5);
+  for (let i = 0; i < 420; i++)
+    dot(rnd(P, N - P), rnd(P, N - P), rnd(0.4, 1.6), rnd() < 0.5 ? '#fff6d34a' : '#6b4a3338');
+  rect(P, P, S, S, R(480, 470, 640, '#00000000', '#00000000', '#4a2c1747'));
+}
+
+function frame(art: () => void) {
   rect(0, 0, N, N, v(0, N, '#efe7c9', '#c9c2ab', '#8e8a7c', '#e6dcbb', '#8e8a7c', '#c9c2ab', '#f4ecd0'));
   rect(3, 3, N - 6, N - 6, null, 15, '#6f6a55', 2);
   rect(8, 8, N - 16, N - 16, null, 13, '#fdf6da', 1.6);
-  clip(rect(P, P, S, S, null, 10), face);
+  clip(rect(P, P, S, S, null, 10), art);
   rect(P, P, S, S, null, 10, '#f6ecc4', 3.2);
   rect(P + 3, P + 3, S - 6, S - 6, null, 8, ink, 2.4);
   clip(rect(P - 8, P - 8, S + 16, S + 16, null, 14), () => {
@@ -134,11 +166,11 @@ function frame() {
     screw(x, y, 7);
 }
 
-export function drawTile(ctx: CanvasRenderingContext2D, _id: string, size: number) {
+export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
   const image = layer(N, N, () =>
     drawOn(c, () => {
-      resetSeed(7281);
-      frame();
+      resetSeed(id === 'main' ? 4471 : 7281);
+      frame(id === 'main' ? keyFace : face);
     }),
   );
   ctx.save();

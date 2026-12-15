@@ -45,6 +45,7 @@ function threat(s: State, seat: Seat) {
   const me = s.tanks[seat];
   for (const ball of s.balls) {
     if (distance(me, ball) > 150 ** 2) continue;
+    if (!open(s, me, ball)) continue;
     const b = { ...ball };
     for (let i = 1; i <= 25; i++) {
       roll(s.board, b, s.tick + i);
@@ -63,9 +64,11 @@ export function cpu(s: State, level: number, seat: Seat = 1) {
   if (s.wait || s.age < ready + [32, 17, 5][level]) return 0;
   const me = s.tanks[seat];
   const enemy = s.tanks[other(seat)];
+  const visible = open(s, me, enemy);
   if (!me.cool) {
     const b = bearing(s, seat);
-    for (let i = 0; i < [52, 90, 135][level]; i++) {
+    const leash = visible ? [52, 90, 135][level] : [16, 22, 30][level];
+    for (let i = 0; i < leash; i++) {
       if (distance(b, me) < 25 ** 2) break;
       if (distance(b, enemy) < [32, 26, 24][level] ** 2) return FIRE;
       roll(s.board, b, s.tick + i);
@@ -76,7 +79,6 @@ export function cpu(s: State, level: number, seat: Seat = 1) {
     const dodge = threat(s, seat);
     if (dodge) return dodge;
   }
-  const visible = open(s, me, enemy);
   const p = visible ? enemy : waypoint(s, seat);
   const target = ((Math.atan2(p.x - me.x, me.y - p.y) / angle) + turn) % turn;
   const diff = ((target - me.dir + turn + 180) % turn + turn) % turn - turn / 2;
