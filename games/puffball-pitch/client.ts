@@ -2,12 +2,12 @@ import type { Mount, Launch } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
 import sim, { PICKS, exhibition, LEFT, RIGHT, JUMP, KICK, type State } from './sim/index';
 import { cpu } from './cpu';
-import { H, W, at, drawOn, layer } from './art/pen';
+import { H, W, drawOn } from './art/pen';
 import { Pitch } from './renderer';
 import { drawTargets, Screens, type Mode, type Target, type Action, type Screen } from './screens';
 import { Sound } from './sound';
 import { captains, grounds, legs, lineup, pick } from './content';
-import { loadRecords, recordMatch, saveRecords } from './records';
+import { loadPrefs, loadRecords, recordMatch, savePrefs, saveRecords } from './records';
 
 const keys: Record<string, number> = {
   KeyA: LEFT,
@@ -23,9 +23,16 @@ const keys: Record<string, number> = {
 const neutral: Status = { phase: 'closed' };
 
 export const mount: Mount = (canvas, game, launch) => {
+  // The page shows the cabinet-sized frame; the game itself is always drawn at
+  // its 600x450 period stage and upscaled smoothly by the browser.
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   const screens = new Screens();
+  const prefs = loadPrefs();
   const sound = new Sound();
+  sound.muted = !prefs.sound;
+  sound.music = prefs.music;
   const query = new URLSearchParams(location.search);
   const team = lineup(query);
   const records = loadRecords();
@@ -34,16 +41,25 @@ export const mount: Mount = (canvas, game, launch) => {
   let earned: string[] = [];
   let collected = 0;
   const held = new Set<string>();
-  const taps = new Map<string, number>();
+  const taps = new Set<string>();
+  // Taps stay held until a simulation tick has sampled them, so neither a slow
+  // frame nor a fast one can eat a jump: a render callback count is not the
+  // same thing as the 60 Hz clock the input is read on.
+  const latched = new Map<string, { tick: number; at: number }>();
   let pitch: Pitch;
   let mode: Mode = 'solo';
   let screen: Screen = 'splash';
+  // Tests run without the preloader; ?preload=1 keeps it for a capture.
+  const skip = import.meta.env.MODE === 'e2e' && !query.has('preload');
+  let quality = prefs.quality;
+  let progress = 0;
+  let total = 1;
+  let jobs: (() => void)[] | undefined;
   let difficulty: 0 | 1 | 2 = 0;
   let state: State | null = null;
   let status = neutral;
   let session: Session<State> | undefined;
   let targets: Target[] = [];
-  let switches: HTMLCanvasElement;
   let highlighted = -1;
   let picking = false;
   let wantPick = 0;
@@ -73,6 +89,7 @@ export const mount: Mount = (canvas, game, launch) => {
   function clear() {
     held.clear();
     taps.clear();
+    latched.clear();
     session?.input(0);
   }
   function show(next: Screen) {
@@ -94,6 +111,26 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function welcome() {
     show(records.coached ? 'title' : 'coach');
+  }
+  function remember() {
+    savePrefs({ sound: !sound.muted, music: sound.music, quality });
+  }
+  // The preloader does real work: it builds the three cached grounds, the four
+  // captain sheets and the title art, one job per frame, so the percentage is
+  // the actual load rather than a timer.
+  function prepare() {
+    pitch ??= new Pitch();
+    const list = pitch.prepare();
+    list.push(screens.prepare());
+    total = list.length;
+    progress = 0;
+    jobs = list;
+  }
+  function loading() {
+    if (!jobs?.length) return;
+    jobs.shift()!();
+    progress = (total - jobs.length) / total;
+    dirty = true;
   }
   function credit() {
     if (credited || !state || mode === 'practice' || mode === 'two' || status.phase !== 'finished') return;
@@ -210,7 +247,20 @@ export const mount: Mount = (canvas, game, launch) => {
     switch (action) {
       case 'sound':
         sound.toggle();
+        remember();
         dirty = true;
+        break;
+      case 'music':
+        sound.musicOn(!sound.music);
+        remember();
+        dirty = true;
+        break;
+      case 'quality':
+        quality = (quality + 1) % 3;
+        pitch = new Pitch();
+        prepare();
+        show(screen);
+        remember();
         break;
       case 'online':
       case 'difficulty':
@@ -319,16 +369,13 @@ export const mount: Mount = (canvas, game, launch) => {
       if (e.type === 'keydown') {
         sound.unlock();
         held.add(code);
-        if (keys[code] & (JUMP | KICK)) taps.set(code, performance.now() + 38);
+        if (keys[code] & (JUMP | KICK)) {
+          taps.add(code);
+          latched.delete(code);
+        }
         if (mode === 'online') session?.input(mask(false));
-      } else {
-        const expiry = taps.get(code);
-        if (expiry && expiry > performance.now()) {
-          setTimeout(() => {
-            if (taps.get(code) === expiry) release(code);
-          }, expiry - performance.now());
-        } else release(code);
-      }
+      } else if (taps.has(code)) latched.set(code, { tick: state?.tick ?? 0, at: performance.now() });
+      else release(code);
       return;
     }
     if (e.type !== 'keydown' || e.repeat) return;
@@ -460,6 +507,8 @@ export const mount: Mount = (canvas, game, launch) => {
     }
   }
   function frame(now: number) {
+    if (jobs?.length) loading();
+    if (screen === 'loading' && !jobs?.length && now - start > 320) show('splash');
     if (screen === 'splash' && now - start > 650) welcome();
     if (copyUntil && now >= copyUntil) {
       copyUntil = 0;
@@ -487,7 +536,14 @@ export const mount: Mount = (canvas, game, launch) => {
     if (moving || dirty)
       drawOn(ctx, () => {
         if ((moving || screen === 'pause') && state) {
-          pitch.draw(state, { two: mode === 'two', practice: mode === 'practice', seat: status.seat });
+          pitch.draw(state, {
+            two: mode === 'two',
+            practice: mode === 'practice',
+            seat: status.seat,
+            quality,
+            muted: sound.muted,
+            music: sound.music,
+          });
           if (screen === 'match') {
             frames++;
             effects(state);
@@ -499,6 +555,9 @@ export const mount: Mount = (canvas, game, launch) => {
             status,
             elapsed,
             muted: sound.muted,
+            music: sound.music,
+            quality,
+            progress,
             mode,
             copied: !!copyUntil,
             scores: state?.players.map((p) => p.score) ?? [0, 0],
@@ -516,18 +575,24 @@ export const mount: Mount = (canvas, game, launch) => {
               'aria-label',
               `${game.title}: ${screen}. ${targets.map((t) => t.label).join(', ')}`,
             );
-            if (screen === 'match' || screen === 'pick')
-              switches = layer(109, 60, () =>
-                at(-851, 0, 1, () => drawTargets(targets, highlighted, mode, sound.muted)),
-              );
           }
         }
-        if (screen === 'match' || screen === 'pick') ctx.drawImage(switches, 851, 0);
-        else drawTargets(targets, highlighted, mode, sound.muted);
+        drawTargets(targets, highlighted, sound.muted, sound.music);
         dirty = false;
       });
+    for (const [code, tap] of latched) {
+      if ((state?.tick ?? 0) > tap.tick || performance.now() - tap.at > 250) {
+        latched.delete(code);
+        release(code);
+      }
+    }
     requestAnimationFrame(frame);
   }
+  if (!skip) {
+    screen = 'loading';
+    prepare();
+  }
+  const opening = query.get('screen');
   if (launch.mode === 'solo') show('difficulty');
   else if (launch.mode !== 'title') online(launch);
   else if (
@@ -535,5 +600,6 @@ export const mount: Mount = (canvas, game, launch) => {
     grounds.some((g) => g.id === query.get('arena'))
   )
     show('team');
+  else if (opening === 'cup' || opening === 'trophies' || opening === 'coach') show(opening);
   requestAnimationFrame(frame);
 };

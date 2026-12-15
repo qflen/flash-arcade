@@ -14,16 +14,65 @@ Durable Object request.
 
 Upstream application messages per connected player-second, from the local
 bot ramp in [tools/loadtest](loadtest/README.md) at four control changes per
-second with acknowledgement piggybacking:
+second with acknowledgement piggybacking. **Local measurements**, 15 Dec 2026,
+on one 8 vCPU cloud machine running the bots and `wrangler dev` together; the
+rates held from 300 to 1,600 requested players:
 
-| Mode | Messages/s per player |
-|---|---|
-| Authoritative (`Op.Snapshot` at 20 Hz) | 4.14 |
-| Rollback (inputs + two state hashes/s) | 5.87 |
-| Presence (one keepalive every 25 s) | 0.04 |
+| Mode | Messages/s per player | Range over the ramp |
+|---|---|---|
+| Authoritative (`Op.Snapshot` at 20 Hz) | 4.15 | 4.14-4.16 |
+| Rollback (inputs + two state hashes/s) | 5.89 | 5.88-5.91 |
+| Presence (one keepalive every 25 s) | 0.038 | 0.038-0.039 |
 
 Downstream traffic is free, so the incoming count is the lever. Halving it
 roughly halves the request line of the bill.
+
+## Local capacity ramp (measured, not production)
+
+Same machine, bots on `test-grid` and `test-rally` (60 Hz sim, 20 Hz net -
+the tick rates of Volt & Moss and Tin Tussle), ramp spread over the run,
+40 second hold. Every number below is a **contended local measurement**: the
+generator and the Worker share 8 vCPUs and one `wrangler dev` process, so it
+is a floor for Cloudflare, never a ceiling.
+
+| Requested players | Matches | Steady population | Tick lag p95 | Snapshot p95 | Relay p95 | Peak shard occupancy | Awake shards | Result |
+|---|---|---|---|---|---|---|---|---|
+| 300 | 108 | 300 | 17 ms | 54 ms | 3 ms | 100 | 2 | pass |
+| 400 | 160 | 400 | 17 ms | 54 ms | 5 ms | 100 | 2 | pass |
+| 800 | 320 | 800 | 18 ms | 57 ms | 13 ms | 100 | 4 | pass |
+| 1,200 | 480 | 1,200 | 31 ms | 80 ms | 43 ms | 100 | 5 | pass |
+| 1,600 | 640 | 1,000 | 32 ms | 74 ms | 36 ms | 100 | 6 | fail |
+
+What this supports:
+
+- **100 matches per shard holds at the one-tick budget.** At 800 players three
+  shards carried 100 matches each and a fourth took the remaining 20, all at
+  18 ms p95 tick lag; at 1,200 players four shards carried 100 each and a fifth
+  took the remaining 80, with the full ones at 19-25 ms against a 50 ms tick.
+  `MatchShard` refuses the 101st match (`server/match-shard.ts`), so no local
+  run can observe a shard above 100; `matchesPerShard = 100` in
+  [tools/cost.ts](../tools/cost.ts) stays as a measured floor rather than a
+  guess.
+- **The local ceiling is the Worker process, not a shard.** workerd saturated
+  one core (92-98 % at 800 players, 109-129 % at 1,200) while the bot process
+  stayed at 0.47 of a core and the machine at 25-30 % of eight. The ceiling on
+  this box is roughly 480-550 concurrent matches in one `wrangler dev`.
+- **The 1,600 player run failed on match loss, not latency.** About 300
+  matches were removed in two simultaneous batches (paired `opponent left` and
+  `match closed` per player) while surviving matches still reported 32 ms p95.
+  The suspected cause was the frame budget: `player.messages.take()` threw, and
+  the shard's single `catch` removed the whole match, so one flooding client
+  ended its partner's match too. That path now closes only the offender's
+  socket and lets the match follow the normal 15 second grace, which is worth
+  re-measuring on staging.
+- **Latency at 1,200 players** (tick 31 ms, input-to-snapshot 80 ms,
+  input-to-relay 43 ms p95) is the honest low-water mark for a single
+  contended box; production should read better because bots and Worker no
+  longer share cores.
+
+Not measured locally: behaviour above one Worker process, CPU-time billing
+filigree, and anything at 5,000 bots. Those need the staged run against
+Cloudflare in [go-live.md](go-live.md) step 2.
 
 ## Per match-hour
 

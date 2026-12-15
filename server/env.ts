@@ -16,5 +16,8 @@ export interface Env {
   QUEUE: RateLimit;
   DEV?: string;
   LOADTEST_METRICS?: string;
+  LOADTEST_MODE?: string;
   LOADTEST_KEY?: string;
+  PRESENCE_INTERVAL_MS?: string;
+  MATCH_REPORT_MS?: string;
 }
