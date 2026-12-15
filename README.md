@@ -18,6 +18,8 @@ See [games](games/README.md) for the game entry points. Unit tests live in
 Playwright picks up `tests/**/*.spec.ts`.
 
 See [multiplayer](net/README.md) for the session API and two-browser harness.
+See [local load testing](tools/loadtest/README.md) for the Node bot ramp
+and latency and traffic metrics.
 The Worker is same-origin in staging. On Pages, build with
 `VITE_WORKER_ORIGIN` set to the public HTTPS Worker origin (no secret).
 

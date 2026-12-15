@@ -11,4 +11,5 @@ export interface Env {
   ROOMS: RateLimit;
   QUEUE: RateLimit;
   DEV?: string;
+  LOADTEST_METRICS?: string;
 }
