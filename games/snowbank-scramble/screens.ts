@@ -198,7 +198,7 @@ export class Screens {
         body(`PLOT ${plotNumber(s.level)}   TIME ${time(Math.floor(s.tick/10))}`,151,U);
         if(mode==='online'){
           body(status.voted?'WAITING FOR YOUR PARTNER...':status.opponentVoted?'YOUR PARTNER WANTS A REMATCH!':'PLAY ANOTHER ROUND?',174);
-          body('SWAP MOLES AND PLAY AGAIN?',190,T);
+          body('SWAP MOLES FOR THE NEXT ROUND.',190,T);
           if(!status.voted) choice('rematch','REMATCH',244);
           home();
         }else{
