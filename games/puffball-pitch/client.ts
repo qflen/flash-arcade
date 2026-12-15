@@ -581,7 +581,12 @@ export const mount: Mount = (canvas, game, launch) => {
         dirty = false;
       });
     for (const [code, tap] of latched) {
-      if ((state?.tick ?? 0) > tap.tick || performance.now() - tap.at > 250) {
+      const since = performance.now() - tap.at;
+      // Local play samples input every simulation tick, so one tick is enough.
+      // Online, the net clock can advance without queueing controls, so a tap
+      // has to outlive several of its sixty-hertz sends before it is dropped.
+      const used = mode === 'online' ? since > 100 : (state?.tick ?? 0) > tap.tick;
+      if (used || since > 250) {
         latched.delete(code);
         release(code);
       }
