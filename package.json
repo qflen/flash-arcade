@@ -19,14 +19,18 @@
     "test:unit": "node --test \"tests/**/*.test.ts\"",
     "test": "npm run generate && vite build --mode e2e --outDir dist-e2e && playwright test",
     "test:install": "playwright install --with-deps chromium",
+    "loadtest": "node tools/loadtest/run.ts",
+    "loadtest:worker": "npm run generate && wrangler dev tests/worker.ts --config server/wrangler.jsonc --local --ip 127.0.0.1 --port 8790 --var DEV:true --var LOADTEST_METRICS:true",
     "check": "npm run typecheck && npm run test:unit && npm run build && npm test"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261214.1",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.173.1",
+    "ws": "^8.23.2"
   }
 }

@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Seat, StartContext } from '../net/protocol/game.ts';
 import { other, seats, type Pair } from '../net/protocol/simulation.ts';
-import { Op, Reader } from '../net/protocol/wire.ts';
+import { Op, Reader, Writer } from '../net/protocol/wire.ts';
 import { games, sims } from './catalog.generated';
 import type { Env } from './env.ts';
 import { Round } from './round.ts';
@@ -35,6 +35,7 @@ class Match {
   round: Round<unknown>;
   next = 0;
   finished = 0;
+  sampleAt = 0;
 
   constructor(slug: string, mode: StartContext['mode']) {
     this.slug = slug;
@@ -164,6 +165,10 @@ export class MatchShard extends DurableObject<Env> {
         }
         if (!match.next || match.finished) continue;
         const interval = 1000 / match.round.simHz;
+        if (this.env.LOADTEST_METRICS === 'true' && now >= match.sampleAt && now >= match.next) {
+          match.send(0, new Writer(Op.Timing).uint(Math.round(now - match.next)).uint(this.matches.size).finish());
+          match.sampleAt = now + 1000;
+        }
         for (let i = 0; match.next <= now && i < 6; i++) {
           match.round.step();
           match.next += interval;
