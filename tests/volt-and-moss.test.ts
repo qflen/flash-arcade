@@ -77,7 +77,8 @@ const solutions = [
 
 test('every circuit has an input-only, all-gem solo clear under par', async t => {
   assert.equal(levels.length, 20);
-  assert.deepEqual(tiles.map(t => t.label), levels.map((def, i) => `Level ${i + 1}: ${def.name}`));
+  assert.deepEqual(tiles.filter(t => t.params.level).map(t => t.label), levels.map((def, i) => `Level ${i + 1}: ${def.name}`));
+  assert.deepEqual(tiles.filter(t => t.params.chapter).map(t => t.params.chapter), ['1', '2', '3', '4']);
   assert.equal(solutions.length, levels.length);
   for (const [i, def] of levels.entries()) await t.test(def.name, () => solve(i, solutions[i]));
 });

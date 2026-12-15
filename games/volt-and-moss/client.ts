@@ -2,11 +2,11 @@ import type { Launch, Mount } from '../../net/client/game.ts';
 import { connect, type Session, type Status, type Phase } from '../../net/client/index.ts';
 import type { Seat } from '../../net/protocol/game.ts';
 import { workshop } from './art.ts';
-import { breakers, cabinet, instrument, invite, ranks, tutorial, type Button } from './menus.ts';
+import { attract, breakers, cabinet, code, instrument, invite, ranks, tutorial, type Button } from './menus.ts';
 import { marks, progress } from './progress.ts';
 import { clock, names, scenery } from './scene.ts';
 import { levels } from './sim/levels.ts';
-import sim, { cancel, finish, jump, left, next, ready, retry, right, seats, select, start, use, type State } from './sim/index.ts';
+import sim, { cancel, finish, inDoor, jump, left, next, ready, retry, right, seats, select, start, use, type State } from './sim/index.ts';
 import { soundBox } from './sound.ts';
 
 type Screen = 'splash' | 'title' | 'mode' | 'levels' | 'help' | 'play' | 'menu' | 'lobby' | 'results';
@@ -135,6 +135,7 @@ export const mount: Mount = (canvas, game, launch) => {
     try {
       await navigator.clipboard.writeText(link);
       copied = true;
+      sound.copy();
     } catch {
       window.prompt('Copy this invitation:', link);
     }
@@ -171,6 +172,7 @@ export const mount: Mount = (canvas, game, launch) => {
       left ? phase === 'error' ? 'LINK FAILED' : 'PARTNER LEFT' : reconnect ? 'LINK LOST' : 'CONNECTING';
     instrument(a, id, active, heading, left ? -0.91 : finished ? 0.77 : host ? -0.51 : 0.28);
     if (host && status.link) {
+      code(a, new URL(status.link).searchParams.get('room') ?? '------', 480, 316);
       invite(a, status.link, copied);
       button('COPY', 722, 441, 137, 54, copyLink, true, 25);
       back('LEAVE PARTY', home);
@@ -390,6 +392,13 @@ export const mount: Mount = (canvas, game, launch) => {
       dirty = true;
     }
   }
+  function coach() {
+    if (world.level !== 0 || mode === 'online' && status.phase === 'finished') return '';
+    const crossed = world.heroes[0].x > 470 && world.heroes[1].x > 470;
+    if (!crossed) return 'Volt crosses wires. Moss jumps the thorns.';
+    if (!world.heroes[0].gems || !world.heroes[1].gems) return 'Each collects only their own pickups.';
+    return inDoor(world, 0) || inDoor(world, 1) ? '' : 'Stand in your own door at the same time.';
+  }
   function updates() {
     const s = world;
     if (mode !== 'online' && screen !== 'play') return;
@@ -405,11 +414,23 @@ export const mount: Mount = (canvas, game, launch) => {
     }
   }
   const effects = seats.map(() => ({ grounded: true, mask: 0 }));
-  let previous = 0, died = false;
+  const heard = { level: -1, latch: 0, power: 0, lift: 0, doors: 0, death: 0, chain: 0, spark: 0 };
   function feedback(now: number) {
+    const def = levels[world.level];
+    if (heard.level !== world.level) {
+      heard.level = world.level;
+      heard.latch = world.latch;
+      heard.power = world.power;
+      heard.lift = world.lift;
+      heard.doors = 0;
+    }
     for (const i of seats) {
       const fx = effects[i], h = world.heroes[i];
-      if (fx.grounded && !h.grounded && h.vy < 0) sound.spring(i);
+      const launched = def.springs?.some(([x, y, feed]) => y === h.y && Math.abs(x - h.x) <= 36 && (world.power & feed) === feed);
+      if (fx.grounded && !h.grounded && h.vy < 0) {
+        sound.spring(i, launched && h.vy > -13);
+        if (launched) sound.bud();
+      }
       if (!fx.grounded && h.grounded) {
         sound.land();
         impact(i, now, h.x, h.y, false);
@@ -421,10 +442,31 @@ export const mount: Mount = (canvas, game, launch) => {
       fx.mask = h.gems;
       fx.grounded = !!h.grounded;
     }
-    if (previous !== world.power) sound.click();
-    if (world.death && !died) sound.lost();
-    previous = world.power;
-    died = !!world.death;
+    const latch = world.latch & ~heard.latch;
+    if (latch) for (const [, , bit] of def.switches) if (bit & latch) sound.lever(true);
+    const plates = (world.power & ~world.latch) !== (heard.power & ~world.latch) ? 1 : 0;
+    if (plates && world.phase === 'play') sound.plate((world.power & ~world.latch) !== 0);
+    const lit = def.exits.filter(([, , mask]) => (world.power & mask) === mask).length;
+    if (lit > heard.doors) sound.door();
+    heard.doors = lit;
+    if (Math.abs(world.lift - heard.lift) > 0.4) {
+      if (now - heard.chain > 60) {
+        sound.chain(Math.abs(world.lift - heard.lift));
+        heard.chain = now;
+      }
+      heard.lift = world.lift;
+    } else heard.lift = world.lift;
+    if (def.hazards.some(([x, y, w, safe]) => safe === 0 && world.heroes[0].y === y && world.heroes[0].x > x && world.heroes[0].x < x + w)) {
+      if (now - heard.spark > 240) {
+        sound.spark();
+        heard.spark = now;
+      }
+    }
+    if (world.death && world.death !== heard.death) sound.lost();
+    heard.death = world.death;
+    heard.latch = world.latch;
+    heard.power = world.power;
+    sound.bed(Math.min(3, Math.floor(world.level / 5)));
   }
   function frame(now: number) {
     if (!canvas.isConnected) {
@@ -455,7 +497,7 @@ export const mount: Mount = (canvas, game, launch) => {
           world.ticks < 420 ? levels[world.level].hint : '';
       const note = world.level !== 0 || world.ticks >= 365 ? '' : mode === 'solo' ? '← → Move    ↑ Jump    Space Swap' :
         mode === 'local' ? 'Volt: A W D     Moss: ← ↑ →' : `${names[active]}: ← → Move    ↑ Jump`;
-      hints(text, note);
+      hints(text || coach(), note);
     } else {
       prepareMenu();
       if (highlight) {
@@ -473,6 +515,10 @@ export const mount: Mount = (canvas, game, launch) => {
             if (i === focus) ink.B(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h, null, '#ffcc53', 3, 4);
           } else ink.lampEye(item.x - item.w / 2 + 11, item.y, i === focus ? 3 : 0, 0.6);
         }
+      }
+      if (screen === 'title') {
+        attract(ink, now);
+        sound.bed(0);
       }
       if (screen === 'lobby' && (status.phase === 'searching' || status.phase === 'still-searching')) {
         ink.B(417, 313, 126, 34, '#10151d', ink.ink, 3, 4);
