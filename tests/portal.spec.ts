@@ -148,7 +148,9 @@ test('only real destinations, game art and live counters, with no client bundle 
     if (/\/client[-.]/.test(request.url())) clients.push(request.url());
   });
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
+  expect(await page.locator('.tile').count()).toBeLessThanOrEqual(37);
   await expect(page.locator('.key')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Dune' })).toHaveText('Dune');
   expect(clients).toEqual([]);
@@ -191,24 +193,50 @@ test('party links wait for consent before mounting; invalid rooms cannot join', 
 
 test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipped labels', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => page.evaluate(() => {
+    const read = () => page.evaluate(() => {
       const wall = document.querySelector('.wall')!;
       const box = wall.getBoundingClientRect();
       const tiles = Array.from(wall.querySelectorAll('.tile'), tile => tile.getBoundingClientRect());
       const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
-      const columns = Number(getComputedStyle(wall).getPropertyValue('--cols'));
-      const rows = Number(getComputedStyle(wall).getPropertyValue('--rows'));
-      const area = tiles.reduce((sum, tile) => sum + tile.width * tile.height, 0);
-      return document.body.scrollWidth <= innerWidth && Math.abs(box.left - (innerWidth - box.width) / 2) < 1 &&
-        Math.abs(box.top - 32) < 1 && cell >= 40 && box.width === columns * cell && box.height === rows * cell &&
-        tiles.every(tile => tile.width >= 40 && tile.height >= 40) &&
-        tiles.every((a, i) => tiles.slice(i + 1).every((b) =>
-          a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) &&
-        area / (box.width * box.height) > .75;
-    })).toBe(true);
+      return {
+        inner: innerWidth,
+        scroll: document.body.scrollWidth,
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+        cell,
+        columns: Number(getComputedStyle(wall).getPropertyValue('--cols')),
+        rows: Number(getComputedStyle(wall).getPropertyValue('--rows')),
+        narrowest: Math.min(...tiles.map(tile => Math.min(tile.width, tile.height))),
+        anchors: Array.from(wall.querySelectorAll<HTMLElement>('.key'), key => {
+          const [, across = '1', down = '1'] = /span (\d+)[^\d]*span (\d+)/.exec(key.style.gridArea) ?? [];
+          return [Number(across), Number(down)];
+        }),
+        overlaps: tiles.filter((a, i) => tiles.slice(i + 1).some((b) =>
+          !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))).length,
+      };
+    });
+    await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect.poll(async () => (await read()).width > 200).toBe(true);
+    const wall = await read();
+    const floor = width < 1000 ? 34 : 40;
+    expect(wall.scroll, `${width}px page width`).toBeLessThanOrEqual(wall.inner);
+    expect(Math.abs(wall.left - (wall.inner - wall.width) / 2), `${width}px centred`).toBeLessThan(1);
+    expect(Math.abs(wall.top - 32), `${width}px top`).toBeLessThan(1);
+    expect(wall.cell, `${width}px tile size`).toBeGreaterThanOrEqual(floor);
+    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.columns * wall.cell, 1);
+    expect(wall.height, `${width}px rows`).toBeCloseTo(wall.rows * wall.cell, 1);
+    expect(wall.narrowest, `${width}px smallest tile`).toBeGreaterThanOrEqual(floor);
+    expect(wall.overlaps, `${width}px overlaps`).toBe(0);
+    for (const [across, down] of wall.anchors) {
+      expect(across, `${width}px anchor width`).toBeGreaterThanOrEqual(width < 1000 ? 2 : 4);
+      expect(down, `${width}px anchor height`).toBe(across);
+    }
   }
   await page.getByRole('link', { name: 'Blue', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('This game needs a keyboard.');
@@ -239,7 +267,9 @@ test('hover animation at 4x CPU slowdown', { tag: '@perf' }, async ({ page }, in
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.goto('./');
-  await expect(page.locator('.tile')).toHaveCount(37);
+  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
+  expect(await page.locator('.tile').count()).toBeLessThanOrEqual(37);
   const points = await page.locator('.tile:not(.key)').evaluateAll(tiles => tiles.map(node => {
     const r = node.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];

@@ -40,6 +40,7 @@ a:hover, a:focus-visible { color: #ffed35; }
   grid-template-columns: repeat(var(--cols), var(--cell));
   grid-template-rows: repeat(var(--rows), var(--cell));
 }
+.wall .hub .counter { height: calc(var(--cell) * .34); }
 .wall .hub {
   width: min(118px, var(--hub-w));
   padding: 2px;
