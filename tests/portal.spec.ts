@@ -102,25 +102,25 @@ test('the production intro times out, skips by click or key and remembers only t
   await expect(page.locator('.recent')).toHaveAccessibleName('Amber');
 });
 
-test('keyboard users can reach the tiles, dismiss help and leave the game for the rail', async ({ page }) => {
+test('keyboard users travel the wall by arrow keys and leave a game for the rail', async ({ page }) => {
   await page.goto('./');
-  await expect.poll(() => page.locator('a.tile[hidden]').count()).toBeGreaterThan(0);
-  const tiles = page.locator('.tile:not([hidden])');
-  const parked = page.locator('a.tile[hidden]');
+  const tiles = page.locator('.wall .tile:not([aria-hidden])');
+  await expect(page.locator('.wall .tile')).toHaveCount(37);
+  expect(await tiles.count()).toBeGreaterThanOrEqual(31);
   await tiles.first().focus();
-  await page.keyboard.press('End');
-  await expect(tiles.last()).toBeFocused();
-  await expect(parked.last()).not.toBeFocused();
-  const tail = page.locator('a.tile').last();
-  await tail.evaluate(node => { (node as HTMLElement).hidden = true; });
-  await tiles.first().focus();
-  await page.keyboard.press('End');
-  await expect(tail).not.toBeFocused();
-  await expect(tiles.last()).toBeFocused();
-  await tail.evaluate(node => { (node as HTMLElement).hidden = false; });
-  await tiles.first().focus();
+  const order = await page.evaluate(() => Array.from(document.querySelectorAll('.wall .tile:not([aria-hidden])')).map((tile) => {
+    const box = tile.getBoundingClientRect();
+    return { top: Math.round(box.top), left: Math.round(box.left) };
+  }));
   await page.keyboard.press('ArrowRight');
   await expect(tiles.first()).not.toBeFocused();
+  const focused = await page.evaluate(() => {
+    const node = document.activeElement!;
+    const box = node.getBoundingClientRect();
+    return { top: Math.round(box.top), left: Math.round(box.left) };
+  });
+  expect(focused.top).toBe(order[0].top);
+  expect(focused.left).toBeGreaterThan(order[0].left);
   await expect(page.locator('.tip.visible')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('.tip.visible')).toHaveCount(0);
@@ -131,20 +131,27 @@ test('keyboard users can reach the tiles, dismiss help and leave the game for th
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toContainText('arrow keys');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Shift+Tab');
+  await expect(tiles.last()).toBeFocused();
   await page.keyboard.press('Home');
   await expect(tiles.first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.present')).toBeVisible();
   await page.keyboard.press('Enter');
-  const stage = page.locator('.stage canvas');
-  await stage.focus();
+  await expect(page.locator('.stage canvas')).toBeVisible();
+  await page.locator('.stage canvas').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Party' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Quickplay' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Solo' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'All games' })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: /^Party/ })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'party');
+  await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'solo');
 });
 
 test('the real wall receives Worker counts and never publishes the multiplayer fixtures', async ({ page }, info) => {
@@ -162,9 +169,7 @@ test('only real destinations, game art and live counters, with no client bundle 
   });
   await page.goto('./');
   await expect(page.locator('.key')).toHaveCount(4);
-  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
-  expect(await page.locator('.tile').count()).toBeLessThanOrEqual(37);
-  await expect(page.locator('.key')).toHaveCount(4);
+  expect(await page.locator('.tile').count()).toBe(37);
   await expect(page.getByRole('link', { name: 'Dune' })).toHaveText('Dune');
   expect(clients).toEqual([]);
   await expect(page.locator('body')).toHaveAttribute('data-watching', 'wall');
@@ -174,7 +179,8 @@ test('only real destinations, game art and live counters, with no client bundle 
   const tooltip = page.locator('.tip.visible');
   await expect(tooltip).toHaveText('Amber: Level 4');
   await page.evaluate(() => dispatchEvent(new Event('counts')));
-  await expect(tooltip.locator('canvas')).toHaveAttribute('aria-label', '17 players online');
+  await expect(page.getByRole('link', { name: 'Amber', exact: true }).locator('canvas.counter'))
+    .toHaveAttribute('aria-label', '17 players online');
   await level.press('Enter');
   await expect(page).toHaveURL(/games\/amber\/\?level=4$/);
   await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'title');
@@ -204,18 +210,50 @@ test('party links wait for consent before mounting; invalid rooms cannot join', 
   await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'title');
 });
 
-test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipped labels', async ({ page }) => {
+test('the wall is a closed grid of small equal icons with one 2x2 anchor per game', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.key')).toHaveCount(4);
-  expect(await page.locator('.tile').count()).toBeGreaterThan(30);
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [390, 844]]) {
     await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const read = () => page.evaluate(() => {
       const wall = document.querySelector('.wall')!;
       const box = wall.getBoundingClientRect();
-      const tiles = Array.from(wall.querySelectorAll('.tile:not([hidden])'), tile => tile.getBoundingClientRect());
       const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
+      const cols = Number((wall as HTMLElement).dataset.cols);
+      const rows = Number((wall as HTMLElement).dataset.rows);
+      const plate = document.querySelector('.wall .hub')!.getBoundingClientRect();
+      const grid = Array.from({ length: rows }, () => new Array<boolean>(cols).fill(false));
+      const tiles = Array.from(document.querySelectorAll('.wall .tile'), (node) => {
+        const rect = node.getBoundingClientRect();
+        return { node, rect, key: node.classList.contains('key') };
+      });
+      for (const { rect } of tiles) {
+        const row = Math.round((rect.top - box.top - 3) / cell);
+        const col = Math.round((rect.left - box.left - 3) / cell);
+        const tall = Math.max(1, Math.round(rect.height / cell));
+        const wide = Math.max(1, Math.round(rect.width / cell));
+        for (let dr = 0; dr < tall; dr++) {
+          for (let dc = 0; dc < wide; dc++) if (grid[row + dr]) grid[row + dr][col + dc] = true;
+        }
+      }
+      const holes: string[] = [];
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          if (grid[row][col]) continue;
+          const covered = col >= cols - 3 && row >= rows - 2;
+          if (!covered) holes.push(`${row},${col}`);
+        }
+      }
+      const seats = tiles.map(({ node, rect, key }) => {
+        const row = Math.round((rect.top - box.top - 3) / cell);
+        const col = Math.round((rect.left - box.left - 3) / cell);
+        const size = key ? 2 : 1;
+        const underPlate = row + size > rows - 2 && col + size > cols - 3;
+        return { label: node.getAttribute('aria-label'), key, underPlate, hidden: node.getAttribute('aria-hidden') === 'true', tab: (node as HTMLElement).tabIndex };
+      });
       return {
+        seats,
         inner: innerWidth,
         scroll: document.body.scrollWidth,
         left: box.left,
@@ -223,95 +261,90 @@ test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipp
         width: box.width,
         height: box.height,
         cell,
-        columns: Number(getComputedStyle(wall).getPropertyValue('--cols')),
-        rows: Number(getComputedStyle(wall).getPropertyValue('--rows')),
-        narrowest: Math.min(...tiles.map(tile => Math.min(tile.width, tile.height))),
-        anchors: Array.from(wall.querySelectorAll<HTMLElement>('.key'), key => {
-          const [, across = '1', down = '1'] = /span (\d+)[^\d]*span (\d+)/.exec(key.style.gridArea) ?? [];
-          return [Number(across), Number(down)];
-        }),
+        cols,
+        rows,
+        holes,
+        plate: { width: plate.width, height: plate.height, right: plate.right, bottom: plate.bottom },
+        sizes: tiles.map(({ rect, key }) => ({ key, w: rect.width, h: rect.height })),
         overlaps: tiles.filter((a, i) => tiles.slice(i + 1).some((b) =>
-          !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))).length,
+          !(a.rect.right <= b.rect.left || a.rect.left >= b.rect.right
+            || a.rect.bottom <= b.rect.top || a.rect.top >= b.rect.bottom))).length,
       };
     });
     await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
     await expect.poll(async () => (await read()).width > 200).toBe(true);
     const wall = await read();
-    const floor = width < 1000 ? 34 : 40;
+    const floor = width < 700 ? 30 : 38;
     expect(wall.scroll, `${width}px page width`).toBeLessThanOrEqual(wall.inner);
     expect(Math.abs(wall.left - (wall.inner - wall.width) / 2), `${width}px centred`).toBeLessThan(1);
-    expect(Math.abs(wall.top - 32), `${width}px top`).toBeLessThan(1);
+    expect(wall.top, `${width}px top edge`).toBeGreaterThan(0);
+    expect(wall.top + wall.height, `${width}px bottom edge`).toBeLessThan(height);
     expect(wall.cell, `${width}px tile size`).toBeGreaterThanOrEqual(floor);
-    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.columns * wall.cell, 1);
-    expect(wall.height, `${width}px rows`).toBeCloseTo(wall.rows * wall.cell, 1);
-    expect(wall.narrowest, `${width}px smallest tile`).toBeGreaterThanOrEqual(floor);
+    expect(wall.cell, `${width}px tile size`).toBeLessThanOrEqual(width < 700 ? 64 : 96);
+    expect(wall.width, `${width}px columns`).toBeCloseTo(wall.cols * wall.cell, 0);
+    expect(wall.height, `${width}px rows`).toBeLessThanOrEqual(height);
+    expect(wall.holes, `${width}px closed grid`).toEqual([]);
     expect(wall.overlaps, `${width}px overlaps`).toBe(0);
-    for (const [across, down] of wall.anchors) {
-      expect(across, `${width}px anchor width`).toBeGreaterThanOrEqual(width < 1000 ? 2 : 4);
-      expect(down, `${width}px anchor height`).toBe(across);
+    for (const size of wall.sizes) {
+      const want = size.key ? 2 : 1;
+      expect(Math.round(size.w / wall.cell), `${width}px tile width`).toBe(want);
+      expect(Math.round(size.h / wall.cell), `${width}px tile height`).toBe(want);
     }
+    expect(wall.plate.width).toBeCloseTo(3 * wall.cell, 0);
+    expect(wall.plate.height).toBeCloseTo(2 * wall.cell, 0);
+    for (const seat of wall.seats) {
+      expect(seat.hidden, `${width}px ${seat.label} under the plate`).toBe(seat.underPlate);
+      expect(seat.tab, `${width}px ${seat.label} tab order`).toBe(seat.underPlate ? -1 : 0);
+    }
+    expect(wall.seats.some((seat) => seat.underPlate), `${width}px plate covers icons`).toBe(true);
   }
-  await page.getByRole('link', { name: 'Blue', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('This game needs a keyboard.');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.evaluate(() => Number((document.querySelector('.wall') as HTMLElement).dataset.cell))).toBeGreaterThan(60);
+  await page.locator('.wall .tile[href*="?level="]:not([aria-hidden])').first().click();
+  await expect(page).toHaveURL(/games\/amber\/\?level=\d+$/);
   await page.goto('games/amber/?room=K7X4BM');
-  await expect(page.getByText('This game needs a keyboard.')).toBeVisible();
-  await expect(page.locator('body')).toHaveAttribute('data-watching', 'amber');
-  await expect(page.locator('[data-mode]')).toHaveCount(0);
+  await expect(page.getByText('K7X4BM')).toBeVisible();
 });
 
-test('each game lays its shortcuts out in ascending reading order', async ({ page }) => {
+test('neighbouring icons take turns between games and each game keeps one anchor', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('a.tile')).toHaveCount(37);
-  const groups = await page.evaluate(() => {
-    const at = (node: Element) => getComputedStyle(node).gridArea.match(/\d+/g)!.map(Number);
-    return Array.from(document.querySelectorAll('.group'), group => {
-      const anchor = at(group.querySelector('.tile.key')!);
-      const links = Array.from(group.querySelectorAll('.tile:not(.key):not([hidden])'), node => {
-        const [row, column] = at(node);
-        const label = node.getAttribute('aria-label')!.replace(/^[^:]+: /, '');
-        return { label, level: Number(/Level (\d+)/.exec(label)?.[1] ?? 0), row, column, anchor };
-      });
-      return links;
-    }).filter(links => links.length > 1);
+  await expect(page.locator('.wall .tile')).toHaveCount(37);
+  const runs = await page.evaluate(() => {
+    const slugOf = (node: Element) => node.getAttribute('href')!.replace(/^.*games\//, '').replace(/\/.*$/, '');
+    const order = Array.from(document.querySelectorAll('.wall .tile')).map((node) => ({
+      slug: slugOf(node),
+      key: node.classList.contains('key'),
+      label: node.getAttribute('aria-label'),
+      href: node.getAttribute('href'),
+    }));
+    const anchors = order.filter((item) => item.key);
+    const mixed = order.filter((item) => !item.key);
+    const changes = mixed.filter((item, i) => i > 0 && mixed[i - 1].slug !== item.slug).length;
+    return { order, anchors, mixed, changes, games: [...new Set(order.map((item) => item.slug))] };
   });
-  expect(groups.length).toBeGreaterThan(0);
-  for (const links of groups) {
-    for (let i = 1; i < links.length; i++) {
-      const [before, after] = [links[i - 1], links[i]];
-      expect(after.level, `${before.label} then ${after.label}`).toBeGreaterThan(before.level);
-      const reads = before.row < after.row || (before.row === after.row && before.column < after.column);
-      expect(reads, `${before.label} then ${after.label} on screen`).toBe(true);
-    }
-    const [top, left, tall, wide] = links[0].anchor;
-    const touching = links.filter(link =>
-      (link.row >= top - 1 && link.row <= top + tall) && (link.column >= left - 1 && link.column <= left + wide));
-    expect(touching.length, 'shortcuts sit against their game').toBeGreaterThan(0);
+  expect(runs.anchors).toHaveLength(4);
+  expect(new Set(runs.anchors.map((item) => item.slug)).size).toBe(4);
+  expect(runs.games.length).toBe(4);
+  expect(runs.changes, 'games take turns').toBeGreaterThan(runs.mixed.length / 2);
+  for (const item of runs.order) {
+    expect(item.href, `${item.label} points at a game`).toMatch(/^\/flash-arcade\/games\/[a-z-]+\//);
   }
 });
 
-test('shortcuts parked by a narrow wall come back when it grows', async ({ page }) => {
+test('a narrow wall keeps every icon reachable and switches to large cells on a big screen', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 900 });
   await page.goto('./');
-  await expect(page.locator('a.tile')).toHaveCount(37);
-  const parkedNarrow = await page.locator('a.tile[hidden]').count();
-  expect(parkedNarrow).toBeGreaterThan(0);
-  const parkedLabel = await page.locator('a.tile[hidden]').first().getAttribute('aria-label');
-
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.locator('a.tile[hidden]')).toHaveCount(1);
-  await expect(page.locator('a.tile')).toHaveCount(37);
-  const restored = page.locator(`a.tile[aria-label="${parkedLabel}"]`);
-  await expect(restored).toBeVisible();
-  await restored.click();
-  await expect(page).toHaveURL(/games\//);
-
+  await expect(page.locator('.wall .tile')).toHaveCount(37);
+  await expect(page.locator('.wall .tile[hidden]')).toHaveCount(0);
+  const narrow = await page.evaluate(() => Number((document.querySelector('.wall') as HTMLElement).dataset.cell));
+  expect(narrow).toBeGreaterThanOrEqual(30);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await expect.poll(() => page.evaluate(() => Number((document.querySelector('.wall') as HTMLElement).dataset.cell))).toBeGreaterThan(narrow);
+  await expect(page.locator('.wall .tile[hidden]')).toHaveCount(0);
+  await page.locator('.wall .tile[href*="?level="]:not([aria-hidden])').first().click();
+  await expect(page).toHaveURL(/games\/amber\/\?level=\d+$/);
   await page.goBack();
-  await expect(page.locator('a.tile')).toHaveCount(37);
-  await page.setViewportSize({ width: 600, height: 900 });
-  await expect(page.locator('a.tile[hidden]')).toHaveCount(parkedNarrow);
-  await expect(page.locator(`a.tile[aria-label="${parkedLabel}"]`)).toBeHidden();
+  await expect(page.locator('.wall .tile')).toHaveCount(37);
 });
 
 test.describe('high density art', () => {

@@ -7,7 +7,7 @@ export function missingPage(base: string) {
   <title>Page not found · Flash Arcade</title>
   <link rel="icon" href="${base}favicon.svg" type="image/svg+xml">
   <style>
-    body { margin: 0; background: #501197; color: white; font: 14px Verdana, Tahoma, sans-serif; }
+    body { margin: 0; background: #5b0a8f; color: white; font: 14px Verdana, Tahoma, sans-serif; }
     main { margin: 12vh auto 0; text-align: center; }
     img { width: 118px; display: block; margin: 0 auto 20px; }
     b { display: inline-block; width: 61px; color: #acff4c; background: #0f1622;
