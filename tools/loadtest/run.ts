@@ -42,7 +42,7 @@ if (!values.key && ((party > 20 && party / ramp > 20 / 60) || (quickplay > 30 &&
   throw new Error('Increase --ramp to stay within 20 party and 30 quickplay upgrades per minute');
 }
 const target = values.target.replace(/\/$/, '');
-const remote = !/^ws:\/\/(127\.0\.0\.1|localhost)/.test(target);
+const remote = !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(target).hostname);
 if (remote) {
   if (!/^wss:\/\//.test(target)) throw new Error('--target must be wss:// for a remote run');
   if (!/^https:\/\//.test(values.origin)) throw new Error('--origin must be the HTTPS site origin');

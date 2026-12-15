@@ -72,6 +72,12 @@ npm run --silent loadtest -- \
   --key "$LOADTEST_KEY" --confirm > staging-run.json
 ```
 
+The staged Worker must have telemetry on for this run, or `shards` is empty
+and the script exits nonzero: deploy it once with
+`npm run deploy:staging:metrics` (same bundle, plus `LOADTEST_METRICS=true`),
+then revert with `npm run deploy:staging` after the run. Keep it off
+otherwise, since it adds one small packet per second per live match.
+
 `--confirm` is required for any non-loopback target so a remote run cannot
 start by accident, and the script prints its projected spend first: about
 $0.35 at these numbers, inside the $5 test budget. Without `--key` the

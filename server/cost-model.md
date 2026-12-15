@@ -47,12 +47,17 @@ one key-value write, under a hundredth of a cent per thousand matches.
 |---|---|---|---|
 | 1k daily players, 20 min each | 7 | 9.0M | **$6.20** |
 | 10k daily players, 20 min each | 68 | 90M | **$18.36** |
-| 10k concurrent, 4 h/day peak | 822 | 1.10B | **$169** |
-| 10k concurrent, 24/7 | 4,932 | 6.50B | **$980** |
+| 10k concurrent, 4 h/day peak | 822 | 1.08B | **$211** |
+| 10k concurrent, 24/7 | 4,932 | 6.50B | **$1,252** |
 
-The last two rows include 3,000 always-on presence sockets and the
-16 presence shards they keep awake. Presence hibernates when empty, so
-off-peak hours cost nothing there.
+The last two rows include 3,000 concurrent presence sockets and the 16
+presence shards they keep awake, counted only for the hours they exist.
+Presence hibernates when empty, so off-peak hours cost nothing there.
+
+Day-to-day load is request-bound; the always-on scenarios are increasingly
+duration-bound, because a shard holding matches is billed 128 MB for every
+wall-clock second it is awake: 66 shard-months of duration is $277 at
+10k concurrent 24/7.
 
 ## Levers
 
@@ -62,9 +67,10 @@ off-peak hours cost nothing there.
   nearly five times the request line. The per-game budget test in
   [tests/upstream.test.ts](../tests/upstream.test.ts) fails a game that
   exceeds the target.
-- **Bigger shards.** Cost per match-hour falls with more matches per
-  shard; 100 is provisional until the staged load test measures the real
-  ceiling.
+- **Bigger shards.** Duration cost is linear in the number of awake shards,
+  so doubling matches per shard halves that line and leaves requests
+  untouched; 100 is provisional until the staged load test measures the
+  real ceiling. Duration is what makes the 24/7 case expensive.
 - **Rollback is the dearer mode** because of state hashes. Hashes every 30
   frames cost about 1.7 messages/s per player; hashing every 60 frames
   would save roughly 0.9 messages/s at the cost of slower divergence

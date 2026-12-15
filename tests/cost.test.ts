@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchHour, mixed, monthly, prices, scenarios, shards } from '../tools/cost.ts';
+import { hoursInMonth, matchHour, mixed, monthly, prices, scenarios, shards } from '../tools/cost.ts';
 
 const rates = { authoritative: 4.138, rollback: 5.871, presence: 0.038 };
 
@@ -24,12 +24,18 @@ test('acknowledgements are already inside the per-player rate', () => {
   assert.equal(Math.round(withAcks - withoutAcks), 360);
 });
 
+test('duration is charged in GB-seconds, so an always-on shard costs real money', () => {
+  const one = monthly(hoursInMonth * 100, rates, 0);
+  assert.equal(Math.round(one.gbSeconds), Math.round(hoursInMonth * 3600 * prices.gbPerObject));
+  assert.ok(one.gbSeconds / 1_000_000 * prices.durationPerMillionGbSeconds > 3);
+});
+
 test('scenarios rise with load and only the large ones leave included usage', () => {
   const result = scenarios(rates);
   const totals = Object.values(result).map(row => row.cost);
   assert.deepEqual(totals, [...totals].sort((a, b) => a - b));
   assert.ok(result['1k daily'].gbSeconds < prices.durationIncludedGbSeconds);
   assert.ok(result['10k daily'].cost < result['10k concurrent, 4h/day'].cost);
-  assert.ok(result['10k concurrent, 24/7'].cost < 1_200);
+  assert.ok(result['10k concurrent, 24/7'].cost < 1_500);
   assert.equal(monthly(0, rates, 0).cost, prices.plan);
 });

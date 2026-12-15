@@ -35,20 +35,22 @@ export function shards(matches: number) {
   return matches ? Math.max(1, Math.ceil(matches / matchesPerShard)) : 0;
 }
 
-export function monthly(matchHours: number, rates: Rates, presenceSockets: number) {
+export function monthly(
+  matchHours: number, rates: Rates, presenceSockets: number, presenceHours = hoursInMonth,
+) {
   const concurrent = matchHours / hoursInMonth;
   const per = mixed(rates);
-  const requests = per.requests * matchHours + presenceRequests(presenceSockets, rates);
+  const requests = per.requests * matchHours + presenceRequests(presenceSockets, rates, presenceHours);
   const requestCost = Math.max(0, requests - prices.requestsIncluded) / 1_000_000 * prices.requestsPerMillion;
-  const gbSeconds = shards(concurrent) * hoursInMonth * prices.gbPerObject +
-    (presenceSockets ? 16 * hoursInMonth * prices.gbPerObject : 0);
+  const shardHours = shards(concurrent) * hoursInMonth + (presenceSockets ? 16 * presenceHours : 0);
+  const gbSeconds = shardHours * 3600 * prices.gbPerObject;
   const durationCost = Math.max(0, gbSeconds - prices.durationIncludedGbSeconds) /
     1_000_000 * prices.durationPerMillionGbSeconds;
   return { concurrent, requests, gbSeconds, cost: prices.plan + requestCost + durationCost };
 }
 
-function presenceRequests(sockets: number, rates: Rates) {
-  return sockets * rates.presence * hoursInMonth * 3600 / prices.messagesPerBilledRequest;
+function presenceRequests(sockets: number, rates: Rates, presenceHours: number) {
+  return sockets * rates.presence * presenceHours * 3600 / prices.messagesPerBilledRequest;
 }
 
 export function scenarios(rates: Rates) {
@@ -56,7 +58,7 @@ export function scenarios(rates: Rates) {
   return {
     '1k daily': monthly(dailyMatchHours(1000) * 30, rates, 0),
     '10k daily': monthly(dailyMatchHours(10000) * 30, rates, 0),
-    '10k concurrent, 4h/day': monthly(5000 * 4 * 30, rates, 3000),
+    '10k concurrent, 4h/day': monthly(5000 * 4 * 30, rates, 3000, 4 * 30),
     '10k concurrent, 24/7': monthly(5000 * 24 * 30, rates, 3000),
   };
 }

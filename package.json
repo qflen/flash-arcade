@@ -14,6 +14,7 @@
     "build": "npm run generate && vite build && wrangler deploy --dry-run --config server/wrangler.jsonc",
     "build:staging": "npm run generate && vite build --mode staging --outDir dist-staging",
     "deploy:staging": "wrangler deploy --config server/wrangler.jsonc --name flash-arcade-v2-staging --assets dist-staging",
+    "deploy:staging:metrics": "npm run build:staging && npm run deploy:staging -- --var LOADTEST_METRICS:true",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "npm run generate && tsc && tsc -p server",
     "test:unit": "node --test \"tests/**/*.test.ts\"",
