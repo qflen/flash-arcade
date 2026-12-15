@@ -20,6 +20,7 @@
     "test": "npm run generate && vite build --mode e2e --outDir dist-e2e && playwright test",
     "test:install": "playwright install --with-deps chromium",
     "loadtest": "node tools/loadtest/run.ts",
+    "cost": "node tools/cost.ts",
     "loadtest:worker": "npm run generate && wrangler dev tests/worker.ts --config server/wrangler.jsonc --local --ip 127.0.0.1 --port 8790 --var DEV:true --var LOADTEST_METRICS:true",
     "live:config": "npm run generate && node tools/live.ts",
     "test:cutover": "npm run generate && node tools/live.ts --test && playwright test -c playwright.cutover.ts",
