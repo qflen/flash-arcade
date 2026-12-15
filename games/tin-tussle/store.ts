@@ -1,5 +1,11 @@
 export type Skin = 'tiger' | 'shark' | 'brass' | 'plum' | 'moss';
 
+/** The two characters: the paint they ship in and the head that belongs to them. */
+export const TOYS = {
+  tig: { paint: 'tiger', rival: false },
+  fin: { paint: 'shark', rival: true },
+} as const;
+
 export type Profile = {
   skin: Skin;
   wins: number;

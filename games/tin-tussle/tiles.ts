@@ -1,6 +1,7 @@
 import { at, c, clip, crimp, dot, drawOn, ink, layer, path, R, rect, resetSeed, rnd, screen, screw, v, wear } from './art/pen';
 import { backdrop, cloud, logo } from './art/lid';
 import { PAINTS, tinToy, toyBounds, type Paint } from './art/toy';
+import { TOYS } from './store';
 import { ball, ping } from './art/field';
 import { lettersWidth } from './art/letters';
 
@@ -78,14 +79,21 @@ function ricochet() {
   ball(898, 184, -0.28, false, 44);
 }
 
-/** Puts a toy's drawn bounds exactly inside a box, so key art never crops a tread. */
-function place(paint: Paint, flip: boolean, box: [number, number, number, number]) {
+/**
+ * Puts a toy's drawn bounds exactly inside a box. `face` picks the head that
+ * belongs to the character (the sprite's flag, not the paint), and `mirror`
+ * turns the whole toy round so the two can face each other.
+ */
+function place(paint: Paint, face: boolean, box: [number, number, number, number], mirror = 1) {
   const [x, y, w, h] = box;
-  const bounds = toyBounds(paint, flip);
+  const bounds = toyBounds(paint, face);
   const scale = Math.min(w / bounds.w, h / bounds.h);
-  at(x + (w - bounds.w * scale) / 2 - bounds.x * scale, y + (h - bounds.h * scale) / 2 - bounds.y * scale, scale, 0, () =>
-    tinToy(paint, flip),
-  );
+  c.save();
+  c.translate(x + w / 2, y + h / 2);
+  c.scale(mirror * scale, scale);
+  c.translate(-(bounds.x + bounds.w / 2), -(bounds.y + bounds.h / 2));
+  tinToy(paint, face);
+  c.restore();
 }
 
 /** Lettering on the top plate, centred and never clipped. */
@@ -125,14 +133,14 @@ function keyFace() {
   at(480, 872, 1, 0, () => dot(0, 0, 430, '#4a2c1733'), 0.07);
   at(300, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
   at(660, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
-  place(PAINTS.tiger, true, [P + 4, 436, 404, 392]);
-  place(PAINTS.shark, false, [N - P - 408, 436, 404, 392]);
-  ribbon([-40, 596], [470, 470], 0, 18, '#ffe9ab3d');
-  ribbon([470, 470], [N + 40, 398], 16, 3, '#ffe9ab3d');
-  ribbon([-40, 596], [470, 470], 0, 10, '#fffcead9');
-  ribbon([470, 470], [N + 40, 398], 9, 1.8, '#fffcead9');
-  ping(474, 464, 0.4, 1.35);
-  ball(536, 456, -0.14, false, 44);
+  place(PAINTS[TOYS.tig.paint], TOYS.tig.rival, [P + 4, 436, 404, 392], -1);
+  place(PAINTS[TOYS.fin.paint], TOYS.fin.rival, [N - P - 408, 436, 404, 392]);
+  ribbon([438, 636], [612, 486], 13, 13, '#ffe9ab3d');
+  ribbon([612, 486], [N + 40, 402], 13, 3, '#ffe9ab3d');
+  ribbon([438, 636], [612, 486], 7, 7, '#fffcead9');
+  ribbon([612, 486], [N + 40, 402], 7, 1.6, '#fffcead9');
+  ping(616, 480, 0.4, 1.35);
+  ball(662, 462, -0.16, false, 44);
   title(96, 104);
   screen(P, P, S, S, '#7d5a2a0e', 5);
   for (let i = 0; i < 420; i++)

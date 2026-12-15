@@ -3,7 +3,7 @@ import test from 'node:test';
 import sim, { DOWN, FIRE, LEFT, bearing, ready, RIGHT, UP, goal, roll, type State } from '../games/tin-tussle/sim/index.ts';
 import { Timeline } from '../net/client/timeline.ts';
 import { Op, Reader, Writer } from '../net/protocol/wire.ts';
-import { cell, cols, left, maze, move, pitch, rows, top } from '../games/tin-tussle/sim/maze.ts';
+import { cell, center, cols, left, maze, move, pitch, rows, top } from '../games/tin-tussle/sim/maze.ts';
 import { cpu } from '../games/tin-tussle/cpu.ts';
 
 const run = (state: State, p1: number, p2: number, ticks: number) => {
@@ -399,3 +399,21 @@ function openish(state: State, from: { x: number; y: number }, goal: { x: number
   for (let i = 0; i < steps; i++) if (move(state.board, p, dx, dy, 20)) return false;
   return true;
 }
+
+test('the routing graph matches the walls after a plan edits the board', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const board = maze(seed * 7919);
+    for (let at = 0; at < cols * rows; at++) {
+      for (const next of board.links[at]) {
+        const a = center(at), b = center(next);
+        const probe = { ...a };
+        const steps = 12;
+        let blocked = false;
+        for (let i = 1; i <= steps; i++) {
+          if (move(board, probe, (b.x - a.x) / steps, (b.y - a.y) / steps, 1)) blocked = true;
+        }
+        assert.equal(blocked, false, `seed ${seed}: link ${at}->${next} crosses a wall`);
+      }
+    }
+  }
+});

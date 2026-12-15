@@ -128,8 +128,14 @@ function dress(walls: Wall[], links: number[][], seed: number) {
     const y = 1 + ((seed >>> (i * 2 + 1)) % (rows - 2));
     const wall: Wall = i % 2 ? [x, y, x, y + 1] : [x, y, x + 1, y];
     if (walls.some(([a, b, c, d]) => a === wall[0] && b === wall[1] && c === wall[2] && d === wall[3])) continue;
+    const [one, two] = x === wall[2] ? [y * cols + x - 1, y * cols + x] : [(y - 1) * cols + x, y * cols + x];
     walls.push(wall);
-    if (!joined(walls, cols * rows)) walls.pop();
+    if (!joined(walls, cols * rows)) {
+      walls.pop();
+      continue;
+    }
+    links[one] = links[one].filter((cell) => cell !== two);
+    links[two] = links[two].filter((cell) => cell !== one);
   }
 }
 

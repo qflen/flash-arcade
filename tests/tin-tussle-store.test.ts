@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { load, owned, shelf, tally, type Profile } from '../games/tin-tussle/store.ts';
+import { TOYS, load, owned, shelf, tally, type Profile } from '../games/tin-tussle/store.ts';
 
 const fresh = (): Profile => ({ skin: 'tiger', wins: 0, losses: 0, played: 0, rounds: 0, seen: [] });
 
@@ -46,4 +46,11 @@ test('a rematch in the same match is a second entry', () => {
   profile = tally(profile, 'online:weur.2.9191.0:9', false, 3);
   assert.deepEqual([profile.wins, profile.losses, profile.played], [1, 1, 2]);
   assert.equal(tally(profile, 'online:weur.2.9191.0:9', false, 3), profile);
+});
+
+test('each character keeps its own paint and head', () => {
+  assert.equal(TOYS.tig.rival, false);
+  assert.equal(TOYS.fin.rival, true);
+  assert.equal(TOYS.tig.paint, 'tiger');
+  assert.equal(TOYS.fin.paint, 'shark');
 });
