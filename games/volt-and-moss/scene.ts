@@ -7,11 +7,11 @@ export const clock = (ticks: number) => `${pad(Math.min(99, Math.floor(ticks / 3
 export const count = (mask: number) => mask.toString(2).split('1').length - 1;
 export const names = ['Volt', 'Moss'];
 
-function bake(w: number, h: number, paint: (art: Art) => void) {
+function bake(w: number, h: number, paint: (art: Art) => void, opaque = false) {
   const buffer = document.createElement('canvas');
   buffer.width = w;
   buffer.height = h;
-  const art = workshop(buffer.getContext('2d')!);
+  const art = workshop(buffer.getContext('2d', { alpha: !opaque })!);
   paint(art);
   return buffer;
 }
@@ -82,30 +82,61 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     else art.volt(40, 51, 0.223, 0.035, pose);
   })));
   const gems = seats.map(i => bake(54, 54, art => art.gem(27, 27, !i)));
+  const lamps = seats.map(i => bake(32, 32, art => art.lampEye(16, 16, i, 0.57)));
   const plates = [false, true].map(on => bake(72, 30, art => art.plate(36, 18, on)));
   const switches = [false, true].map(on => bake(62, 64, art => art.knife(31, 61, on)));
+  const arc = bake(14, 27, art => art.L([3, 24, 10, 12, 3, 15, 8, 3], '#a5ffff', 2));
+  const markers = seats.map(i => bake(20, 12, art => {
+    art.poly([3, 2, 17, 2, 10, 9], i ? '#dafa52' : '#79fafa', art.ink, 2);
+  }));
+  const shadow = bake(44, 10, art => art.E(22, 5, 19, 3, '#190d1baf'));
   const box = bake(50, 50, art => art.crate(25, 47));
   const lift = bake(126, 620, art => art.lift(63, 580));
   let level = -1, power = -1;
   let back: HTMLCanvasElement, front: HTMLCanvasElement, room: HTMLCanvasElement;
   let hud: HTMLCanvasElement;
   let hudKey = '';
+  let banner: HTMLCanvasElement | undefined;
+  let reminder: HTMLCanvasElement | undefined;
+  let previousHint = '', previousControls = '';
+  function hints(text: string, controls: string) {
+    if (text !== previousHint) {
+      previousHint = text;
+      banner = text ? bake(750, 33, art => {
+        art.B(2, 2, 746, 29, '#15191ff2', '#907552', 1.5, 3);
+        art.type(text, 375, 17, 17, art.cream, 700, 'Arial', 709);
+      }) : undefined;
+    }
+    if (controls !== previousControls) {
+      previousControls = controls;
+      reminder = controls ? bake(394, 41, art => {
+        art.B(2, 2, 390, 37, '#161821db', '#93774f', 1.5, 3);
+        art.type(controls, 197, 21, 19);
+      }) : undefined;
+    }
+    if (banner) ctx.drawImage(banner, 105, 579);
+    if (reminder) ctx.drawImage(reminder, 283, 69);
+  }
   function draw(s: State, now: number, controlled: number) {
     const def = levels[s.level];
     if (level !== s.level) {
       level = s.level;
-      back = bake(960, 616, art => garden(art, level));
+      back = bake(960, 616, art => garden(art, level), true);
       front = bake(960, 616, art => foreground(art, level));
+      room = document.createElement('canvas');
+      room.width = 960;
+      room.height = 616;
       power = -1;
     }
     if (power !== s.power) {
       power = s.power;
-      room = bake(960, 616, art => pipes(art, def, power));
-      const buffer = room.getContext('2d')!;
-      buffer.globalCompositeOperation = 'destination-over';
+      const buffer = room.getContext('2d', { alpha: false })!;
       buffer.drawImage(back, 0, 0);
-      buffer.globalCompositeOperation = 'source-over';
+      pipes(workshop(buffer), def, power);
       buffer.drawImage(front, 0, 0);
+      for (const [x, y, mask] of def.exits) {
+        buffer.drawImage(lamps[+((power & mask) === mask)], x - 16, y - 94);
+      }
     }
     ctx.drawImage(room, 0, 0);
     if (def.lift) {
@@ -118,7 +149,7 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     for (const [x, y, bit, owner, feed = 0] of def.switches) {
       const on = !!(s.latch & bit);
       ctx.drawImage(switches[+on], x - 31, y - 61);
-      a.lampEye(x, y + 6, on ? 1 : 0, 0.55);
+      ctx.drawImage(lamps[+on], x - 16, y - 10);
       if (owner) a.brassleaf(x - 14, y - 34, 0.54, '#bdff62');
       else a.bolt(x - 14, y - 34, 0.6, '#7cffff');
       if (!on && s.heroes.some(h => h.y === y && Math.abs(h.x - x) <= 38)) {
@@ -132,7 +163,7 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     for (const [x, y, w, safe] of def.hazards) {
       if (safe === 0) {
         const u = x + 16 + Math.floor(now / 85) * 37 % (w - 32);
-        a.L([u, y + 2, u + 7, y - 10, u, y - 7, u + 5, y - 19], '#a5ffff', 2);
+        ctx.drawImage(arc, u - 3, y - 22);
       }
     }
     const key = `${clock(s.ticks)}:${s.heroes[0].gems}:${s.heroes[1].gems}:${level}`;
@@ -146,15 +177,14 @@ export function scenery(ctx: CanvasRenderingContext2D) {
     ctx.drawImage(hud, 358, 0);
     for (const i of seats) {
       const h = s.heroes[i];
-      const [u, v, mask] = def.exits[i];
-      a.lampEye(u, v - 78, (s.power & mask) === mask ? 1 : 0, 0.57);
+      const [u, v] = def.exits[i];
       if (inDoor(s, i)) a.glow(u, v - 40, 60, i ? '#baff4b' : '#5ffaff', 0.75);
       def.gems[i].forEach(([x, y], j) => {
         if (!(h.gems & (1 << j))) ctx.drawImage(gems[i], x - 27, y - 27 + 3 * Math.sin(now / 240 + j));
       });
       const stride = h.grounded && h.vx ? Math.sin(now / 47) : 0;
       const gone = s.death === i + 1;
-      if (h.grounded) a.E(h.x, h.y, 19, 3, '#190d1baf');
+      if (h.grounded) ctx.drawImage(shadow, h.x - 22, h.y - 5);
       const scale = gone ? s.hold / 45 : 1;
       const look = (i ? -1 : 1) * h.face;
       a.at(h.x, h.y - Math.abs(stride) * 3, look * scale, gone ? s.hold / 5 : stride * 0.09, scale);
@@ -162,9 +192,9 @@ export function scenery(ctx: CanvasRenderingContext2D) {
       a.end();
       if (controlled === i && !gone) {
         const top = h.y - 66 + 2 * Math.sin(now / 150);
-        a.poly([h.x - 7, top, h.x + 7, top, h.x, top + 7], i ? '#dafa52' : '#79fafa', a.ink, 2);
+        ctx.drawImage(markers[i], h.x - 10, top - 2);
       }
     }
   }
-  return draw;
+  return { draw, hints };
 }

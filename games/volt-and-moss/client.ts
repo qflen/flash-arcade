@@ -22,7 +22,7 @@ export const mount: Mount = (canvas, game, launch) => {
   menu.height = canvas.height;
   const ink = workshop(ctx);
   const a = workshop(menu.getContext('2d', { willReadFrequently: true })!);
-  const paint = scenery(ctx);
+  const { draw: paint, hints } = scenery(ctx);
   const sound = soundBox();
   const save = progress();
   const buttons: Button[] = [];
@@ -434,18 +434,12 @@ export const mount: Mount = (canvas, game, launch) => {
       frames++;
       feedback();
       const asking = world.votes.indexOf(retry);
-      if (world.ticks < 420 || asking >= 0 || mode === 'solo' && session) {
-        const text = asking === active ? 'Retry requested. Press R to cancel.' : asking >= 0 ?
-          'Partner wants to retry. Press R to agree.' : mode === 'solo' && session ? 'Solo practice   •   Still searching…' : levels[world.level].hint;
-        ink.B(107, 581, 746, 29, '#15191ff2', '#907552', 1.5, 3);
-        ink.type(text, 480, 596, 17, ink.cream, 700, 'Arial', 709);
-      }
-      if (world.level === 0 && world.ticks < 365) {
-        const note = mode === 'solo' ? '← → Move    ↑ Jump    Space Swap' :
-          mode === 'local' ? 'Volt: A W D     Moss: ← ↑ →' : `${names[active]}: ← → Move    ↑ Jump`;
-        ink.B(285, 71, 390, 37, '#161821db', '#93774f', 1.5, 3);
-        ink.type(note, 480, 90, 19);
-      }
+      const text = asking === active ? 'Retry requested. Press R to cancel.' : asking >= 0 ?
+        'Partner wants to retry. Press R to agree.' : mode === 'solo' && session ? 'Solo practice   •   Still searching…' :
+          world.ticks < 420 ? levels[world.level].hint : '';
+      const note = world.level !== 0 || world.ticks >= 365 ? '' : mode === 'solo' ? '← → Move    ↑ Jump    Space Swap' :
+        mode === 'local' ? 'Volt: A W D     Moss: ← ↑ →' : `${names[active]}: ← → Move    ↑ Jump`;
+      hints(text, note);
     } else {
       prepareMenu();
       if (highlight) {

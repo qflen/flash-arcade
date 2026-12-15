@@ -69,12 +69,38 @@ test('title, instructions, and independent shared-keyboard controls', async ({ p
   await screen(page, 'play');
 });
 
+test('Switchyard movement at 4x CPU slowdown', { tag: '@perf' }, async ({ page }, info) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.goto('games/volt-and-moss/?mode=solo');
+  await page.waitForFunction(() => window.volt?.frames > 30);
+  const rate = page.evaluate(async () => {
+    const frame = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
+    const start = await frame(), before = window.volt.frames;
+    let end = start;
+    for (let i = 0; i < 180; i++) end = await frame();
+    return (window.volt.frames - before) * 1000 / (end - start);
+  });
+  await runLane(page, 0, 'KeyD', 'KeyW');
+  const fps = await rate;
+  await info.attach('moving-fps-4x', { body: JSON.stringify(fps), contentType: 'application/json' });
+  expect(fps).toBeGreaterThan(55);
+});
+
 multiplayer({
   slug: 'volt-and-moss',
-  read,
+  read: page => page.evaluate(() => {
+    if (!window.volt) return { status: { phase: 'connecting' as const }, frames: 0, phases: [] };
+    const { status, frames, phases } = window.volt;
+    return { status, frames, phases };
+  }),
+  async acceptInvite(guest) {
+    await guest.waitForFunction(() => !!window.volt || !!document.querySelector('button'));
+    if (!await guest.evaluate(() => !!window.volt)) await guest.getByRole('button', { name: 'Join party' }).click();
+  },
   async play(volt, moss) {
     const pages = [volt, moss];
-    if (new URL(volt.url()).searchParams.get('mode') === 'party') await firstLevel(volt);
+    if ((await read(volt)).phases.includes('hosting')) await firstLevel(volt);
     await Promise.all(pages.map(async page => {
       await screen(page, 'play');
       await page.keyboard.down('ArrowRight');
