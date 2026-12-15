@@ -69,7 +69,9 @@ export class Pitch {
   // The ground is baked once at the size the frame draws it, so a match blits
   // one stage-sized image instead of rescaling a 960x540 arena every tick.
   private stage(arena: number) {
-    return (this.stages[arena] ??= layer(W, H, () => at(-36, TOP - 40.5, PITCH, () => ground(arena))));
+    return (this.stages[arena] ??= layer(W, H, () =>
+      at(-36, TOP - 40.5, PITCH, () => c.drawImage(ground(arena), 0, 0))
+    ));
   }
 
   private poses(captain: number, pose: string) {
