@@ -261,6 +261,36 @@ test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipp
   await expect(page.locator('[data-mode]')).toHaveCount(0);
 });
 
+test('each game lays its shortcuts out in ascending reading order', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  const groups = await page.evaluate(() => {
+    const at = (node: Element) => getComputedStyle(node).gridArea.match(/\d+/g)!.map(Number);
+    return Array.from(document.querySelectorAll('.group'), group => {
+      const anchor = at(group.querySelector('.tile.key')!);
+      const links = Array.from(group.querySelectorAll('.tile:not(.key):not([hidden])'), node => {
+        const [row, column] = at(node);
+        const label = node.getAttribute('aria-label')!.replace(/^[^:]+: /, '');
+        return { label, level: Number(/Level (\d+)/.exec(label)?.[1] ?? 0), row, column, anchor };
+      });
+      return links;
+    }).filter(links => links.length > 1);
+  });
+  expect(groups.length).toBeGreaterThan(0);
+  for (const links of groups) {
+    for (let i = 1; i < links.length; i++) {
+      const [before, after] = [links[i - 1], links[i]];
+      expect(after.level, `${before.label} then ${after.label}`).toBeGreaterThan(before.level);
+      const reads = before.row < after.row || (before.row === after.row && before.column < after.column);
+      expect(reads, `${before.label} then ${after.label} on screen`).toBe(true);
+    }
+    const [top, left, tall, wide] = links[0].anchor;
+    const touching = links.filter(link =>
+      (link.row >= top - 1 && link.row <= top + tall) && (link.column >= left - 1 && link.column <= left + wide));
+    expect(touching.length, 'shortcuts sit against their game').toBeGreaterThan(0);
+  }
+});
+
 test('shortcuts parked by a narrow wall come back when it grows', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 900 });
   await page.goto('./');

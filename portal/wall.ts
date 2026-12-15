@@ -125,20 +125,14 @@ function arrange(wall: HTMLElement, groups: Group[]) {
     const ax = right ? cols - size : 0;
     const ay = bottom ? rows - size : 0;
     key.style.gridArea = `${ay + 1}/${ax + 1}/span ${size}/span ${size}`;
-    const slots: { x: number; y: number; gap: number }[] = [];
+    const slots: { x: number; y: number }[] = [];
     for (let y = y0; y < y0 + half; y++) {
       for (let x = x0; x < x0 + half; x++) {
         if (x >= ax && x < ax + size && y >= ay && y < ay + size) continue;
         if (x >= hubX && x < hubX + 2 && y >= hubY && y < hubY + 2) continue;
-        const dx = Math.max(0, ax - x, x - ax - size + 1);
-        const dy = Math.max(0, ay - y, y - ay - size + 1);
-        const cx = ax + (size - 1) / 2;
-        const cy = ay + (size - 1) / 2;
-        const turn = (Math.atan2(y - cy, x - cx) + Math.PI * 2.5) % (Math.PI * 2);
-        slots.push({ x, y, gap: Math.max(dx, dy) * 10 + turn });
+        slots.push({ x, y });
       }
     }
-    slots.sort((p, q) => p.gap - q.gap || p.y - q.y || p.x - q.x);
     links.forEach((link, n) => {
       const slot = slots[n];
       link.hidden = slot === undefined;
