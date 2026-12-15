@@ -125,7 +125,7 @@ function sheet(kind: string) {
     line([P, Y, C][i % 3], 2, x, y, x + rng(6) - 2, y + 3);
   }
   const foot = 'NIGHT POST · WINTER 2010';
-  text(foot, Math.round(300 - measure(foot, 1, 1) / 2), 302, 1, '#b08860', 0, 1);
+  text(foot, Math.round(275 - measure(foot, 1, 2) / 2), 302, 1, '#b08860', 0, 1);
 }
 
 export class Screens {
