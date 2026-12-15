@@ -1,4 +1,27 @@
 export type Skin = 'tiger' | 'shark' | 'brass' | 'plum' | 'moss';
+export type Quality = 0 | 1 | 2;
+
+const GRADE_KEY = 'tin-tussle:quality';
+
+/** The picture setting, remembered between visits. */
+export function quality(): Quality {
+  try {
+    const raw = localStorage.getItem(GRADE_KEY);
+    if (raw === null) return 2;
+    const stored = Number(raw);
+    return stored === 0 || stored === 1 || stored === 2 ? stored : 2;
+  } catch {
+    return 2;
+  }
+}
+
+export function setQuality(level: Quality) {
+  try {
+    localStorage.setItem(GRADE_KEY, String(level));
+  } catch {
+    /* storage may be unavailable; the setting still applies this visit */
+  }
+}
 
 /** The two characters: the paint they ship in and the head that belongs to them. */
 export const TOYS = {

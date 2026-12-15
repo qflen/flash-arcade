@@ -1,289 +1,254 @@
-import { at, c, chrome, clip, crimp, cream, deep, dot, ink, line, path, R, rect, red, resetSeed, rnd, screen, screw, shade, star, v, wear } from './pen';
+import { at, bevel, clip, col, cream, crimp, deep, dot, G, ink, line, oval, path, R, rect, red, resetSeed, rnd, say, screw, shade, star, v, wear } from './pen';
 import { letters, lettersWidth } from './letters';
 
-/** A rag rug in oatmeal and grey-green, so both toy paints read against it. */
+/**
+ * The printed lid. Everything on a period stage sat on flat plates: a wrapper
+ * printed in a handful of inks, a pressed rim, and lettering with a bevel and a
+ * glow. No airbrush, no grain, no halftone where a flat ink would do.
+ */
+
+/** The table under the lid: a flat woven mat, four wide bands and a stitched edge. */
 export function rug() {
-  rect(-40, -40, 1040, 680, R(446, 317, 700, '#e0cfa8', '#d6c39a', '#a2937a', '#6d6152'));
-  const weave = (() => {
-    c.save();
-    const p = c.createPattern(
-      (() => {
-        const cv = document.createElement('canvas');
-        cv.width = 96;
-        cv.height = 96;
-        const g = cv.getContext('2d')!;
-        g.fillStyle = '#d9c9a8';
-        g.fillRect(0, 0, 96, 96);
-        for (let i = 0; i < 96; i += 4) {
-          g.fillStyle = '#c9b791';
-          g.fillRect(0, i, 96, 2);
-          g.fillStyle = '#e6d8ba';
-          g.fillRect(0, i + 2, 96, 1);
-          g.fillStyle = '#c9b791';
-          g.fillRect(i, 0, 2, 96);
-          g.fillStyle = '#e6d8ba';
-          g.fillRect(i + 2, 0, 1, 96);
-        }
-        for (let i = 0; i < 240; i++) {
-          g.fillStyle = i % 6 === 0 ? '#efe3c6' : '#b2a184';
-          g.fillRect((i * 37) % 96, (i * 59) % 96, 3, 1.2);
-        }
-        g.fillStyle = '#b8a684';
-        g.fillRect(0, 30, 96, 4);
-        g.fillRect(0, 70, 96, 3);
-        return cv;
-      })(),
-      'repeat',
-    )!;
-    c.fillStyle = p;
-    c.fillRect(-40, -40, 1040, 680);
-    c.restore();
-  })();
-  void weave;
-  rect(-40, -40, 1040, 680, R(446, 317, 700, '#fff6d800', '#fff6d800', '#5a4a3260'));
+  rect(-10, -10, 660, 500, '#cfa571');
+  for (let i = 0; i < 9; i++) {
+    rect(-10, -10 + i * 56, 660, 56, i % 2 ? '#c69c6b' : '#d3aa76');
+  }
+  rect(-10, -10, 660, 500, null, 0, '#8d6136', 3);
 }
 
-function wrapper() {
-  const p = c.createPattern(
-    (() => {
-      const cv = document.createElement('canvas');
-      cv.width = 96;
-      cv.height = 96;
-      const g = cv.getContext('2d')!;
-      g.fillStyle = '#e8d9b2';
-      g.fillRect(0, 0, 96, 96);
-      g.strokeStyle = '#c8b489';
-      g.lineWidth = 2;
-      for (let i = -96; i < 192; i += 18) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i + 96, 96);
-        g.stroke();
-      }
-      for (let i = 0; i < 200; i++) {
-        g.fillStyle = i % 4 ? '#d9c69b' : '#f4e8c6';
-        g.fillRect((i * 29) % 96, (i * 71) % 96, 2, 1.6);
-      }
-      return cv;
-    })(),
-    'repeat',
-  )!;
-  rect(-20, -20, 1000, 640, p);
-}
-
-/** Enamelled lid with a crimped rim, printed wrapper and worn corners. */
+/** The whole stage as a tin lid: pressed rim, printed face, four screws. */
 export function lidBox(draw: () => void) {
   rug();
-  shade(18, 4, 13, '#1b171fb8', () => rect(23, 19, 914, 561, v(19, 561, ...chrome), 30, ink, 3.5));
-  rect(22, 14, 914, 561, v(14, 561, '#f0c977', '#9d5230', '#6f1e1c', '#e0aa4a'), 32, ink, 2.6);
-  rect(26, 18, 906, 553, v(18, 553, '#f4673d', [0.03, '#cf3322'], [0.5, '#b4251e'], [0.94, '#c93a1d'], '#f2863f'), 29, '#5f2419', 2);
-  rect(38, 30, 882, 529, null, 20, '#f8dda0', 3);
-  rect(44, 36, 870, 517, null, 17, '#8d2a1c', 1.6);
-  clip(rect(44, 36, 870, 517, null, 17), () => {
-    wrapper();
-    screen(-20, -20, 1100, 680, '#a98a4c33', 4);
-    draw();
-    for (let i = 0; i < 700; i++) {
-      const x = rnd(-10, 970);
-      const y = rnd(-10, 610);
-      dot(x, y, rnd(0.5, 1.6), rnd() < 0.5 ? '#fff6d34a' : '#6b4a3338');
-    }
-  });
-  rect(44, 36, 870, 517, null, 17, '#6f2a1c', 1.8);
+  shade(9, 3, 6, '#241a2299', () => rect(11, 10, 618, 462, col.red2, 14));
+  rect(10, 8, 620, 464, v(8, 472, '#e8573a', '#c62f1c', '#a92414'), 14, col.ink, 3);
+  rect(16, 14, 608, 452, null, 10, '#ffb37e', 2);
+  clip(rect(17, 15, 606, 450, null, 10), draw);
+  rect(17, 15, 606, 450, null, 10, '#7d2415', 2);
   for (const [x, y] of [
-    [36, 29],
-    [924, 29],
-    [36, 557],
-    [924, 557],
+    [16, 14],
+    [624, 14],
+    [16, 466],
+    [624, 466],
   ])
-    screw(x, y, 6);
-  clip(rect(22, 13, 914, 563, null, 32), () => {
-    crimp(24, 15, 906, 8);
-    crimp(24, 559, 906, 8);
-    line('M30 33 H928 M30 558 H928', '#ffd9a2aa', 1.4);
-    wear(24, 14, 908, 560, 2400, '#fffbe8a8', '#2a101410');
-    for (const x of [23, 924]) wear(x, 40, 6, 500, 200);
-    path('M70 17 L231 17 L71 563 L22 559 L22 196Z M265 17 L310 17 L139 563 L102 563Z', '#fffdf00e');
+    screw(x, y, 4);
+  crimp(20, 11, 600, 7);
+  crimp(20, 468, 600, 7);
+  wear(12, 10, 616, 30, 90, '#ffe8c2', '#2a101410');
+}
+
+/** The woven mat under the toys: flat bands, a stitched edge, two marbles. */
+export function rugBand(y: number, h = 130) {
+  rect(10, y, 620, h, '#e7d5a6');
+  for (let i = 0; i < 4; i++) rect(10, y + i * 26, 620, 13, i % 2 ? '#dcc894' : '#efdfb2');
+  line(`M10 ${y} H630`, '#c9ab7a', 2);
+  line(`M10 ${y + h} H630`, '#c9ab7a', 2);
+  const rows = Math.floor(h / 26);
+  for (let i = 0; i < rows; i++) line(`M10 ${y + i * 26} H630`, '#cfb887', 1);
+  for (let x = 26; x < 620; x += 44) line(`M${x} ${y + 4} v${h - 8}`, '#d8c296', 1);
+  dot(48, y + h - 18, 11, '#6fc0b0', ink, 1.4);
+  dot(70, y + h - 30, 7, '#d2664a', ink, 1.4);
+  dot(596, y + h - 34, 10, '#a8bf4c', ink, 1.4);
+  at(84, y + 10, 0.52, 0.34, () => {
+    rect(-7, 0, 14, 54, '#f2733c', 3, ink, 1.6);
+    path('M-6 2 L-3 -11 Q0 -14 3 -11 L6 2Z', '#e8d9a8', ink, 1.4);
   });
-  rect(-20, -20, 1000, 640, R(446, 300, 620, '#7c5a2400', '#7c5a2400', '#33240f3d'));
 }
 
-/** Litho landscape: flat plates and halftone steps, no smooth digital sky. */
-export function backdrop() {
-  rect(45, 36, 870, 520, '#f2e5bd');
-  rect(45, 36, 870, 210, '#8ec6c0');
-  screen(45, 120, 870, 74, '#5fa9a680', 4);
-  rect(45, 246, 870, 76, '#c9d9b4');
-  screen(45, 300, 870, 26, '#9dbb8f88', 4);
-  rect(45, 322, 870, 48, '#e6c48a');
-  rect(45, 370, 870, 186, '#d9a25f');
-  rect(45, 468, 870, 88, '#bd7f45');
-  screen(45, 432, 870, 42, '#a9683a66', 5);
-  for (let i = 0; i < 22; i++) {
-    const y = rnd(190, 400);
-    at(rnd(45, 760), y, 1, -0.06, () =>
-      path(`M0 0 l${rnd(70, 340)} -12 L0 ${rnd(1, 7)}Z`, rnd() < 0.5 ? '#fffce4a0' : '#9b7a4a44'),
-    );
+/** Flat litho landscape: four printed inks, no sky gradient. */
+export function backdrop(ground = 214) {
+  rect(10, 8, 620, 464, col.sky);
+  rect(10, 8, 620, 120, col.sky2);
+  line(`M10 ${8 + 120} H630`, '#4aa5c2', 2);
+  for (const [x, y, s] of [
+    [54, 250, 1],
+    [300, 268, 0.62],
+    [520, 246, 0.82],
+  ] as const)
+    cloud(x, y, s);
+  rect(10, ground, 620, 300, col.hill);
+  rect(10, ground + 34, 620, 300, col.hill2);
+  rect(10, ground + 60, 620, 300, col.kraft);
+  rect(10, ground + 120, 620, 300, col.kraft2);
+  for (let i = 0; i < 12; i++) {
+    const x = rnd(20, 600);
+    line(`M${x} ${ground + 76 + rnd(0, 40)} h${rnd(12, 40)}`, '#a8693a66', 2);
   }
-  for (let i = 0; i < 6; i++) {
-    const x = rnd(60, 880);
-    const y = rnd(196, 250);
-    star(x, y, rnd(4, 8), '#fffce8a8', null, 1, 0.4, 4, 0.25);
-  }
+  rect(10, 8, 620, 464, null, 0, col.ink, 3);
 }
 
-export function cloud(x: number, y: number, s: number, col = '#f7efd2') {
+export function cloud(x: number, y: number, s: number, fill = col.white) {
   at(x, y, s, 0, () => {
     const body =
-      'M-8 78 Q-6 49 21 54 Q11 27 51 31 C53 -1 108 -16 130 24 Q157 7 167 48 Q192 39 201 69 Q236 58 246 86 L-7 93Z';
-    path(body, '#8a6b3f55');
-    at(1, -3, 1, 0, () => {
-      path(body, col, '#b08a5580', 1.4);
-      path('M14 80 Q26 66 45 69 Q59 49 79 66 Q108 47 134 69 Q165 60 184 78 L215 84 H14Z', '#b7936150');
-      screen(10, 60, 214, 26, '#a67f4e55', 4);
+      'M-2 34 Q-4 16 14 18 Q8 0 34 4 C38 -14 74 -20 86 4 Q104 -6 110 14 Q132 8 136 30 Q152 32 150 42 L-2 44Z';
+    path(body, '#c99a6a');
+    at(0, -2, 1, 0, () => {
+      path(body, fill);
+      path('M16 40 Q30 26 52 32 Q70 16 92 30 Q112 22 128 36 L144 40Z', '#d9eef2');
     });
   });
 }
 
-export function logo(x: number, y: number, h = 96, room = 700) {
+/** TIN TUSSLE, pressed: navy impression, cream keyline, lit top edge, one glow. */
+export function logo(x: number, y: number, h = 46, room = 560) {
   resetSeed(4417);
-  const track = 14;
+  const track = 12;
   const natural = lettersWidth('TIN TUSSLE', h, { track });
   if (natural > room) h *= room / natural;
   const width = lettersWidth('TIN TUSSLE', h, { track });
-  at(x, y, 1, -0.028, () => {
-    c.save();
-    c.translate(width / 2, 0);
-    letters('TIN TUSSLE', -width / 2, 0, h, { col: red, key: cream, weight: 700, track: 12, arc: 5, plate: [1.6, 2, '#1f4a63'] });
-    c.restore();
-    for (let i = 0; i < 70; i++) {
-      const px = rnd(0, width);
-      const py = rnd(-4, h + 2);
-      dot(px, py, rnd(0.4, 1.4), rnd() < 0.6 ? '#fff5c9bb' : '#7d221c88');
-    }
+  at(x, y, 1, -0.022, () => {
+    letters('TIN TUSSLE', 0, 0, h, {
+      col: '#f04a2c',
+      key: cream,
+      weight: 700,
+      track,
+      arc: 4,
+      bevel: ['#ffb27a', '#8c1d10'],
+      glow: ['#40192c', 6],
+      plate: [2.2, 3, '#1b3550'],
+    });
   });
   return width;
 }
 
-/** The studio mark, as printed on the box: a little plate with a number and a key. */
+/** The studio mark, stamped small on the wrapper: a plate, a number and a key. */
 export function badge(x: number, y: number, s = 1) {
   at(x, y, s, -0.02, () => {
-    path('M-62 -26 L62 -26 L70 0 L62 26 L-62 26 L-70 0Z', '#22394a', ink, 2);
-    path('M-57 -21 L57 -21 L63 0 L57 21 L-57 21 L-63 0Z', '#efdfb6', null, 0);
-    clip(new Path2D('M-57 -21 L57 -21 L63 0 L57 21 L-57 21 L-63 0Z'), () => {
-      dot(-32, 0, 16, red);
-      letters('7', -40, -12, 26, { col: cream, key: null, weight: 22, track: 0 });
-      letters('PENNYCOIL', -8, -10, 10, { col: '#22394a', track: 4, weight: 26 });
-      line('M-8 3 H52', '#22394a66', 1);
-      letters('WORKS', -8, 5, 10, { col: '#22394a', track: 9, weight: 26 });
+    path('M-46 -15 L46 -15 L52 0 L46 15 L-46 15 L-52 0Z', col.deep2, ink, 1.6);
+    path('M-43 -12 L43 -12 L47 0 L43 12 L-43 12 L-47 0Z', '#f6e9c4', null, 0);
+    clip(new Path2D('M-43 -12 L43 -12 L47 0 L43 12 L-43 12 L-47 0Z'), () => {
+      dot(-28, 0, 9, red);
+      letters('7', -32, -7, 14, { col: cream, key: null, weight: 22, track: 0 });
+      letters('PENNYCOIL', -14, -10, 8, { col: col.deep2, track: 3, weight: 26 });
+      letters('WORKS', -14, 1, 8, { col: col.deep2, track: 7, weight: 26 });
     });
-    wear(-57, -21, 114, 42, 26);
+    wear(-44, -12, 88, 24, 10, '#fff8dccc', '#2a101418');
   });
 }
 
+/** A printed sunburst sticker: the period's own way of shouting. */
 export function sticker(x: number, y: number, s = 1, a = -0.1) {
   at(x, y, s, a, () => {
-    star(0, 0, 44, '#f2e7c6', '#2a4a3a', 2.4, 0.3, 14, 0.86);
-    star(0, 0, 38, null, '#c0492f88', 1.2, 0.3, 14, 0.86);
-    const wind = lettersWidth('WIND-UP', 12, { track: 3 });
-    letters('WIND-UP', -wind / 2, -16, 12, { col: '#2a4a3a', track: 3, weight: 24 });
-    const action = lettersWidth('ACTION!', 14, { track: 2 });
-    letters('ACTION!', -action / 2, 4, 14, { col: '#c0492f', track: 2, weight: 24 });
+    star(0, 0, 34, '#ffe23c', '#c2741c', 2, 0.3, 14, 0.84);
+    star(0, 0, 28, null, '#f39125', 1.2, 0.3, 14, 0.84);
+    const one = lettersWidth('WIND-UP', 9, { track: 3 });
+    letters('WIND-UP', -one / 2, -12, 9, { col: '#a12a12', track: 3, weight: 26 });
+    const two = lettersWidth('ACTION!', 11, { track: 2 });
+    letters('ACTION!', -two / 2, 0, 11, { col: '#a12a12', track: 2, weight: 26 });
   });
 }
 
-/** A pressed tin plate, the shop's one red action. */
-export function pressed(x: number, y: number, w: number, h: number, label: string, size = 26, lit = true, ink2 = red) {
+/** A pressed tin plate — the game's one red action, with a Flash drop shadow. */
+export function pressed(x: number, y: number, w: number, h: number, label: string, size = 22, lit = true, hue = red) {
   const a = -w / 2;
   const b = -h / 2;
   at(x, y, 1, 0, () => {
-  shade(5, 2, 4, '#3a181d99', () => rect(a - 3, b - 1, w + 6, h + 8, v(b - 1, h + 9, ...chrome), 5, ink, 2));
-  rect(a, b + 3, w, h, '#7c2019', 5, ink, 1.6);
-  rect(a, b, w, h, v(b, h, lit ? '#ea845a' : '#8e8f7e', lit ? ink2 : '#5d5f55', lit ? '#9c1d17' : '#3f4239'), 5, ink, 2.2);
-  rect(a + 3, b + 3, w - 6, h * 0.42, '#ffffff26', 3);
-  crimp(a + 4, b + h - 6, w - 8, 7);
-    let type = Math.min(h * 0.46, size);
-    const track = Math.max(6, Math.round(type * 0.34));
-    const room = w - 40;
+    shade(4, 1, 3, '#2a101a99', () => rect(a, b + 2, w, h, '#7a1f12', 7, ink, 2));
+    rect(a, b, w, h, v(b, h, lit ? '#f2603a' : '#9a9a8c', lit ? hue : '#6f7168', lit ? '#a92310' : '#53564c'), 7, ink, 2.4);
+    bevel(a, b, w, h, 7, '#ffd2a6a8', '#5c140c88');
+    let type = Math.min(h * 0.5, size);
+    const track = Math.max(4, Math.round(type * 0.26));
+    const room = w - 34;
     const wide = lettersWidth(label, type, { track });
     if (wide > room) type *= room / wide;
     const total = lettersWidth(label, type, { track });
-    letters(label, -total / 2, b + (h - type) / 2 + type * 0.1, type, {
-      col: lit ? '#fff2cc' : '#dedcbf',
+    letters(label, -total / 2, b + (h - type) / 2 + type * 0.06, type, {
+      col: lit ? '#fff6d8' : '#e8e6cc',
       key: null,
       track,
-      weight: 26,
+      weight: 700,
+      bevel: lit ? ['#ffffff90', '#6a140a'] : undefined,
     });
-    wear(a, b, w, h, 22);
+    wear(a, b, w, h, 8);
   });
 }
 
 /** Square tin toggle with a printed legend. */
 export function toggle(x: number, y: number, size: number, draw: () => void) {
-  rect(x - size / 2, y - size / 2, size, size, v(-size / 2, size, '#c9c2ab', '#8e8a7c', '#6a675d'), 2, ink, 2);
-  rect(x - size / 2 + 3, y - size / 2 + 3, size - 6, size - 6, null, 1, '#f4e9c9', 1);
+  rect(x - size / 2, y - size / 2, size, size, v(y - size / 2, y + size / 2, '#e6dfc6', '#b9b39c'), 3, ink, 2);
+  bevel(x - size / 2, y - size / 2, size, size, 3, '#ffffffb0', '#4a443c66');
   at(x, y, 1, 0, draw);
-  wear(x - size / 2, y - size / 2, size, size, 10);
 }
 
 /** One flip drum, drawn about its own centre. */
 export function drum(ch: string, x: number, y: number, w: number, h: number) {
-  const cap = h * 0.6;
+  const cap = h * 0.62;
   const wide = lettersWidth(ch, cap, { track: 0 });
   at(x, y, 1, 0, () => {
-    rect(-w / 2, -h / 2, w, h, v(-h / 2, h, '#8d6134', '#edd094', '#fffbe0', '#fdefc8', '#e2c286', '#946a38'), 3);
-    letters(ch, -wide / 2, -cap / 2, cap, { col: deep, key: null, track: 0, weight: 700 });
-    rect(-w / 2, -h * 0.26, w, h * 0.04, '#ffffff3a');
-    rect(-w / 2, h * 0.01, w, h * 0.016, '#7a3a2438');
-    wear(-w / 2, -h / 2, w, h, 6);
+    rect(-w / 2, -h / 2, w, h, v(-h / 2, h, '#f7eccb', '#e6d3a4', '#c9b183'), 3, ink, 1.8);
+    letters(ch, -wide / 2, -cap / 2, cap, { col: col.deep2, key: null, track: 0, weight: 700 });
+    rect(-w / 2 + 1, -1, w - 2, 2, '#8a744e');
+    bevel(-w / 2, -h / 2, w, h, 3, '#ffffffcc', '#5c4a2a66');
   });
 }
 
-/** Flip drums: the party code, and the score. */
-export function reels(code: string, y: number, size = 56) {
-  const w = code.length * (size + 3);
-  at(480, y, 1, 0, () => {
-    shade(4, 2, 4, '#502118b8', () => rect(-w / 2 - 14, -size * 0.9, w + 28, size * 1.8, v(0, size * 1.8, ...chrome), 8, ink, 2.6));
-    rect(-w / 2 - 8, -size * 0.78, w + 16, size * 1.56, ink, 5, '#e8c77d', 1.4);
+/** Flip drums in their brass frame: the party code, and the score. */
+export function reels(code: string, y: number, size = 34) {
+  const w = code.length * (size + 2);
+  at(AXIS, y, 1, 0, () => {
+    rect(-w / 2 - 8, -size * 0.8, w + 16, size * 1.6, '#d8c49a', 5, ink, 2.2);
+    bevel(-w / 2 - 8, -size * 0.8, w + 16, size * 1.6, 5, '#fffae4', '#6b5330');
     Array.from(code).forEach((ch, i) => {
-      drum(ch, -w / 2 + size / 2 + 1 + i * (size + 3), 0, size, size * 1.36);
+      drum(ch, -w / 2 + size / 2 + 1 + i * (size + 2), 0, size, size * 1.32);
     });
   });
 }
 
-/** The rewind dial: a real instrument, and it never predicts anything. */
+/** The centre line of the stage, so every screen agrees on its axis. */
+export const AXIS = 320;
+
+/** The rewind dial of the quickplay search: a real instrument, and an honest clock. */
 export function dial(time: string) {
-  at(480, 232, 1, 0, () => {
-    const d = 'M-158 6 Q0 -96 158 6 L124 76 H-124Z';
-    shade(6, 2, 5, '#22213096', () => path(d, v(-56, 140, ...chrome), ink, 3.4));
-    at(0, 4, 0.92, 0, () => path(d, v(-48, 112, '#b07a42', '#f6e9c2', '#fdf3d6', '#e5b470'), ink, 3.4), 0.88);
-    for (let i = -10; i <= 10; i++)
-      at(0, 202, 1, i * 0.056, () => {
-        rect(-1, -236, i % 5 ? 2 : 4, i % 5 ? 10 : 20, i === 10 ? red : deep, 0);
-      });
-    at(0, 66, 1, 1.05, () => {
-      path('M-5 11 L0 -116 L5 11Z', '#b6372a', '#6a161b', 1.6);
-      screw(0, 0, 9);
+  at(320, 246, 1, 0, () => {
+    void 0;
+    const d = 'M-96 4 Q0 -62 96 4 L74 52 H-74Z';
+    path(d, '#d9c8a2', ink, 2.4);
+    at(0, 2, 0.94, 0, () => path(d, v(-40, 64, '#b57d42', '#fdf2cf'), ink, 2.4), 0.9);
+    for (let i = -6; i <= 6; i++)
+      at(0, 132, 1, i * 0.06, () => rect(-0.8, -156, i % 3 ? 1.6 : 3, i % 3 ? 8 : 14, i === 6 ? red : col.deep2, 0));
+    at(0, 42, 1, 1.02, () => {
+      path('M-3 6 L0 -68 L3 6Z', '#c2261c', '#6a161b', 1.4);
+      dot(0, 0, 4, '#8d6a3a', ink, 1.2);
     });
-    letters(time, -lettersWidth(time, 46) / 2, -14, 46, { col: deep, key: '#fdf3d6', weight: 18, track: 8 });
-    for (const x of [-136, 136]) screw(x, 12, 5);
-    wear(-120, -30, 240, 90, 40);
+    letters(time, -lettersWidth(time, 22) / 2, -28, 22, { col: col.deep2, key: '#fdf2cf', weight: 700, track: 6 });
   });
 }
 
-export function crown(x: number, y: number, s = 1, a = 0.25) {
+export function crown(x: number, y: number, s = 1, a = 0.22) {
   at(x, y, s, a, () => {
-    path('M-35 12 L-49 -30 L-19 -14 L-3 -43 L16 -13 L45 -34 L35 12Z', v(-39, 56, '#fff5b8', '#f2c85e', '#b8862f', '#6f451c'), ink, 3.4);
+    path('M-22 8 L-31 -19 L-12 -9 L-2 -27 L10 -8 L28 -21 L22 8Z', '#ffe27a', ink, 2.4);
+    path('M-22 8 L-31 -19 L-12 -9 L-2 -27 L10 -8 L28 -21 L22 8Z', null, '#c98a22', 0);
     for (const [px, py] of [
-      [-49, -30],
-      [-3, -43],
-      [45, -34],
+      [-31, -19],
+      [-2, -27],
+      [28, -21],
     ])
-      dot(px, py, 5, '#ffe97a', ink, 2);
-    rect(-37, 4, 74, 11, v(4, 11, '#ffe9a0', '#d9a340'), 3, ink, 3);
-    star(-2, -9, 10, red, ink, 2);
-    wear(-40, -34, 80, 46, 18);
+      dot(px, py, 3.4, '#fff6b0', ink, 1.4);
+    rect(-23, 3, 46, 7, '#f2c14e', 2, ink, 1.8);
+    star(-2, -6, 6, red, ink, 1.2);
   });
 }
 
-export { cream, ink, red };
+/** A cream paper insert with a printed header rule, the base for every menu panel. */
+export function insert(x: number, y: number, w: number, h: number, r = 6, a = 0) {
+  at(x, y, 1, a, () => {
+    shade(5, 2, 4, '#2d1c1080', () => rect(-w / 2, -h / 2, w, h, '#e7d3a4', r, ink, 2));
+    rect(-w / 2, -h / 2, w, h, col.paper, r, ink, 2.4);
+    bevel(-w / 2, -h / 2, w, h, r, '#ffffffb8', '#7a5c2e66');
+    line(`M${-w / 2 + 6} ${-h / 2 + 6} H${w / 2 - 6}`, '#c9a870', 1.4);
+    line(`M${-w / 2 + 6} ${h / 2 - 6} H${w / 2 - 6}`, '#c9a870', 1.4);
+  });
+}
+
+/** A small caption in a period sans, letter-spaced. */
+export function caption(text: string, x: number, y: number, size = 9, colour = '#7a6b4e') {
+  const w = lettersWidth(text, size, { track: 10 });
+  letters(text, x - w / 2, y, size, { col: colour, key: null, track: 10, weight: 700 });
+}
+
+export function gauge(x: number, y: number, w: number, h: number, amount: number) {
+  rect(x, y, w, h, '#241d1c', 3, ink, 2);
+  rect(x + 2, y + 2, (w - 4) * amount, h - 4, G(x, y, x + w, y, '#ffe15a', '#f2a021'), 2);
+  bevel(x, y, w, h, 3, '#ffffff55', '#00000033');
+}
+
+export { cream, ink, red, deep, oval, rect, dot, say, R };

@@ -31,10 +31,14 @@ async function click(page: Page, action: Action) {
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain(action);
   const t = (await read(page)).targets.find((t) => t.action === action)!;
   const bounds = (await page.locator(stage).boundingBox())!;
-  const scale = Math.min(bounds.width / 960, bounds.height / 600);
+  const size = await page.evaluate((selector) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(selector)!;
+    return { w: canvas.width, h: canvas.height };
+  }, stage);
+  const scale = Math.min(bounds.width / size.w, bounds.height / size.h);
   await page.mouse.click(
-    bounds.x + bounds.width / 2 + (t.x - 480) * scale,
-    bounds.y + bounds.height / 2 + (t.y - 300) * scale,
+    bounds.x + bounds.width / 2 + (t.x - size.w / 2) * scale,
+    bounds.y + bounds.height / 2 + (t.y - size.h / 2) * scale,
   );
 }
 
@@ -231,10 +235,12 @@ test('the blue toy stays readable against the walls and the rug', async ({ page 
       const state = canvas.tint.state;
       if (!state || canvas.tint.screen !== 'match' || state.wait > 0 || state.age < 60) return null;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / 960;
+      // the 960x600 board is drawn two thirds large at (32, 50) on the 640x480 stage
+      const px = (x: number) => 32 + (x - 48) * (canvas.width / 960);
+      const py = (y: number) => 50 + (y - 72) * (canvas.width / 960);
       const fin = state.tanks[1];
       const sample = (x: number, y: number) => {
-        const d = ctx.getImageData(Math.round(x * scale) - 2, Math.round(y * scale) - 2, 4, 4).data;
+        const d = ctx.getImageData(Math.round(px(x)) - 2, Math.round(py(y)) - 2, 4, 4).data;
         let sum = 0;
         for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
         return sum / (d.length / 4);

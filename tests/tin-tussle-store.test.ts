@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TOYS, load, owned, shelf, tally, type Profile } from '../games/tin-tussle/store.ts';
+import { TOYS, load, owned, quality, setQuality, shelf, tally, type Profile } from '../games/tin-tussle/store.ts';
 
 const fresh = (): Profile => ({ skin: 'tiger', wins: 0, losses: 0, played: 0, rounds: 0, seen: [] });
 
@@ -53,4 +53,33 @@ test('each character keeps its own paint and head', () => {
   assert.equal(TOYS.fin.rival, true);
   assert.equal(TOYS.tig.paint, 'tiger');
   assert.equal(TOYS.fin.paint, 'shark');
+});
+
+test('the picture setting is remembered and starts at high', () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+  };
+  assert.equal(quality(), 2, 'a first visit gets the full picture');
+  setQuality(0);
+  assert.equal(store.get('tin-tussle:quality'), '0');
+  assert.equal(quality(), 0);
+  setQuality(1);
+  assert.equal(quality(), 1);
+  store.set('tin-tussle:quality', 'nonsense');
+  assert.equal(quality(), 2, 'rubbish falls back to high');
+  store.delete('tin-tussle:quality');
+  assert.equal(quality(), 2);
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem() {
+      throw new Error('private mode');
+    },
+    setItem() {
+      throw new Error('private mode');
+    },
+  };
+  assert.equal(quality(), 2);
+  setQuality(0);
+  (globalThis as { localStorage?: unknown }).localStorage = undefined;
 });

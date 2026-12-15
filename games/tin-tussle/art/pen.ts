@@ -1,16 +1,52 @@
 export let c: CanvasRenderingContext2D;
+
+/** 0 low, 1 medium, 2 high. Low drops every blurred filter to a plain offset. */
+export const grade = { level: 2 as 0 | 1 | 2 };
+export function setGrade(level: 0 | 1 | 2) {
+  grade.level = level;
+}
 export type Color = string | CanvasGradient | CanvasPattern;
 export type Stop = string | [number, string];
 export type Paint = [fill?: Color | null, outline?: Color | null, width?: number];
 
-export const W = 960;
-export const H = 600;
-export const ink = '#231f28';
-export const paper = '#e9d9b2';
-export const cream = '#f8edcd';
-export const red = '#bf3327';
-export const deep = '#26413d';
-export const metal = '#d6cdb4';
+/** The period stage. Everything is drawn at this size and the page upscales it. */
+export const W = 640;
+export const H = 480;
+
+export const ink = '#23202b';
+export const cream = '#fff2c8';
+export const paper = '#f7e6b4';
+export const red = '#d93b22';
+export const deep = '#1d4a5c';
+export const metal = '#ded6bc';
+
+/** Flat litho inks. One value per surface, two more for a cel step. */
+export const col = {
+  ink,
+  cream,
+  paper,
+  red,
+  red2: '#a92414',
+  deep,
+  deep2: '#123643',
+  sky: '#8fd6e8',
+  sky2: '#5bb6d2',
+  hill: '#8fc45a',
+  hill2: '#639b3d',
+  kraft: '#e3a866',
+  kraft2: '#c07d42',
+  kraft3: '#8d5a2c',
+  floor: '#f0e0b0',
+  floor2: '#dcc794',
+  floor3: '#c2a97c',
+  orange: '#ff9a25',
+  blue: '#1a9bdf',
+  blue2: '#116c9e',
+  brass: '#f5c44e',
+  brass2: '#c98a22',
+  white: '#fffdf0',
+  shadow: '#2b233a',
+};
 
 export function drawOn(ctx: CanvasRenderingContext2D, draw: () => void) {
   const last = c;
@@ -42,10 +78,11 @@ export function at(x: number, y: number, s: number, a: number, f: () => void, sy
   c.restore();
 }
 
-export function shade(blur: number, x: number, y: number, col: string, f: () => void) {
+/** A Flash glow / drop shadow, the period way: one blurred pass, never a painted gradient. */
+export function shade(blur: number, x: number, y: number, colour: string, f: () => void) {
   c.save();
-  c.shadowColor = col;
-  c.shadowBlur = blur;
+  c.shadowColor = colour;
+  c.shadowBlur = grade.level ? blur : 0;
   c.shadowOffsetX = x;
   c.shadowOffsetY = y;
   f();
@@ -59,7 +96,9 @@ function stops(g: CanvasGradient, cols: Stop[]) {
 export const G = (x1: number, y1: number, x2: number, y2: number, ...t: Stop[]) =>
   stops(c.createLinearGradient(x1, y1, x2, y2), t);
 export const v = (top: number, bottom: number, ...t: Stop[]) => G(0, top, 0, bottom, ...t);
-export const chrome = ['#fffde3', '#a7c3bd', '#f3faf0', '#74888d', '#394452', '#8eadae', '#f6edce'];
+/** Barely-there two-stop metal: the one place a period vector artist used a gradient freely. */
+export const steel = (x1: number, x2: number) => G(x1, 0, x2, 0, '#fffce8', '#c9cfc4', '#7e8b8a', '#e8e4cf');
+export const chrome = ['#fffce8', '#c9cfc4', '#7e8b8a', '#464e55', '#c9cfc4', '#fffce8'];
 export const R = (x: number, y: number, r: number, ...t: Stop[]) =>
   stops(c.createRadialGradient(x, y, 0, x, y, r), t);
 
@@ -89,8 +128,8 @@ export function oval(x: number, y: number, rx: number, ry: number, ...args: Pain
   return paint(p, ...args);
 }
 export const dot = (x: number, y: number, r: number, ...a: Paint) => oval(x, y, r, r, ...a);
-export function line(d: string, col: Color, w: number) {
-  path(d, null, col, w);
+export function line(d: string, colour: Color, w: number) {
+  path(d, null, colour, w);
 }
 export function clip(p: Path2D, f: () => void) {
   c.save();
@@ -120,14 +159,36 @@ export function pat(w: number, h: number, f: () => void) {
   return c.createPattern(layer(w, h, f), 'repeat')!;
 }
 
-/** Bare tin showing through worn paint, plus the odd darker dent. */
-export function wear(x: number, y: number, w: number, h: number, n: number, bright = '#f2e8cdcc', dark = '#3b2a2a3d') {
+/** The lit top edge and shaded under edge of a pressed plate, 1-2 units wide. */
+export function bevel(x: number, y: number, w: number, h: number, r = 4, light = '#ffffff8c', dark = '#3a223070') {
+  const p = new Path2D();
+  p.roundRect(x + 1, y + 1, w - 2, h - 2, Math.max(1, r - 1));
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h / 2);
+  c.clip();
+  c.strokeStyle = light;
+  c.lineWidth = 2;
+  c.stroke(p);
+  c.restore();
+  c.save();
+  c.beginPath();
+  c.rect(x, y + h / 2, w, h / 2);
+  c.clip();
+  c.strokeStyle = dark;
+  c.lineWidth = 2;
+  c.stroke(p);
+  c.restore();
+}
+
+/** Bare tin showing through worn paint: a few pale flecks on a corner or a seam, nothing more. */
+export function wear(x: number, y: number, w: number, h: number, n: number, bright = '#fff8dc', dark = '#3b2a2a2e') {
   for (let i = 0; i < n; i++) {
     const u = rnd(x, x + w);
     const b = rnd(y, y + h);
-    const l = rnd() ** 4 * 7 + 0.6;
+    const l = rnd() ** 3 * 5 + 0.7;
     at(u, b, 1, rnd(-1, 1), () => {
-      path(`M0 0 L${l} ${rnd(-1, 1)} L${l * 0.25} ${rnd(0.3, 2)} Z`, rnd() < 0.55 ? bright : dark);
+      path(`M0 0 L${l} ${rnd(-1, 1)} L${l * 0.25} ${rnd(0.3, 2)} Z`, rnd() < 0.6 ? bright : dark);
     });
   }
 }
@@ -135,15 +196,15 @@ export function wear(x: number, y: number, w: number, h: number, n: number, brig
 const screens = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasPattern>>();
 
 /** One printed plate: a screen of dots in a single ink, the way halftone tints were printed. */
-export function screen(x: number, y: number, w: number, h: number, col: string, step = 5) {
+export function screen(x: number, y: number, w: number, h: number, colour: string, step = 4) {
   let cache = screens.get(c);
   if (!cache) screens.set(c, (cache = new Map()));
-  const key = `${col}|${step}`;
+  const key = `${colour}|${step}`;
   let p = cache.get(key);
   if (!p) {
     p = pat(step * 2, step * 2, () => {
-      dot(step / 2, step / 2, step * 0.27, col);
-      dot(step * 1.5, step * 1.5, step * 0.27, col);
+      dot(step / 2, step / 2, step * 0.3, colour);
+      dot(step * 1.5, step * 1.5, step * 0.3, colour);
     });
     cache.set(key, p);
   }
@@ -151,42 +212,35 @@ export function screen(x: number, y: number, w: number, h: number, col: string, 
 }
 
 /** A second impression of the same shape, slipped a little, as a two-plate press does. */
-export function slip(dx: number, dy: number, col: string, f: () => void) {
+export function slip(dx: number, dy: number, colour: string, f: () => void) {
   c.save();
   c.translate(dx, dy);
-  c.globalAlpha = 0.55;
+  c.globalAlpha = 0.5;
   c.globalCompositeOperation = 'multiply';
   f();
   c.restore();
-  void col;
+  void colour;
 }
 
-export function crimp(x: number, y: number, w: number, step = 7) {
-  for (let i = 0; i < w; i += step) {
-    line(`M${x + i} ${y} l${step / 2} -2 l${step / 2} 2`, '#f0e6c9aa', 1.4);
-    line(`M${x + i} ${y + 1.6} l${step / 2} -2 l${step / 2} 2`, '#4a2f2b55', 1);
-  }
+export function crimp(x: number, y: number, w: number, step = 6) {
+  for (let i = 0; i < w; i += step) line(`M${x + i} ${y} l${step / 2} -1.6 l${step / 2} 1.6`, '#fff3cbcc', 1.4);
 }
 
-export function screw(x: number, y: number, r = 6) {
-  dot(x, y + 1, r + 1, '#fff6c682');
-  dot(x, y, r + 1, ink);
-  dot(x, y, r, v(y - r, y + r, '#fdfbe8', '#b9b7a4', '#6d6f68'));
-  at(x, y, 1, rnd(3), () => {
-    rect(-r * 0.8, -1, r * 1.6, 2, ink, 1);
-    rect(-r * 0.7, 1, r * 1.4, 0.8, cream);
-  });
+export function screw(x: number, y: number, r = 4) {
+  dot(x, y, r, col.ink);
+  dot(x, y, r - 1.1, v(y - r, y + r, '#fffce8', '#b9b7a4', '#6d6f68'));
+  at(x, y, 1, rnd(3), () => rect(-r * 0.8, -0.8, r * 1.6, 1.6, col.ink, 0.8));
 }
 
-/** Small text in the one chosen system face. */
-export function say(t: string, x: number, y: number, size: number, col: Color = ink, weight = 'bold', max = 999) {
-  c.font = `${weight} ${size}px Verdana, Geneva, Tahoma, sans-serif`;
+/** Small text in one chosen system face — Arial first, as every 2010 browser had it. */
+export function say(t: string, x: number, y: number, size: number, colour: Color = ink, weight = 'bold', max = 999) {
+  c.font = `${weight} ${size}px Arial, Helvetica, sans-serif`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillStyle = col;
+  c.fillStyle = colour;
   c.fillText(t, x, y, max);
 }
 export function measure(t: string, size: number, weight = 'bold') {
-  c.font = `${weight} ${size}px Verdana, Geneva, Tahoma, sans-serif`;
+  c.font = `${weight} ${size}px Arial, Helvetica, sans-serif`;
   return c.measureText(t).width;
 }

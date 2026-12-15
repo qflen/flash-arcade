@@ -1,6 +1,6 @@
-import { at, c, cream, deep, dot, ink, line, paper, path, red, rect, rnd, screen, star, v, wear } from './art/pen';
+import { at, bevel, c, col, cream, crimp, dot, ink, line, oval, paper, path, rect, red, rnd, screen, screw, shade, star, v, wear, say } from './art/pen';
 import { letters, lettersWidth } from './art/letters';
-import { backdrop, badge, cloud, crown, dial, drum, lidBox, logo, pressed, reels, sticker, toggle } from './art/lid';
+import { badge, backdrop, cloud, crown, dial, drum, gauge, insert, lidBox, logo, pressed, reels, rugBand, sticker } from './art/lid';
 import { PAINTS, tankTop, tinToy, toyBounds } from './art/toy';
 import { pickup } from './art/field';
 import { owned, shelf, type Profile } from './store';
@@ -9,30 +9,36 @@ export type Action =
   | 'play' | 'party' | 'quickplay' | 'cpu' | 'two' | 'how' | 'portal' | 'sound' | 'shop'
   | 'easy' | 'normal' | 'hard' | 'back' | 'copy' | 'cancel' | 'practice'
   | 'pause' | 'resume' | 'restart' | 'forfeit' | 'rematch' | 'home'
+  | 'quality' | 'music'
   | 'paint0' | 'paint1' | 'paint2' | 'paint3' | 'paint4';
 
-export type Screen = 'splash' | 'title' | 'play' | 'cpu' | 'how' | 'shop' | 'lobby' | 'match' | 'pause' | 'results';
+export type Screen = 'loading' | 'splash' | 'title' | 'play' | 'cpu' | 'how' | 'shop' | 'lobby' | 'match' | 'pause' | 'results';
 export type Target = { x: number; y: number; w: number; h: number; action: Action; label: string };
 
-export type Choice = { action: Action; xs: number; wide?: boolean; label: string };
+const AXIS = 320;
+const SPONSOR = 'KETTLE & CO. TOYS';
 
-const target = (list: Target[], action: Action, x: number, y: number, w: number, h: number, label: string) =>
-  list.push({ action, x, y, w, h, label });
-
-function heading(t: string, x: number, y: number, h: number, col = '#8f3325') {
-  const track = Math.round(h * 0.42);
-  const w = lettersWidth(t, h, { track });
-  letters(t, x - w / 2, y, h, { col, key: cream, track, weight: 20, plate: [h * 0.05, h * 0.06, '#254a5e'] });
+function centred(t: string, h: number, opts: Parameters<typeof letters>[4] = {}) {
+  const w = lettersWidth(t, h, opts);
   return w;
 }
 
-function sheet(x: number, y: number, w: number, h: number, a = 0) {
-  at(x, y, 1, a, () => {
-    rect(-w / 2, -h / 2, w, h, '#f7ecca', 3, ink, 2.4);
-    screen(-w / 2, -h / 2, w, h, '#c4a97a44', 4);
-    line(`M${-w / 2 + 7} ${-h / 2 + 7} H${w / 2 - 7} M${-w / 2 + 7} ${h / 2 - 7} H${w / 2 - 7}`, '#a8573c', 1.1);
-    wear(-w / 2, -h / 2, w, h, 60);
+/** A chunky bevelled display heading, centred on x. */
+function heading(t: string, x: number, y: number, h: number, fill = '#e0442a', room = 560) {
+  const track = Math.max(4, Math.round(h * 0.3));
+  const fit = lettersWidth(t, h, { track });
+  const size = fit > room ? (h * room) / fit : h;
+  const w = lettersWidth(t, size, { track });
+  letters(t, x - w / 2, y, size, {
+    col: fill,
+    key: cream,
+    track,
+    weight: 700,
+    bevel: ['#ffc79a', '#7d1d10'],
+    glow: ['#3d1a2c', 5],
+    plate: [1.4, 2, '#254a63'],
   });
+  return w;
 }
 
 export class Menus {
@@ -51,13 +57,17 @@ export class Menus {
     difficulty: number;
     mode: 'solo' | 'two' | 'online';
     profile: Profile;
+    quality: 0 | 1 | 2;
+    music: boolean;
+    loading: number;
   }) {
     this.targets = [];
     this.hot = options.hot;
     this.muted = options.muted;
     switch (screen) {
+      case 'loading': this.loading(options.loading); break;
       case 'splash': this.splash(); break;
-      case 'title': this.title(); break;
+      case 'title': this.title(options); break;
       case 'play': this.play(); break;
       case 'cpu': this.cpu(options.difficulty); break;
       case 'how': this.how(); break;
@@ -70,93 +80,94 @@ export class Menus {
     return this.targets;
   }
 
-  private plate(action: Action, label: string, x: number, y: number, w: number, h: number, size = 26) {
+  private plate(action: Action, label: string, x: number, y: number, w: number, h: number, size = 20) {
     pressed(x, y, w, h, label, size, this.hot === null || this.hot === action);
-    target(this.targets, action, x, y, w, h, label);
+    this.targets.push({ action, x, y, w, h, label });
   }
 
-  private link(action: Action, label: string, x: number, y: number, h = 22, col = '#2a3d4e', room = 0) {
+  private link(action: Action, label: string, x: number, y: number, h = 11, colour = '#2f4a5c', room = 0) {
     if (room) {
-      const wide = lettersWidth(label, h, { track: 8 });
+      const wide = lettersWidth(label, h, { track: 6 });
       if (wide > room) h *= room / wide;
     }
-    const w = lettersWidth(label, h, { track: 8 }) + 14;
+    const w = lettersWidth(label, h, { track: 6 }) + 10;
     const hot = this.hot === action;
-    letters(label, x - w / 2, y - h / 2, h, { col: hot ? red : col, key: null, track: 8, weight: 700 });
-    if (hot) line(`M${x - w / 2 + 2} ${y + h / 2 + 3} H${x + w / 2 - 2}`, red, 2);
-    target(this.targets, action, x, y, w, h + 12, label);
+    letters(label, x - w / 2, y - h / 2, h, { col: hot ? red : colour, key: null, track: 6, weight: 700 });
+    if (hot) line(`M${x - w / 2 + 2} ${y + h / 2 + 2.5} H${x + w / 2 - 2}`, red, 1.6);
+    this.targets.push({ action, x, y, w, h: h + 10, label });
+  }
+
+  private loading(amount: number) {
+    rect(0, 0, 640, 480, '#141019');
+    rect(0, 0, 640, 480, null, 0, '#000000', 0);
+    for (let i = 0; i < 14; i++) rect(0, 40 + i * 30, 640, 1, '#ffffff08');
+    at(AXIS, 196, 1, 0, () => {
+      letters('PENNYCOIL', -centred('PENNYCOIL', 26, { track: 10 }) / 2, -40, 26, { col: '#f4e6c0', key: null, track: 10, weight: 18 });
+      dot(0, 0, 17, null, '#f4e6c0', 2.4);
+      letters('7', -6, -14, 20, { col: '#f4e6c0', key: null, track: 0, weight: 20 });
+      letters('WORKS', -centred('WORKS', 21, { track: 14 }) / 2, 26, 21, { col: '#f4e6c0', key: null, track: 14, weight: 18 });
+    });
+    gauge(150, 286, 340, 16, Math.max(0.02, amount));
+    say(`${Math.round(amount * 100)}%`, AXIS, 318, 12, '#e9d9ae');
+    say('WINDING THE TOYS', AXIS, 254, 9, '#a89e86', 'bold');
+    // the studio's own back-of-box small print
+    say('A PENNYCOIL WORKS GAME · LOADING ASSETS AND SOUND', AXIS, 440, 7, '#6b6250');
   }
 
   private splash() {
-    rect(-20, -20, 1000, 640, '#201d24');
-    screen(-20, -20, 1000, 640, '#ffffff10', 4);
-    at(480, 268, 1, 0, () => {
-      letters('PENNYCOIL', -170, -46, 40, { col: '#f0e2bb', key: null, track: 12, weight: 18 });
-      dot(0, 24, 30, null, '#f0e2bb', 3);
-      at(0, 24, 1, 0.4, () => {
-        letters('7', -7, -18, 34, { col: '#f0e2bb', key: null, track: 0, weight: 20 });
+    rect(0, 0, 640, 480, '#141019');
+    at(AXIS, 226, 1, 0, () => {
+      shade(14, 0, 0, '#ffb44b66', () => dot(0, 0, 40, '#2a2130', '#f4e6c0', 2.6));
+      letters('7', -12, -30, 44, { col: '#f4e6c0', key: null, track: 0, weight: 20 });
+      letters('PENNYCOIL', -centred('PENNYCOIL', 30, { track: 12 }) / 2, 62, 30, {
+        col: '#f9d46a',
+        key: null,
+        track: 12,
+        weight: 18,
+        bevel: ['#fff3c0', '#7a4a12'],
+        glow: ['#c86a1099', 10],
       });
-      letters('WORKS', -60, 62, 34, { col: '#f0e2bb', key: null, track: 16, weight: 18 });
-      letters('TOY TANKS SINCE 1954', -110, 112, 12, { col: '#b7a98a', key: null, track: 9, weight: 26 });
+      letters('WORKS', -centred('WORKS', 20, { track: 22 }) / 2, 104, 20, { col: '#f4e6c0', key: null, track: 22, weight: 18 });
+      letters('TOY TANKS SINCE 1954', -centred('TOY TANKS SINCE 1954', 8, { track: 8 }) / 2, 142, 8, { col: '#8f8571', key: null, track: 8, weight: 26 });
     });
   }
 
-  private title() {
+  private title(options: Parameters<Menus['paint']>[1]) {
     lidBox(() => {
-      backdrop();
-      cloud(389, 391, 1.75);
-      cloud(36, 409, 1.14);
-      cloud(510, 277, 0.52);
-      path('M427 355 L607 306 L581 335Z', '#9c4128');
-      at(429, 236, 0.342, -0.13, () => tinToy(PAINTS.shark, true));
-      path('M66 510 L270 483 L523 500 L435 522Z', '#64272b9e');
-      for (let i = 0; i < 29; i++) {
-        const x = rnd(476, 610);
-        const y = rnd(353, 502);
-        at(x, y, rnd(0.3, 1.4), rnd(-0.4, 0.1), () => path('M0 0 L60 -6 L9 3Z', i % 3 === 0 ? '#692a30' : '#fffce2'));
-      }
-      at(97, 189, 0.95, 0.095, () => tinToy(PAINTS.tiger));
-      for (const [x, y, s] of [
-        [363, 213, 16],
-        [112, 305, 11],
-        [458, 429, 9],
-      ])
-        star(x, y, s, '#fffdec', null, 1, 0.21, 4, 0.2);
-      logo(84, 74, 96, 690);
-      badge(156, 494, 1.05);
-      sticker(684, 176, 0.78, -0.12);
+      backdrop(150);
+      cloud(510, 118, 0.5);
+      rugBand(248, 224);
+      at(196, 372, 0.86, -0.03, () => tinToy(PAINTS.tiger));
+      at(330, 312, 0.34, 0.06, () => tinToy(PAINTS.shark, true));
+      logo(24, 26, 44, 560);
     });
-    sheet(798, 366, 206, 244, -0.012);
-    at(798, 276, 1, 0, () => {
-      const title2 = 'SELECT';
-      const w = lettersWidth(title2, 13, { track: 10 });
-      letters(title2, -w / 2, 0, 13, { col: '#7b7261', key: null, track: 10, weight: 700 });
-      line(`M${-w / 2} 18 H${w / 2}`, '#b39a6d', 1);
-    });
-    this.plate('play', 'PLAY', 798, 322, 168, 54, 32);
-    this.link('how', 'HOW TO PLAY', 798, 376, 16, '#2a3d4e', 172);
-    this.link('portal', 'MORE GAMES', 798, 412, 16, '#2a3d4e', 172);
-    this.link('shop', 'TOY SHOP', 798, 448, 14, '#6b6455', 172);
-    this.link('sound', this.muted ? 'SOUND OFF' : 'SOUND ON', 798, 480, 13, '#6b6455', 172);
-    toggle(892, 546, 26, () => {
-      path('M-7 -6 H-3 L2 -10 V10 L-3 6 H-7Z', ink);
-      if (this.muted) line('M-11 -10 L11 10', red, 2.6);
-      else {
-        line('M5 -4 Q10 0 5 4', ink, 1.8);
-        line('M8 -7 Q14 0 8 7', ink, 1.6);
-      }
-    });
+    sticker(96, 190, 0.66, -0.16);
+    insert(486, 240, 240, 296, 6, 0.005);
+    heading('SELECT', 486, 128, 11, '#8a7d60', 170);
+    line(`M${486 - 70} 142 H${486 + 70}`, '#c0a877', 1.2);
+    this.plate('play', 'PLAY', 486, 174, 190, 42, 24);
+    this.link('how', 'HOW TO PLAY', 486, 212, 11, '#2f4a5c', 190);
+    this.link('portal', 'MORE GAMES', 486, 235, 11, '#2f4a5c', 190);
+    this.link('shop', 'TOY SHOP', 486, 257, 10, '#6b5f47', 190);
+    line(`M${486 - 70} 274 H${486 + 70}`, '#c0a877', 1);
+    this.link('sound', this.muted ? 'SOUND: OFF' : 'SOUND: ON', 486, 294, 8.4, '#5a4c33', 200);
+    this.link('music', options.music ? 'MUSIC: ON' : 'MUSIC: OFF', 486, 316, 8.4, '#5a4c33', 200);
+    this.link('quality', `QUALITY: ${['LOW', 'MEDIUM', 'HIGH'][options.quality]}`, 486, 338, 8.4, '#5a4c33', 200);
+    badge(560, 422, 0.62);
+    letters(`SPONSORED BY ${SPONSOR}`, 24, 402, 7, { col: '#7d4c24', key: null, track: 5, weight: 700 });
+    letters('A PENNYCOIL WORKS GAME · 2011', 24, 416, 6.4, { col: '#8f6b44', key: null, track: 5, weight: 700 });
   }
 
   private play() {
     lidBox(() => {
-      backdrop();
-      at(250, 300, 0.9, -0.06, () => tinToy(PAINTS.tiger));
-      at(640, 300, 0.9, 0.06, () => tinToy(PAINTS.shark, true));
+      backdrop(150);
+      rugBand(240, 232);
+      at(126, 336, 0.52, -0.05, () => tinToy(PAINTS.tiger));
+      at(528, 326, 0.44, 0.06, () => tinToy(PAINTS.shark, true));
     });
-    sheet(480, 300, 420, 340, 0.008);
-    heading('PLAY', 480, 168, 34);
-    line('M320 216 H640', '#b39a6d', 1.2);
+    insert(AXIS, 250, 300, 292, 6, 0.004);
+    heading('PLAY', AXIS, 124, 22, '#e0442a', 200);
+    line(`M${AXIS - 96} 152 H${AXIS + 96}`, '#c0a877', 1.2);
     const rows: [Action, string][] = [
       ['party', 'PARTY WITH A FRIEND'],
       ['quickplay', 'FIND A RIVAL NOW'],
@@ -164,66 +175,114 @@ export class Menus {
       ['two', 'TWO ON ONE KEYBOARD'],
     ];
     rows.forEach(([action, label], i) => {
-      const y = 250 + i * 44;
-      this.plate(action, label, 480, y, 320, 34, 17);
+      this.plate(action, label, AXIS, 186 + i * 44, 250, 32, 13);
     });
-    this.link('back', 'BACK', 480, 440, 16);
+    this.link('back', 'BACK', AXIS, 388, 11);
   }
 
   private cpu(level: number) {
     lidBox(() => {
-      backdrop();
-      at(480, 300, 1.1, 0.04, () => tinToy(PAINTS.shark, true));
+      backdrop(150);
+      rugBand(236, 236);
+      at(320, 348, 0.62, 0.03, () => tinToy(PAINTS.shark, true));
     });
-    sheet(480, 300, 380, 260, -0.006);
-    heading('CHOOSE YOUR RIVAL', 480, 202, 20);
+    insert(AXIS, 244, 296, 250, 6, -0.004);
+    heading('CHOOSE A RIVAL', AXIS, 140, 15, '#e0442a', 268);
     const names = ['MILK-TOOTH', 'CHARGER', 'PIT BULL'];
     names.forEach((label, i) => {
-      this.plate((['easy', 'normal', 'hard'] as Action[])[i], label, 480, 250 + i * 46, 300, 36, 17);
+      this.plate((['easy', 'normal', 'hard'] as Action[])[i], label, AXIS, 186 + i * 42, 236, 30, 13);
     });
     if (level >= 0) {
-      for (let i = 0; i < 3; i++) star(604, 250 + level * 46, 5, i <= level ? '#c0492f' : '#b9ad93', null, 1);
+      for (let i = 0; i < 3; i++) star(376, 186 + level * 42, 4, i <= level ? '#e0442a' : '#b9ad93', ink, 1);
     }
-    this.link('back', 'BACK', 480, 402, 16);
+    this.link('back', 'BACK', AXIS, 336, 11);
   }
 
   private how() {
     lidBox(() => {
-      backdrop();
+      backdrop(150);
+      rugBand(300, 172);
     });
-    sheet(480, 300, 640, 372, 0.004);
-    heading('HOW TO PLAY', 480, 142, 24);
+    insert(AXIS, 240, 470, 328, 6, 0.003);
+    heading('HOW TO PLAY', AXIS, 106, 18, '#e0442a', 420);
     const rows: [string, string][] = [
-      ['WASD', 'STEER, DRIVE AND REVERSE'],
+      ['WASD', 'DRIVE AND STEER'],
       ['SPACE', 'FIRE A SHELL'],
       ['ARROWS + ENTER', 'PLAYER TWO'],
     ];
-    const chip = (label: string) => {
-      const wide = lettersWidth(label, 14, { track: 5 });
-      return { wide, h: wide > 140 ? (14 * 140) / wide : 14 };
-    };
     rows.forEach(([key, text], i) => {
-      const y = 194 + i * 32;
-      const size = chip(key);
-      rect(200, y - 12, 156, 24, '#22394a', 1.4);
-      letters(key, 200 + (156 - size.wide) / 2, y - 12 + (24 - size.h) / 2, size.h, { col: cream, key: null, track: 5, weight: 700 });
-      letters(text, 372, y - 8, 13, { col: '#3d3a30', key: null, track: 6, weight: 700 });
+      const y = 146 + i * 30;
+      const size = Math.min(11, (11 * 120) / Math.max(120, lettersWidth(key, 11, { track: 3 })));
+      rect(126, y - 10, 130, 22, col.deep2, 2, ink, 1.6);
+      letters(key, 126 + (130 - lettersWidth(key, size, { track: 3 })) / 2, y - 10 + (22 - size) / 2, size, {
+        col: cream,
+        key: null,
+        track: 3,
+        weight: 700,
+      });
+      letters(text, 272, y - 6, 10, { col: '#4a4436', key: null, track: 5, weight: 700 });
     });
-    line('M200 306 H760', '#b39a6d', 1.1);
-    const tips = [
-      'ONE HIT AND THE TOY IS OUT.',
-      'SHELLS RICOCHET, SO USE THE CORNERS.',
-      'FIRST TO THREE ROUNDS TAKES THE MATCH.',
-    ];
-    tips.forEach((t, i) => letters(t, 200, 320 + i * 25, 12, { col: '#5a523f', key: null, track: 5, weight: 700 }));
+    line('M126 240 H514', '#c0a877', 1.2);
+    const tips = ['ONE HIT AND THE TOY IS OUT.', 'SHELLS RICOCHET — USE THE CORNERS.', 'FIRST TO THREE ROUNDS TAKES THE MATCH.'];
+    tips.forEach((t, i) => letters(t, 126, 252 + i * 20, 9, { col: '#5c5440', key: null, track: 4, weight: 700 }));
     for (const [i, gift] of (['spring', 'oil'] as const).entries()) {
-      const x = 214 + i * 238;
-      pickup(x, 404, gift, 0);
+      const x = 140 + i * 210;
+      pickup(x, 336, gift, 0);
       const note = gift === 'spring' ? 'SPRING: A TURN FASTER' : 'OIL: A QUICKER TRIGGER';
-      letters(note, x + 30, 398, 10.5, { col: '#5a523f', key: null, track: 5, weight: 700 });
+      letters(note, x + 22, 332, 8.4, { col: '#5c5440', key: null, track: 4, weight: 700 });
     }
-    at(704, 206, 0.7, 0.36, () => tankTop(PAINTS.shark, 1));
-    this.link('back', 'BACK', 480, 430, 16);
+    at(486, 300, 0.62, 0.34, () => tankTop(PAINTS.shark, 1));
+    this.link('back', 'BACK', AXIS, 392, 11);
+  }
+
+  private shop(options: Parameters<Menus['paint']>[1]) {
+    lidBox(() => {
+      backdrop(150);
+      rugBand(330, 142);
+    });
+    insert(AXIS, 248, 540, 350, 6, 0.002);
+    heading('TOY SHOP', AXIS, 104, 18, '#e0442a', 300);
+    const record = options.profile;
+    const summary = record.played
+      ? `${record.wins} WON · ${record.losses} LOST · ${record.played} PLAYED`
+      : 'NO MATCHES YET. WIND ONE UP.';
+    letters(summary, AXIS - lettersWidth(summary, 8.4, { track: 6 }) / 2, 132, 8.4, { col: '#8a7d60', key: null, track: 6, weight: 700 });
+
+    for (const [i, row] of shelf.entries()) {
+      const x = 92 + i * 114;
+      const mine = row.skin === record.skin;
+      const have = owned(record, row);
+      rect(x - 46, 156, 92, 130, mine ? '#ffe7ab' : have ? '#f6e8c2' : '#e6dcc0', 4, mine ? '#c0331c' : '#bda878', mine ? 2.2 : 1.4);
+      if (mine) {
+        const tag = lettersWidth('MINE', 7, { track: 6 }) + 8;
+        rect(x - tag / 2, 148, tag, 12, '#c0331c', 2, ink, 1.2);
+        letters('MINE', x - tag / 2 + 4, 149.4, 7, { col: cream, key: null, track: 6, weight: 700 });
+      }
+      const paint = have ? PAINTS[row.skin] : PAINTS.tin;
+      const flip = row.skin === 'shark';
+      const box = toyBounds(paint, flip);
+      const fit = Math.min((92 - 14) / box.w, (130 - 14) / box.h);
+      at(x - (box.x + box.w / 2) * fit, 224 - (box.y + box.h / 2) * fit, fit, 0, () => tinToy(paint, flip));
+      if (!have) {
+        c.save();
+        c.globalAlpha = 0.55;
+        rect(x - 46, 156, 92, 130, '#8c8878', 4);
+        c.restore();
+        at(x + 28, 170, 0.8, 0, () => {
+          rect(-7, -2, 14, 11, '#f4e9c9', 2, ink, 1.6);
+          path('M-4.4 -2 V-5 A4.4 4.4 0 0 1 4.4 -5 V-2', null, ink, 1.8);
+        });
+      }
+      letters(row.name, x - lettersWidth(row.name, 9.4, { track: 7 }) / 2, 292, 9.4, { col: have ? '#3d3a30' : '#7d7767', key: null, track: 7, weight: 700 });
+      const note = have ? row.note : row.need;
+      const size = Math.min(6.6, (80 * 6.6) / Math.max(80, lettersWidth(note, 6.6, { track: 4 })));
+      letters(note, x - lettersWidth(note, size, { track: 4 }) / 2, 306, size, { col: '#8a7d60', key: null, track: 4, weight: 700 });
+      this.targets.push({ action: (['paint0', 'paint1', 'paint2', 'paint3', 'paint4'] as Action[])[i], x, y: 222, w: 92, h: 130, label: row.name });
+    }
+    line('M96 334 H544', '#c0a877', 1.2);
+    const note = 'YOUR PAINT FOLLOWS YOU INTO PLAY.';
+    letters(note, AXIS - lettersWidth(note, 8, { track: 6 }) / 2, 346, 8, { col: '#7a7158', key: null, track: 6, weight: 700 });
+    this.plate('back', 'BACK', AXIS, 388, 160, 30, 13);
   }
 
   private lobby(options: Parameters<Menus['paint']>[1]) {
@@ -233,202 +292,130 @@ export class Menus {
     const left = status.phase === 'opponent-left';
     const reconnecting = status.phase === 'reconnecting' || status.phase === 'opponent-disconnected';
     const code = status.link ? (new URL(status.link).searchParams.get('room') ?? 'K7P4MX') : 'K7P4MX';
+    const title = party ? 'PARTY' : searching ? 'QUICKPLAY' : left ? 'RIVAL GONE' : reconnecting ? 'HOLD ON' : 'RESULT';
 
     lidBox(() => {
-      backdrop();
-      cloud(150, 430, 1.05);
+      backdrop(120);
+      rugBand(330, 142);
+      cloud(88, 108, 0.44);
+      cloud(560, 120, 0.34);
       if (party) {
-        at(148, 206, 0.42, -0.04, () => tinToy(PAINTS.tiger));
-        at(762, 250, 1, 0, () => {
+        at(112, 404, 0.44, -0.04, () => tinToy(PAINTS.tiger));
+        at(548, 300, 1, 0, () => {
           c.save();
-          c.setLineDash([7, 6]);
-          path('M-46 0 A46 46 0 1 0 46 0 A46 46 0 1 0 -46 0', '#cdbb96', '#8f8a76', 2.2);
+          c.setLineDash([6, 5]);
+          path('M-28 0 A28 28 0 1 0 28 0 A28 28 0 1 0 -28 0', '#c9b48a', '#8f8a76', 2);
           c.restore();
-          dot(0, 0, 34, '#c3ae86', '#a8996f', 1.6);
-          dot(0, 0, 7, '#e6d9b8', '#a8996f', 1.8);
-          const tag = lettersWidth('WAITING', 9, { track: 8 });
-          letters('WAITING', -tag / 2, 54, 9, { col: '#8b8271', key: null, track: 8, weight: 700 });
+          dot(0, 0, 20, '#cdb98f', '#a8996f', 1.6);
+          dot(0, 0, 5, '#efe2c0', '#a8996f', 1.6);
+          const tag = lettersWidth('WAITING', 7, { track: 7 });
+          letters('WAITING', -tag / 2, 36, 7, { col: '#8b8271', key: null, track: 7, weight: 700 });
         });
-      }
-      if (left) {
-        at(852, 262, 0.52, 0.42, () => {
-          path('M-46 -8 L46 -8 L52 0 L46 8 L-46 8 L-52 0Z', '#f0e7c6', '#2a4a3a', 2.4);
-          for (let i = 0; i < 3; i++) rect(-30 + i * 22, -6, 8, 12, '#2a4a3a', 1.4);
+        at(556, 406, 0.34, 0.05, () => tinToy(PAINTS.shark, true));
+      } else if (left) {
+        at(536, 392, 0.44, 0.42, () => {
+          path('M-40 -7 L40 -7 L45 0 L40 7 L-40 7 L-45 0Z', '#f7ecc8', '#2a4a3a', 2.2);
+          for (let i = 0; i < 3; i++) rect(-26 + i * 19, -5, 7, 10, '#2a4a3a', 1.2);
         });
-        line('M796 306 Q812 268 852 250 M828 274 L842 262 M902 292 Q922 274 938 276', deep, 2.4);
-      } else if (!party && !searching) {
-        at(810, 486, 0.42, 0.05, () => tinToy(PAINTS.shark, true));
+        line('M492 418 Q508 396 536 382', col.deep2, 2.2);
+      } else {
+        at(112, 412, 0.4, -0.04, () => tinToy(PAINTS.tiger));
+        at(548, 404, 0.4, 0.05, () => tinToy(PAINTS.shark, true));
       }
     });
 
-    rect(44, 132, 872, 58, '#f3e7c4', 2, ink, 2.2);
-    screen(44, 132, 872, 58, '#c2a87744', 4);
-    line('M50 186 H910', '#a8573c', 1.2);
-    heading(party ? 'PARTY' : searching ? 'QUICKPLAY' : left ? 'RIVAL GONE' : reconnecting ? 'HOLD ON' : 'RESULT', 452, 146, 26);
-    badge(852, 161, 0.68);
+    insert(AXIS, 74, 452, 54, 5, 0.002);
+    heading(title, AXIS, 56, 18, '#e0442a', 380);
+    badge(528, 74, 0.58);
 
+    insert(AXIS, 216, 452, 196, 6, 0);
     if (party) {
       const label = 'ROOM CODE';
-      letters(label, 480 - lettersWidth(label, 12, { track: 14 }) / 2, 198, 12, {
-        col: deep,
-        key: null,
-        track: 14,
-        weight: 700,
-      });
-      reels(code, 250, 40);
+      letters(label, AXIS - lettersWidth(label, 9, { track: 12 }) / 2, 136, 9, { col: col.deep, key: null, track: 12, weight: 700 });
+      reels(code, 178, 30);
     } else if (searching) {
-      dial(`${String(Math.floor(elapsed / 60)).padStart(1, '0')}:${String(elapsed % 60).padStart(2, '0')}`);
+      at(0, -58, 1, 0, () => dial(`${String(Math.floor(elapsed / 60)).padStart(1, '0')}:${String(elapsed % 60).padStart(2, '0')}`));
     } else {
-      letters(left ? 'MATCH ENDED' : 'FINAL SCORE', 480 - lettersWidth(left ? 'MATCH ENDED' : 'FINAL SCORE', 14, { track: 9 }) / 2, 194, 14, {
-        col: deep,
-        key: null,
-        track: 9,
-        weight: 24,
-      });
-      reels(`${options.scores[0]}-${options.scores[1]}`, 268, 36);
+      const sub = left ? 'MATCH ENDED' : reconnecting ? 'HOLD ON' : 'FINAL SCORE';
+      letters(sub, AXIS - lettersWidth(sub, 9.4, { track: 6 }) / 2, 138, 9.4, { col: col.deep, key: null, track: 6, weight: 700 });
+      reels(`${options.scores[0]}-${options.scores[1]}`, 180, 30);
     }
 
-    sheet(480, 440, 770, 120, 0.003);
-    const say = (t: string, y: number, size = 16) => {
-      c.font = `bold ${size}px Verdana, Geneva, sans-serif`;
+    const text = (t: string, y: number, size = 11, colour = '#3d3a30') => say(t, AXIS, y, size, colour);
+    if (party) {
+      text('Waiting for a friend to wind you up…', 220, 11);
+      c.font = 'bold 8.4px Arial, Helvetica, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillStyle = '#3d3a30';
-      c.fillText(t, 480, y);
-    };
-    if (party) {
-      say('Waiting for a friend to wind you up…', 400, 15);
-      c.font = 'bold 12px Verdana, Geneva, sans-serif';
-      c.fillStyle = '#4a4438';
-      const link = status.link ?? 'https://qflen.github.io/flash-arcade/games/tin-tussle/?room=K7P4MX';
-      link.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=')
-        .split('\n')
-        .forEach((row, i) => c.fillText(row, 432, 426 + i * 18));
-      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 742, 452, 176, 44, 18);
-      this.link('home', 'LEAVE PARTY', 480, 530, 13, '#3f3a2e');
+      c.fillStyle = '#5a523f';
+      const full = status.link ?? 'https://qflen.github.io/flash-arcade/games/tin-tussle/?room=K7P4MX';
+      const cut = full.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=');
+      cut.split('\n').forEach((row, i) => c.fillText(row, AXIS - 60, 246 + i * 12));
+      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 480, 252, 118, 28, 10);
+      this.link('home', 'LEAVE PARTY', AXIS, 296, 8.4, '#6b6350');
       return;
     }
     if (searching) {
-      say(elapsed > 29 ? 'Still looking. Want a warm-up?' : 'Searching for a rival in your region…', 368, 15);
-      this.plate('practice', 'PLAY THE CPU', 330, 408, 246, 44, 18);
-      this.plate('cancel', 'STOP SEARCH', 626, 408, 190, 44, 16);
+      text(elapsed > 29 ? 'Still looking. Want a warm-up?' : 'Searching for a rival in your region…', 246, 11);
+      this.plate('practice', 'PLAY THE CPU', 212, 284, 164, 30, 10);
+      this.plate('cancel', 'STOP SEARCH', 430, 284, 148, 30, 9.4);
       return;
     }
     if (left) {
-      say('Your rival upped and left. The score stands.', 366, 15);
-      this.plate('quickplay', 'FIND ANOTHER', 330, 408, 236, 44, 17);
-      this.plate('cpu', 'PLAY THE CPU', 646, 408, 216, 44, 17);
-      this.link('home', 'MAIN MENU', 480, 442, 15, '#3f3a2e');
+      text('Your rival upped and left. The score stands.', 230, 11);
+      this.plate('quickplay', 'FIND ANOTHER', 212, 274, 160, 30, 10);
+      this.plate('cpu', 'PLAY THE CPU', 430, 274, 152, 30, 10);
+      this.link('home', 'MAIN MENU', AXIS, 302, 9.4, '#3f3a2e');
       return;
     }
     if (reconnecting) {
-      say('Winding the other toy back up…', 366, 15);
+      text('Winding the other toy back up…', 252, 11);
       return;
     }
-    say(
-      status.voted
-        ? 'Waiting for your rival to agree…'
-        : `${status.result === 'forfeit' ? 'Your rival forfeited.' : 'Good tussle.'} Rematch?`,
-      366,
-      15,
+    text(
+      status.voted ? 'Waiting for your rival to agree…' : `${status.result === 'forfeit' ? 'Your rival forfeited.' : 'Good tussle.'} Rematch?`,
+      238,
+      11,
     );
-    if (status.voted) drum('…', 480, 412, 46, 40);
-    else this.plate('rematch', 'REMATCH', 480, 412, 250, 46, 20);
-    this.link('home', 'MAIN MENU', 480, 462, 15, '#5d5747');
-  }
-
-
-  private shop(options: Parameters<Menus['paint']>[1]) {
-    lidBox(() => {
-      backdrop();
-      cloud(150, 452, 1.05);
-      cloud(812, 400, 0.86);
-    });
-    sheet(480, 300, 780, 372, 0.002);
-    heading('TOY SHOP', 480, 142, 24);
-    const record = options.profile;
-    const summary = record.played
-      ? `${record.wins} WON  ${record.losses} LOST  ${record.played} PLAYED`
-      : 'NO MATCHES YET. WIND ONE UP.';
-    letters(summary, 480 - lettersWidth(summary, 10, { track: 8 }) / 2, 178, 10, { col: '#6a6250', key: null, track: 8, weight: 700 });
-
-    for (const [i, row] of shelf.entries()) {
-      const x = 168 + i * 156;
-      const mine = row.skin === record.skin;
-      const have = owned(record, row);
-      rect(x - 62, 200, 124, 130, mine ? '#e8d7ac' : have ? '#efe3c2' : '#e2dbc6', 3, mine ? '#8f3325' : '#c2b48d', mine ? 2 : 1.2);
-      const paint = have ? PAINTS[row.skin] : PAINTS.tin;
-      const flip = row.skin === 'shark';
-      const box = toyBounds(paint, flip);
-      const fit = Math.min((124 - 24) / box.w, (130 - 24) / box.h);
-      at(x - (box.x + box.w / 2) * fit, 265 - (box.y + box.h / 2) * fit, fit, 0, () => tinToy(paint, flip));
-      if (!have) {
-        c.save();
-        c.globalAlpha = 0.5;
-        rect(x - 62, 200, 124, 130, '#8c8878', 3);
-        c.restore();
-      }
-      rect(x - 62, 330, 124, 5, '#c2ab7c', 1);
-      letters(row.name, x - lettersWidth(row.name, 12, { track: 9 }) / 2, 340, 12, { col: have ? '#3d3a30' : '#7d7767', key: null, track: 9, weight: 700 });
-      const note = row.note;
-      const noteSize = Math.min(7.4, (100 * 7.4) / Math.max(100, lettersWidth(note, 7.4, { track: 6 })));
-      letters(note, x - lettersWidth(note, noteSize, { track: 6 }) / 2, 356, noteSize, { col: '#7a7260', key: null, track: 6, weight: 700 });
-      if (mine) {
-        const tag = lettersWidth('MINE', 8, { track: 7 }) + 8;
-        rect(x - tag / 2, 372, tag, 12, '#8f3325', 1.4);
-        letters('MINE', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 7, weight: 700 });
-      } else if (have) {
-        const tag = lettersWidth('OWNED', 8, { track: 7 }) + 8;
-        rect(x - tag / 2, 372, tag, 12, '#2a4a3a', 1.4);
-        letters('OWNED', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 7, weight: 700 });
-      } else {
-        at(x + 42, 212, 0.9, 0, () => {
-          rect(-9, -2, 18, 14, v(-2, 12, '#f4e9c9', '#c9bf9d'), 2, ink, 1.6);
-          path('M-5.5 -2 V-6 A5.5 5.5 0 0 1 5.5 -6 V-2', null, ink, 2);
-          dot(0, 5, 1.8, ink);
-        });
-        const tag = lettersWidth('LOCKED', 8, { track: 6 }) + 8;
-        rect(x - tag / 2, 372, tag, 12, '#6f6a5b', 1.4);
-        letters('LOCKED', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 6, weight: 700 });
-        const need = row.need;
-        const size = Math.min(7, (110 * 7) / Math.max(110, lettersWidth(need, 7, { track: 5 })));
-        letters(need, x - lettersWidth(need, size, { track: 5 }) / 2, 390, size, { col: '#7d7767', key: null, track: 5, weight: 700 });
-      }
-      target(this.targets, (['paint0', 'paint1', 'paint2', 'paint3', 'paint4'] as Action[])[i], x, 265, 124, 130, row.name);
-    }
-    line('M196 400 H764', '#b39a6d', 1.1);
-    this.plate('back', 'BACK', 480, 438, 200, 38, 16);
+    if (status.voted) drum('…', AXIS, 274, 32, 28);
+    else this.plate('rematch', 'REMATCH', AXIS, 274, 178, 32, 13);
+    this.link('home', 'MAIN MENU', AXIS, 304, 9.4, '#5d5747');
   }
 
   private pause(online: boolean) {
-    rect(-20, -20, 1000, 640, '#12100eaa');
-    sheet(480, 300, 340, online ? 268 : 292, 0.006);
-    heading('PAUSED', 480, 202, 26);
-    this.plate('resume', 'CARRY ON', 480, 268, 244, 46, 20);
+    rect(-4, -4, 648, 488, '#1a121baa');
+    insert(AXIS, 246, 260, online ? 214 : 232, 6, 0.006);
+    heading('PAUSED', AXIS, 176, 20, '#e0442a', 220);
+    this.plate('resume', 'CARRY ON', AXIS, 226, 196, 36, 14);
     if (online) {
-      this.plate('forfeit', 'FORFEIT THE MATCH', 480, 326, 244, 34, 14);
-      this.link('home', 'LEAVE MATCH', 480, 386, 16, '#5d5747');
+      this.plate('forfeit', 'FORFEIT MATCH', AXIS, 272, 196, 28, 10);
+      this.link('home', 'LEAVE MATCH', AXIS, 314, 10, '#5d5747');
     } else {
-      this.plate('restart', 'RESTART ROUND', 480, 326, 244, 36, 15);
-      this.link('home', 'MAIN MENU', 480, 390, 16, '#5d5747');
+      this.plate('restart', 'RESTART ROUND', AXIS, 272, 196, 30, 11);
+      this.link('home', 'MAIN MENU', AXIS, 316, 10, '#5d5747');
     }
   }
 
   private results(options: Parameters<Menus['paint']>[1]) {
     const won = options.scores[0] > options.scores[1];
     lidBox(() => {
-      backdrop();
-      at(300, 250, 0.8, -0.05, () => tinToy(PAINTS.tiger));
-      at(660, 250, 0.8, 0.05, () => tinToy(PAINTS.shark, true));
-      if (won) crown(300, 190, 0.9, 0.25);
+      backdrop(140);
+      rugBand(286, 186);
+      at(196, 350, 0.6, -0.05, () => tinToy(PAINTS.tiger));
+      at(468, 344, 0.5, 0.05, () => tinToy(PAINTS.shark, true));
+      if (won) crown(196, 262, 0.6, 0.25);
     });
-    sheet(480, 342, 400, 244, 0);
-    heading(won ? 'TIG TAKES IT' : 'FIN TAKES IT', 480, 248, 24, won ? '#8f3325' : '#1d4a60');
-    reels(`${options.scores[0]}-${options.scores[1]}`, 318, 40);
-    this.plate('rematch', 'PLAY AGAIN', 480, 390, 240, 44, 20);
-    this.link('home', 'MAIN MENU', 480, 436, 15, '#5d5747');
+    insert(AXIS, 250, 288, 236, 6, 0);
+    heading(won ? 'YOU WIN' : 'YOU LOSE', AXIS, 146, 18, won ? '#e0442a' : '#2f6a86', 250);
+    reels(`${options.scores[0]}-${options.scores[1]}`, 202, 28);
+    this.plate('rematch', 'PLAY AGAIN', AXIS, 254, 200, 34, 14);
+    this.link('portal', 'MORE GAMES', AXIS, 294, 10, '#2f4a5c');
+    this.link('home', 'MAIN MENU', AXIS, 316, 9, '#5d5747');
+    const record = options.profile;
+    const line2 = record.played ? `${record.wins} WON · ${record.losses} LOST` : 'FIRST MATCH';
+    letters(line2, AXIS - lettersWidth(line2, 7.4, { track: 6 }) / 2, 342, 7.4, { col: '#8a7d60', key: null, track: 6, weight: 700 });
   }
-
 }
 
 export { paper };
+void [bevel, crimp, dot, oval, rnd, screen, screw, star, v, wear, gauge, cloud, paper, say];

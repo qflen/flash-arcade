@@ -1,189 +1,417 @@
-import { at, c, clip, crimp, dot, drawOn, ink, layer, path, R, rect, resetSeed, rnd, screen, screw, v, wear } from './art/pen';
-import { backdrop, cloud, logo } from './art/lid';
-import { PAINTS, tinToy, toyBounds, type Paint } from './art/toy';
+import { at, bevel, c, clip, cream, crimp, dot, drawOn, ink, layer, line, path, rect, resetSeed, rnd, screen, screw, shade, star, v, wear } from './art/pen';
+import { badge, cloud, crown, dial, drum, logo } from './art/lid';
+import { PAINTS, tankTop, tinToy, toyBounds, winder, type Paint } from './art/toy';
 import { TOYS } from './store';
-import { ball, ping } from './art/field';
-import { lettersWidth } from './art/letters';
+import { ball, ping, pickup } from './art/field';
+import { letters, lettersWidth } from './art/letters';
 
-export const tiles = [] as const;
+/** The wall shows these at 45-96 px, so every tile is composed at 192 and read at 48. */
+const N = 192;
+const M = 9;
+
+type Tile = { id: string; label: string; params: Record<string, string> };
+
+export const tiles: readonly Tile[] = [
+  { id: 'tig', label: 'Tig, sunset enamel', params: {} },
+  { id: 'fin', label: 'Fin, harbour blue', params: {} },
+  { id: 'brass', label: 'Brass paint', params: {} },
+  { id: 'plum', label: 'Plum paint', params: {} },
+  { id: 'pickle', label: 'Pickle paint', params: {} },
+  { id: 'open-hall', label: 'Open hall arena', params: {} },
+  { id: 'tight-weave', label: 'Tight weave arena', params: {} },
+  { id: 'ricochet', label: 'Ricochet', params: {} },
+  { id: 'party', label: 'Party room code', params: { mode: 'party' } },
+  { id: 'quickplay', label: 'Quickplay search', params: { mode: 'quickplay' } },
+  { id: 'two-keys', label: 'Two on one keyboard', params: {} },
+  { id: 'rivals', label: 'Three rivals', params: { mode: 'solo' } },
+  { id: 'shop', label: 'The toy shop', params: {} },
+  { id: 'spring', label: 'Spring pickup', params: {} },
+  { id: 'oil', label: 'Oil pickup', params: {} },
+  { id: 'winder', label: 'The wind-up key', params: {} },
+  { id: 'lid', label: 'The tin lid', params: {} },
+  { id: 'tape', label: 'Taped corner', params: {} },
+  { id: 'rug', label: 'The rug', params: {} },
+  { id: 'round-three', label: 'Round three', params: {} },
+  { id: 'tallies', label: 'Three wind-ups', params: {} },
+  { id: 'crown', label: 'The tin crown', params: {} },
+  { id: 'skip', label: 'Skip bounce', params: {} },
+  { id: 'stamp', label: 'Pennycoil No.7 stamp', params: {} },
+];
 
 export const controls = { players: ['Tig', 'Fin'], up: 'Drive', down: 'Reverse', move: 'Steer' } as const;
 
-const N = 960;
-const P = 34;
-const S = N - P * 2;
-const KX = S / 870;
-const KY = 1.185;
-const HORIZON = Math.round(P + 432 * KY);
-
-/** The litho landscape, opened out to the square and carried on under the horizon. */
-function landscape() {
-  at(P - 45 * KX, P - 36 * KY, KX, 0, backdrop, KY);
-  rect(P - 4, HORIZON - 6, S + 8, N - P - HORIZON + 6, '#bd7f45');
-  screen(P - 4, HORIZON + 10, S + 8, 44, '#a9683a55', 5);
-  rect(P - 4, HORIZON + 150, S + 8, N - P - HORIZON - 130, '#bb7c42');
-  screen(P - 4, HORIZON + 186, S + 8, 62, '#95562c66', 5);
-  rect(P - 4, HORIZON + 262, S + 8, N - P - HORIZON - 244, '#9d6131');
-  screen(P - 4, HORIZON + 300, S + 8, 40, '#8a532a44', 5);
-  rect(P - 4, HORIZON - 6, S + 8, 3, '#fff3d26b');
-  for (let i = 0; i < 18; i++) {
-    const y = rnd(HORIZON + 6, N - P - 22);
-    at(rnd(P - 12, N - P - 140), y, 1, -0.03, () =>
-      path(`M0 0 l${rnd(70, 210)} -3 L0 ${rnd(2, 6)}Z`, rnd() < 0.5 ? '#ffeecb5e' : '#8a532a3d'),
-    );
-  }
-  for (let i = 0; i < 30; i++) dot(rnd(P, N - P), rnd(HORIZON + 8, N - P - 8), rnd(1, 2.8), '#6f43223a');
-  for (const [x, y, r] of [
-    [112, 826, 15],
-    [74, 878, 8],
-    [884, 700, 9],
-    [852, 876, 21],
-    [898, 840, 10],
+/** A tin plaque in the tile's own colour, with the crimped rim and two screws. */
+function plate(fill: string, accent = '#ffffff22') {
+  rect(0, 0, N, N, fill);
+  rect(-2, -2, N + 4, N + 4, null, 0, '#2a1622', 5);
+  rect(M, M, N - M * 2, N - M * 2, accent, 4);
+  clip(rect(M, M, N - M * 2, N - M * 2, null, 4), () => {
+    draw();
+  });
+  rect(M, M, N - M * 2, N - M * 2, null, 4, '#20161d', 3);
+  bevel(M, M, N - M * 2, N - M * 2, 4, '#ffffff66', '#00000055');
+  crimp(M + 3, N - M - 5, N - M * 2 - 6, 6);
+  for (const [x, y] of [
+    [4.5, 4.5],
+    [N - 4.5, 4.5],
+    [4.5, N - 4.5],
+    [N - 4.5, N - 4.5],
   ])
-    at(x, y + r * 0.5, 1, rnd(-0.2, 0.2), () => {
-      dot(3, 5, r * 1.1, '#5d3a1f2e');
-      dot(0, 0, r, R(-r * 0.3, -r * 0.5, r * 1.5, '#f7e6bb', '#d3a065', '#a06a3a'), '#6d4425', 1.2);
-      dot(-r * 0.3, -r * 0.45, r * 0.3, '#fdf2d4a8');
-    }, 0.72);
-  cloud(52, 250, 0.95);
-  cloud(238, 196, 0.5);
-  cloud(700, 300, 0.62);
-  rect(P - 4, P - 4, S + 8, 236, v(P - 4, P + 232, '#2f6d6a55', '#2f6d6a18', '#2f6d6a00'));
-  screen(P - 4, P - 4, S + 8, 120, '#2f6d6a2e', 4);
-  rect(P - 4, P - 4, S + 8, 170, R(480, 130, 320, '#ffffff26', '#ffffff00', '#ffffff00'));
+    screw(x, y, 3);
+  void accent;
 }
 
-/** A tapered printed streak, so the shell reads as motion rather than a wire. */
-function ribbon(a: [number, number], b: [number, number], wa: number, wb: number, col: string) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-  path(
-    `M${a[0] + nx * wa} ${a[1] + ny * wa}L${b[0] + nx * wb} ${b[1] + ny * wb}L${b[0] - nx * wb} ${b[1] - ny * wb}L${a[0] - nx * wa} ${a[1] - ny * wa}Z`,
-    col,
-  );
+let draw: () => void = () => {};
+const IN = N - M * 2;
+
+function sprite(paint: Paint, rival: boolean, x: number, y: number, w: number, h: number, mirror = 1) {
+  const box = toyBounds(paint, rival);
+  const fit = Math.min(w / box.w, h / box.h);
+  at(x, y, mirror * fit, 0, () => {
+    c.translate(-(box.x + box.w / 2), -(box.y + box.h / 2));
+    tinToy(paint, rival);
+  }, fit);
 }
 
-/** One shell, ricocheting across the plate between the lettering and the toys. */
-function ricochet() {
-  const tail: [number, number] = [-40, 646];
-  const hit: [number, number] = [452, 328];
-  const head: [number, number] = [880, 196];
-  ribbon(tail, hit, 0, 19, '#ffe9ab33');
-  ribbon(hit, head, 16, 4, '#ffe9ab33');
-  ribbon(tail, hit, 0, 10, '#fffcead2');
-  ribbon(hit, head, 8, 2, '#fffcead2');
-  ping(hit[0] + 6, hit[1] - 4, 0.5, 1.35);
-  ball(898, 184, -0.28, false, 44);
+function playScale(paint: Paint, seat: number, x: number, y: number, s: number, a = 0) {
+  at(x, y, s, a, () => tankTop(paint, seat));
 }
 
-/**
- * Puts a toy's drawn bounds exactly inside a box. `face` picks the head that
- * belongs to the character (the sprite's flag, not the paint), and `mirror`
- * turns the whole toy round so the two can face each other.
- */
-function place(paint: Paint, face: boolean, box: [number, number, number, number], mirror = 1) {
-  const [x, y, w, h] = box;
-  const bounds = toyBounds(paint, face);
-  const scale = Math.min(w / bounds.w, h / bounds.h);
-  c.save();
-  c.translate(x + w / 2, y + h / 2);
-  c.scale(mirror * scale, scale);
-  c.translate(-(bounds.x + bounds.w / 2), -(bounds.y + bounds.h / 2));
-  tinToy(paint, face);
-  c.restore();
+/** Cardboard walls seen from above, cropped to fill the tile. */
+function mazeCrop(seed: number, density: number, floor: string, board: string) {
+  resetSeed(seed);
+  rect(M, M, IN, IN, floor);
+  for (let i = 0; i < 7; i++) rect(M, M + i * (IN / 7), IN, IN / 14, i % 2 ? '#ffffff18' : '#0000000c');
+  const cols = 5.5;
+  const pitch = IN / cols;
+  const vertical = [0.6, 1.6, 2.6, 3.6, 4.6];
+  for (const v of vertical) {
+    for (let y = -0.4; y < cols; y += 1) {
+      if (rnd() > density * 0.7) continue;
+      const len = rnd(0.42, 1.1) * pitch;
+      rect(M + v * pitch - 4, M + y * pitch, 8, len, board, 2, ink, 1.6);
+      line(`M${M + v * pitch - 3} ${M + y * pitch + 1} v${len - 2}`, '#ffd9a2', 1.4);
+    }
+  }
+  for (let x = -0.4; x < cols; x += 1) {
+    if (rnd() > density) continue;
+    const len = rnd(0.5, 1.6) * pitch;
+    rect(M + x * pitch, M + rnd(0.4, 3.4) * pitch, len, 8, board, 2, ink, 1.6);
+    line(`M${M + x * pitch + 1} ${M + rnd(0, 0)} v0`, '#ffd9a2', 0);
+  }
 }
 
-/** Lettering on the top plate, centred and never clipped. */
-function title(y: number, h: number) {
-  const room = S - 60;
-  let size = h;
-  const natural = lettersWidth('TIN TUSSLE', size, { track: 14 });
-  if (natural > room) size *= room / natural;
-  const width = lettersWidth('TIN TUSSLE', size, { track: 14 });
-  logo(P + (S - width) / 2, y, size, room);
-}
-
-function face() {
-  rect(P, P, S, S, '#f2e5bd');
-  landscape();
-
-  at(648, 906, 1, 0, () => path('M0 0 L420 -90 L400 -34 L20 30Z', '#4a2c1721'));
-  at(700, 872, 1, -0.12, () => dot(0, 0, 390, '#4a2c1738'), 0.09);
-  at(688, 464, -1.34, -0.13, () => tinToy(PAINTS.tiger), 1.34);
-
-  at(812, 528, 1, 0.02, () => dot(0, 0, 160, '#4a2c1733'), 0.1);
-  at(716, 388, 0.43, 0.02, () => tinToy(PAINTS.shark, true));
-
-  ricochet();
-  title(P + 32, 106);
-
-  screen(P, P, S, S, '#7d5a2a10', 5);
-  for (let i = 0; i < 480; i++)
-    dot(rnd(P, N - P), rnd(P, N - P), rnd(0.4, 1.7), rnd() < 0.5 ? '#fff6d34a' : '#6b4a3338');
-  rect(P, P, S, S, R(480, 470, 640, '#00000000', '#00000000', '#4a2c1747'));
-}
-
-/** The anchor: a square poster of the two toys facing off, nothing cropped. */
 function keyFace() {
-  rect(P, P, S, S, '#f2e5bd');
-  landscape();
-  at(480, 872, 1, 0, () => dot(0, 0, 430, '#4a2c1733'), 0.07);
-  at(300, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
-  at(660, 830, 1, 0, () => dot(0, 0, 210, '#4a2c1733'), 0.12);
-  place(PAINTS[TOYS.tig.paint], TOYS.tig.rival, [P + 4, 436, 404, 392], -1);
-  place(PAINTS[TOYS.fin.paint], TOYS.fin.rival, [N - P - 408, 436, 404, 392]);
-  ribbon([438, 636], [612, 486], 13, 13, '#ffe9ab3d');
-  ribbon([612, 486], [N + 40, 402], 13, 3, '#ffe9ab3d');
-  ribbon([438, 636], [612, 486], 7, 7, '#fffcead9');
-  ribbon([612, 486], [N + 40, 402], 7, 1.6, '#fffcead9');
-  ping(616, 480, 0.4, 1.35);
-  ball(662, 462, -0.16, false, 44);
-  title(96, 104);
-  screen(P, P, S, S, '#7d5a2a0e', 5);
-  for (let i = 0; i < 420; i++)
-    dot(rnd(P, N - P), rnd(P, N - P), rnd(0.4, 1.6), rnd() < 0.5 ? '#fff6d34a' : '#6b4a3338');
-  rect(P, P, S, S, R(480, 470, 640, '#00000000', '#00000000', '#4a2c1747'));
+  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN * 0.5, '#8fd0e4');
+  rect(M, M + IN * 0.5, IN, IN * 0.14, '#8fc45a');
+  rect(M, M + IN * 0.64, IN, IN * 0.36, '#e3a866');
+  rect(M, M + IN * 0.82, IN, IN * 0.18, '#c07d42');
+  cloud(154, 36, 0.3);
+  cloud(52, 46, 0.22);
+  rect(M, M + IN * 0.6, IN, IN * 0.4, '#4a2c1722');
+  sprite(PAINTS[TOYS.tig.paint], TOYS.tig.rival, 74, 122, 104, 82, -1);
+  sprite(PAINTS[TOYS.fin.paint], TOYS.fin.rival, 150, 112, 74, 60);
+  path('M92 140 L112 118 L134 132', null, '#fffce8', 4);
+  ping(112, 118, 0.4, 0.72);
+  rect(M, M, IN, 44, '#f7e6b4');
+  letters('TIN', 18, 14, 26, { col: '#e0442a', key: cream, track: 5, bevel: ['#ffb27a', '#8c1d10'], glow: ['#40192c', 3] });
+  letters('TUSSLE', 18, 38, 16, { col: '#e0442a', key: cream, track: 5, bevel: ['#ffb27a', '#8c1d10'] });
+  line(`M${M} 62 H${N - M}`, '#c9ab7a', 1.6);
 }
 
-function frame(art: () => void) {
-  rect(0, 0, N, N, v(0, N, '#efe7c9', '#c9c2ab', '#8e8a7c', '#e6dcbb', '#8e8a7c', '#c9c2ab', '#f4ecd0'));
-  rect(3, 3, N - 6, N - 6, null, 15, '#6f6a55', 2);
-  rect(8, 8, N - 16, N - 16, null, 13, '#fdf6da', 1.6);
-  clip(rect(P, P, S, S, null, 10), art);
-  rect(P, P, S, S, null, 10, '#f6ecc4', 3.2);
-  rect(P + 3, P + 3, S - 6, S - 6, null, 8, ink, 2.4);
-  clip(rect(P - 8, P - 8, S + 16, S + 16, null, 14), () => {
-    at(0, P - 10, 1, 0, () => crimp(P, 0, S, 9));
-    at(0, N - P + 1, 1, 0, () => crimp(P, 0, S, 9));
-    at(P - 10, P, 1, Math.PI / 2, () => crimp(0, 0, S, 9));
-    at(N - P + 1, P, 1, Math.PI / 2, () => crimp(0, 0, S, 9));
-    wear(P - 12, P - 12, S + 24, 28, 280, '#fffbe8a8', '#2a101410');
-    wear(P - 12, N - P - 10, S + 24, 28, 280, '#fffbe8a8', '#2a101410');
-    wear(P - 14, P + 4, 26, S - 8, 240, '#fffbe8a8', '#2a101410');
-    wear(N - P - 12, P + 4, 26, S - 8, 240, '#fffbe8a8', '#2a101410');
+function portrait(paint: Paint, rival: boolean, back: string, edge: string, mirror = 1, lift = 1) {
+  resetSeed(2211);
+  rect(M, M, IN, IN, back);
+  screen(M, M, IN, IN * 0.4, edge, 3);
+  rect(M, M + IN * 0.7, IN, IN * 0.3, edge);
+  dot(96, 150, 54, `${edge}aa`, null, 0);
+  sprite(paint, rival, 96, 108 * lift, 156, 120, mirror);
+}
+
+function corridor(narrow: boolean) {
+  resetSeed(7741);
+  rect(M, M, IN, IN, '#efe0ae');
+  for (let i = 0; i < 7; i++) rect(M, M + i * (IN / 7), IN, IN / 14, i % 2 ? '#ffffff18' : '#0000000c');
+  const p = IN / 5;
+  const walls: [number, number, number, number][] = narrow
+    ? [[0, 0, 4.4, 0], [1.4, 0, 1.4, 3], [3.4, 0.6, 3.4, 4.4], [1.4, 3.2, 4.4, 3.2], [0, 2.2, 1.6, 2.2], [2.6, 1.4, 1.4, 1.4]]
+    : [[0, 0, 4.6, 0], [0, 1.6, 3.2, 1.6], [3.4, 1.6, 3.4, 4.6], [0, 3.4, 2.2, 3.4], [2.4, 3.4, 2.4, 1.6]];
+  for (const [x, y, u, z] of walls) {
+    const left = M + x * p;
+    const top = M + y * p;
+    rect(left - 4, top - 4, u === x ? 8 : (u - x) * p + 8, z === y ? 8 : (z - y) * p + 8, '#c07d42', 2, ink, 1.6);
+    rect(left - 4, top - 4, u === x ? 8 : (u - x) * p + 8, z === y ? 8 : (z - y) * p + 8, '#e3a866', 2);
+    line(`M${left - 4} ${top - 4} h${(u - x) * p + 8}`, '#ffd9a2', 1.6);
+  }
+  playScale(PAINTS.tiger, 0, M + p * 1.2, M + p * 1.3, 1.15, 0.6);
+  playScale(PAINTS.shark, 1, M + p * 3.9, M + p * 3.6, 1.15, 3.4);
+  ball(M + p * 2.5, M + p * 2.4, 0.5, false, 26);
+}
+
+function party() {
+  rect(M, M, IN, IN, '#1d5a72');
+  screen(M, M, IN, IN, '#ffffff12', 4);
+  rect(M, M, IN, IN, null, 0, '#123a4c', 2);
+  const label = 'ROOM';
+  letters(label, N / 2 - lettersWidth(label, 9, { track: 10 }) / 2, 26, 9, { col: cream, key: null, track: 10, weight: 700 });
+  at(N / 2, 88, 1, 0, () => {
+    rect(-62, -22, 124, 44, '#d8c49a', 5, ink, 2.2);
+    Array.from('K7P4').forEach((ch, i) => drum(ch, -46 + i * 31, 0, 28, 36));
+  });
+  const note = 'COPY LINK';
+  letters(note, N / 2 - lettersWidth(note, 8, { track: 5 }) / 2, 130, 8, { col: '#f7e2ad', key: null, track: 5, weight: 700 });
+  playScale(PAINTS.tiger, 0, 46, 158, 1.1, 0.1);
+}
+
+function search() {
+  rect(M, M, IN, IN, '#8f4a22');
+  screen(M, M, IN, IN, '#00000022', 4);
+  at(N / 2, 78, 1, 0, () => {
+    path('M-58 4 Q0 -40 58 4 L46 32 H-46Z', '#d9c8a2', ink, 2.2);
+    for (let i = -5; i <= 5; i++)
+      at(0, 84, 1, i * 0.07, () => rect(-0.8, -100, i % 2 ? 1.6 : 2.6, i % 2 ? 7 : 11, cream, 0));
+    at(0, 26, 1, 1.05, () => path('M-2 4 L0 -42 L2 4Z', '#c2261c', '#6a161b', 1.2));
+    letters('0:24', -lettersWidth('0:24', 18) / 2, 4, 18, { col: '#1d4a5c', key: '#fdf2cf', weight: 700, track: 3 });
+  });
+  playScale(PAINTS.shark, 1, 142, 152, 1.05, 3.6);
+}
+
+function twoKeys() {
+  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN * 0.42, '#8fc45a');
+  rect(M, M + IN * 0.42, IN, IN * 0.58, '#d9784a');
+  playScale(PAINTS.tiger, 0, 74, 112, 1.6, 1.6);
+  playScale(PAINTS.shark, 1, 120, 112, 1.6, 4.7);
+  rect(M + 8, N - M - 26, IN - 16, 18, '#241d1c', 4, ink, 2);
+  for (const [i] of ['W', 'A', 'S', 'D'].entries()) rect(M + 18 + i * 16, N - M - 22, 13, 10, '#5d5a52', 2, ink, 1.2);
+  for (const [i, k] of ['<', '>'].entries()) {
+    rect(N - M - 60 + i * 16, N - M - 22, 13, 10, '#5d5a52', 2, ink, 1.2);
+    letters(k, N - M - 57 + i * 16, N - M - 20, 6, { col: cream, key: null, track: 0, weight: 700 });
+  }
+}
+
+function rivals() {
+  rect(M, M, IN, IN, '#d9452c');
+  screen(M, M, IN, IN * 0.4, '#00000018', 4);
+  for (const [i, s] of [1.05, 0.9, 0.76].entries())
+    playScale(PAINTS.tin, 1, 96, 62 + i * 40, s, 3.14);
+  for (let i = 0; i < 3; i++) star(56 + i * 40, 168, 9, i < 2 ? '#ffe15a' : '#b5805e', ink, 1.6);
+}
+
+function shopShelf() {
+  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M + 118, IN, 16, '#c08b4e', 2);
+  rect(M, M + 134, IN, IN - 152, '#8f5a30');
+  for (const [i, skin] of ['tiger', 'shark', 'brass'].entries()) {
+    const paint = PAINTS[skin];
+    rect(28 + i * 46, 44, 38, 74, '#fff2c8', 3, ink, 1.6);
+    sprite(paint, skin === 'shark', 47 + i * 46, 82, 30, 26);
+    rect(30 + i * 46, 106, 34, 8, paint.ink[2], 1, ink, 1);
+  }
+  const tag = 'TOY SHOP';
+  letters(tag, N / 2 - lettersWidth(tag, 10, { track: 6 }) / 2, 18, 10, { col: '#c0331c', key: null, track: 6, weight: 700 });
+}
+
+function pickupTile(kind: 'spring' | 'oil', back: string) {
+  rect(M, M, IN, IN, back);
+  rect(M, M, IN, IN * 0.42, '#ffffff1a');
+  dot(96, 96, 56, null, '#ffffff44', 2);
+  at(96, 100, 4.2, kind === 'oil' ? -0.12 : 0.14, () => pickup(0, 0, kind, 0));
+}
+
+function winderTile() {
+  rect(M, M, IN, IN, '#c0331c');
+  screen(M, M, IN, IN, '#00000018', 4);
+  at(96, 150, 2.6, 0.1, () => winder(0, 0, 1, 0));
+  dot(96, 60, 30, '#c0331c', null, 0);
+}
+
+function lidTile() {
+  rect(M, M, IN, IN, '#c0331c');
+  rect(M + 10, M + 10, IN - 20, IN - 20, v(M + 10, N - M - 10, '#e8563a', '#a92414'), 4);
+  rect(M + 18, M + 18, IN - 36, IN - 36, '#f4e6bb', 3, ink, 2);
+  clip(rect(M + 18, M + 18, IN - 36, IN - 36, null, 3), () => {
+    rect(M + 18, M + 18, IN - 36, IN * 0.3, '#8fd0e4');
+    rect(M + 18, M + 18 + IN * 0.3, IN - 36, IN * 0.24, '#8fc45a');
+    rect(M + 18, M + 18 + IN * 0.54, IN - 36, IN * 0.46, '#e3a866');
+    cloud(66, 48, 0.24);
+    sprite(PAINTS.tiger, false, 96, 122, 96, 62, 1);
+    letters('TIN', 30, 30, 15, { col: '#e0442a', key: cream, track: 4, bevel: ['#ffb27a', '#8c1d10'] });
   });
   for (const [x, y] of [
-    [P / 2 + 3, P / 2 + 3],
-    [N - P / 2 - 3, P / 2 + 3],
-    [P / 2 + 3, N - P / 2 - 3],
-    [N - P / 2 - 3, N - P / 2 - 3],
+    [M + 2, M + 2],
+    [N - M - 2, M + 2],
+    [M + 2, N - M - 2],
+    [N - M - 2, N - M - 2],
   ])
-    screw(x, y, 7);
+    screw(x, y, 3.5);
 }
 
+function tapeTile() {
+  rect(M, M, IN, IN, '#d99a5c');
+  resetSeed(551);
+  for (let i = 0; i < 10; i++) line(`M${M} ${58 + i * 9} h${IN}`, i % 2 ? '#c07d42' : '#e8b278', 2);
+  rect(M, 82, IN, 26, '#c07d42', 2, ink, 2);
+  line(`M${M + 2} 88 H${N - M - 2}`, '#ffd9a2', 2.6);
+  for (const [x, y] of [
+    [78, 95],
+    [116, 95],
+  ])
+    at(x, y, 2.2, -0.24, () => {
+      rect(-13, -10, 26, 20, '#ffe9a8', 0, '#c49a52', 1.2);
+      line('M-8 -5 L4 -5', '#fffbe0', 1.6);
+      path('M9 -10 L9 10 L4 10 L4 -10Z', '#f0d489');
+    });
+  playScale(PAINTS.tiger, 0, 66, 152, 1.35, 1.6);
+  playScale(PAINTS.shark, 1, 134, 152, 1.35, 4.6);
+}
+
+function rugTile() {
+  rect(M, M, IN, IN, '#efe0ae');
+  for (let i = 0; i < 8; i++) rect(M, M + i * (IN / 8), IN, IN / 16, i % 2 ? '#e6d4a0' : '#f4e6bb');
+  rect(M, M, IN, IN, null, 0, '#cbb083', 3);
+  dot(60, 128, 22, '#6fc0b0', ink, 1.6);
+  dot(112, 108, 14, '#d2664a', ink, 1.6);
+  at(140, 60, 0.66, 0.3, () => {
+    rect(-7, 0, 14, 60, '#f2733c', 3, ink, 1.6);
+    path('M-6 2 L-3 -12 Q0 -15 3 -12 L6 2Z', '#e8d9a8', ink, 1.4);
+  });
+  playScale(PAINTS.tiger, 0, 66, 62, 1.25, 4.4);
+}
+
+function roundTile() {
+  rect(M, M, IN, IN, '#1d4a5c');
+  screen(M, M, IN, IN, '#ffffff12', 4);
+  rect(M + 10, 70, IN - 20, 46, '#f9ecc4', 4, ink, 2.4);
+  const tag = 'ROUND 3';
+  letters(tag, N / 2 - lettersWidth(tag, 15, { track: 5 }) / 2, 80, 15, { col: '#c0331c', key: null, track: 5, weight: 700 });
+  letters('2  1', N / 2 - lettersWidth('2  1', 22, { track: 6 }) / 2, 132, 22, { col: cream, key: null, track: 6, weight: 700 });
+  void tag;
+}
+
+function tallyTile() {
+  rect(M, M, IN, IN, '#b8801f');
+  for (let i = 0; i < 3; i++)
+    at(56 + i * 40, 96, 2.6, 0.06, () => {
+      dot(0, -3.6, 3, '#f7c85a', '#8a5214', 1.1);
+      rect(-1, -1.4, 2, 6.4, '#f7c85a', 0, '#8a5214', 0.9);
+      rect(-4.4, 4, 8.8, 1.8, '#f7c85a', 0, '#8a5214', 0.9);
+    });
+}
+
+function crownTile() {
+  rect(M, M, IN, IN, '#8fc45a');
+  rect(M, M, IN, IN * 0.42, '#5bb6d2');
+  cloud(64, 42, 0.3);
+  crown(96, 104, 2.4, 0.2);
+  playScale(PAINTS.tiger, 0, 96, 152, 1.1, 0);
+}
+
+function skipTile() {
+  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN * 0.54, '#8fd0e4');
+  resetSeed(91);
+  path('M20 150 L76 108 L134 132 L172 96', null, '#fffce8', 5);
+  for (let i = 0; i < 5; i++) dot(52 + i * 22, 132 - i * 6, 3.4, '#f04a2c');
+  ping(134, 130, 0, 1.1);
+  ball(168, 98, -0.5, false, 22);
+  playScale(PAINTS.shark, 1, 44, 122, 1.2, 1.4);
+}
+
+function stampTile() {
+  rect(M, M, IN, IN, '#f2e3b8');
+  screen(M, M, IN, IN, '#c0a87755', 3);
+  at(96, 96, 1.9, -0.04, () => badge(0, 0, 1));
+  const tag = 'TIN SMITHS · 1954';
+  letters(tag, N / 2 - lettersWidth(tag, 7, { track: 5 }) / 2, 148, 7, { col: '#8a6b44', key: null, track: 5, weight: 700 });
+}
+
+function scene(id: string): () => void {
+  switch (id) {
+    case 'main': return keyFace;
+    case 'tig': return () => portrait(PAINTS.tiger, false, '#e0442a', '#a92414', 1, 1.12);
+    case 'fin': return () => {
+      rect(M, M, IN, IN, '#1d6d86');
+      rect(M, M + IN * 0.62, IN, IN * 0.38, '#123a4c');
+      for (let i = 0; i < 4; i++) dot(M + 20 + i * 46, M + IN * 0.8, 3, '#ffffff33');
+      sprite(PAINTS.shark, true, 96, 84, 148, 112, 1);
+      ball(150, 46, -0.4, true, 28);
+      path('M132 60 L166 52', null, '#fffce8', 3);
+    };
+    case 'brass': return () => {
+      rect(M, M, IN, IN, '#b8801f');
+      screen(M, M, IN, IN * 0.4, '#7a5210', 3);
+      sprite(PAINTS.brass, true, 92, 104, 132, 104, -1);
+      dot(48, 44, 24, null, '#ffe9a0', 2.4);
+    };
+    case 'plum': return () => {
+      rect(M, M, IN, IN, '#a8387a');
+      for (let i = 0; i < 6; i++) rect(M, M + i * 22, IN, 11, i % 2 ? '#932f6b' : '#b44285');
+      playScale(PAINTS.plum, 0, 96, 96, 2.5, 2.4);
+    };
+    case 'pickle': return () => {
+      rect(M, M, IN, IN, '#5b8a30');
+      rect(M, M, IN, IN * 0.34, '#37501d');
+      pickup(150, 56, 'spring', 0);
+      sprite(PAINTS.moss, false, 86, 118, 124, 98, 1);
+    };
+    case 'open-hall': return () => {
+      mazeCrop(31, 0.42, '#efe0ae', '#c07d42');
+      playScale(PAINTS.tiger, 0, 60, 78, 1.2, 0.4);
+      playScale(PAINTS.shark, 1, 138, 132, 1.2, 3.6);
+      ball(104, 108, 0.9, false, 22);
+    };
+    case 'tight-weave': return () => corridor(true);
+    case 'ricochet': return () => {
+      corridor(false);
+      ping(112, 96, 0.2, 1.5);
+      ball(90, 128, 0.9, true, 26);
+    };
+    case 'party': return party;
+    case 'quickplay': return search;
+    case 'two-keys': return twoKeys;
+    case 'rivals': return rivals;
+    case 'shop': return shopShelf;
+    case 'spring': return () => pickupTile('spring', '#2f7a4a');
+    case 'oil': return () => pickupTile('oil', '#8a6a1f');
+    case 'winder': return winderTile;
+    case 'lid': return lidTile;
+    case 'tape': return tapeTile;
+    case 'rug': return rugTile;
+    case 'round-three': return roundTile;
+    case 'tallies': return tallyTile;
+    case 'crown': return crownTile;
+    case 'skip': return skipTile;
+    case 'stamp': return stampTile;
+    default: return keyFace;
+  }
+}
+
+const cache = new Map<string, HTMLCanvasElement>();
+
 export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
-  const image = layer(N, N, () =>
-    drawOn(c, () => {
-      resetSeed(id === 'main' ? 4471 : 7281);
-      frame(id === 'main' ? keyFace : face);
-    }),
-  );
+  let image = cache.get(id);
+  if (!image) {
+    const body = scene(id);
+    image = layer(N, N, () =>
+      drawOn(c, () => {
+        resetSeed(id === 'main' ? 4471 : 7281);
+        draw = body;
+        plate(id === 'main' ? '#f4e6bb' : '#f4e6bb');
+      }),
+    );
+    cache.set(id, image);
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, size, size);
   ctx.restore();
+  void logo;
+  void dial;
+  void star;
+  void shade;
+  void wear;
+  void v;
 }
