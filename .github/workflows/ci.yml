@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    branches: [v2]
   workflow_dispatch:
 
 concurrency:
@@ -28,27 +29,17 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Unit tests
+        run: npm run test:unit
+
       - name: Build
         run: npm run build
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Render thumbnails from each game's title screen
-        run: npm run thumbnails
-
-      - name: Playwright
+      - name: Playwright with local Workers and Durable Objects
         run: npm test
-
-      - name: Upload screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: screenshots
-          path: |
-            screenshots/
-            dist/assets/thumbs/
-          if-no-files-found: warn
 
       - name: Upload Playwright report
         if: ${{ failure() }}

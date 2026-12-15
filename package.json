@@ -3,24 +3,28 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Original Flash-era browser games, built by parallel Capy agents",
+  "description": "Original two-player browser games",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "generate": "node tools/generate.ts",
+    "worker": "npm run generate && wrangler dev --local --config server/wrangler.jsonc --ip 127.0.0.1 --port 8787",
+    "build": "npm run generate && vite build && wrangler deploy --dry-run --config server/wrangler.jsonc",
     "preview": "vite preview --port 4173 --strictPort",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm run generate && tsc && tsc -p server",
+    "test:unit": "node --test \"tests/**/*.test.ts\"",
     "test": "playwright test",
     "test:install": "playwright install --with-deps chromium",
-    "check": "npm run typecheck && npm run build && npm run thumbnails && npm test",
-    "thumbnails": "node portal/thumbnails-cli.mjs"
+    "check": "npm run typecheck && npm run test:unit && npm run build && npm test"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   }
 }
