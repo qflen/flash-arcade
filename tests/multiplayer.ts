@@ -151,14 +151,20 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
 
         if (mode === 'party') {
           const result = await play(p1, p2);
+          const drawn = await Promise.all(pages.map(async page => (await read(page)).frames));
           await Promise.all(pages.map(startFrames));
           await delay(fpsWindow);
           const sample = await Promise.all(pages.map(readFrames));
+          const painted = await Promise.all(pages.map(async page => (await read(page)).frames));
           const fps = sample.map(s => Math.round(s.fps * 10) / 10);
           const worst = sample.map(s => s.worstFps && Math.round(s.worstFps * 10) / 10);
-          console.log(`fps ${slug} ${JSON.stringify({ fps, worst250: worst, frames: sample.map(s => s.frames) })}`);
+          const renders = painted.map((frames, i) => frames - drawn[i]);
+          console.log(`fps ${slug} ${JSON.stringify({ fps, worst250: worst, frames: sample.map(s => s.frames), renders })}`);
           await info.attach('fps-4x', { body: JSON.stringify(sample), contentType: 'application/json' });
           expect(Math.min(...fps)).toBeGreaterThan(55);
+          // The cadence above is the browser's, so it survives a game that stops
+          // drawing: require a gameplay render behind close to every presented frame.
+          expect(Math.min(...renders.map((renders, i) => renders / sample[i].frames))).toBeGreaterThan(0.8);
           await info.attach('gameplay', { body: await p1.screenshot(), contentType: 'image/png' });
           await finish?.(p1, p2);
           await Promise.all(pages.map(page => status(page, { phase: 'finished', result }, roundTimeout)));
