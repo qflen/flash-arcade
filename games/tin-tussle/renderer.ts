@@ -57,6 +57,8 @@ export class Field {
     const wobble = this.shake > 0.4 ? (Math.random() - 0.5) * this.shake : 0;
     const limit = quality === 2 ? 26 : quality === 1 ? 12 : 4;
 
+    // every match frame replaces the whole stage, so nothing from a menu or a pause overlay survives
+    rect(0, 0, 640, 480, '#e8d3a2');
     fieldFrame();
     c.save();
     c.beginPath();

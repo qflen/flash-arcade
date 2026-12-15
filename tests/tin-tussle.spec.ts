@@ -260,3 +260,32 @@ test('the blue toy stays readable against the walls and the rug', async ({ page 
   expect(solid / sorted.length).toBeGreaterThan(0.8);
   expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThan(20);
 });
+
+test('the arena holds 55 fps with the CPU slowed four times', { tag: '@perf' }, async ({ page }, info) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.goto(url + '?mode=solo');
+  await click(page, 'normal');
+  await expect.poll(async () => (await read(page)).screen, { timeout: 20_000 }).toBe('match');
+  await page.keyboard.down('w');
+  await page.keyboard.down(' ');
+  await page.waitForFunction((selector) => document.querySelector<HTMLCanvasElement & { tint: { frames: number } }>(selector)!.tint.frames > 40, stage);
+  const measure = () =>
+    page.evaluate(async (selector) => {
+      const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      const tint = () => document.querySelector<HTMLCanvasElement & { tint: { frames: number } }>(selector)!.tint.frames;
+      const first = await frame();
+      const before = tint();
+      let last = first;
+      for (let i = 0; i < 180; i++) last = await frame();
+      return ((tint() - before) * 1000) / (last - first);
+    }, stage);
+  const four = await measure();
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  const six = await measure();
+  await page.keyboard.up('w');
+  await page.keyboard.up(' ');
+  await info.attach('fps', { body: JSON.stringify({ four, six }), contentType: 'application/json' });
+  expect(four).toBeGreaterThan(55);
+  expect(six).toBeGreaterThan(40);
+});

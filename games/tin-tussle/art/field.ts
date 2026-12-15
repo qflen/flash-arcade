@@ -113,7 +113,8 @@ export function arena(seed: number, walls: Wall[]) {
     c.save();
     c.translate(PAD, PAD);
     c.scale(VIEW.s, VIEW.s);
-    c.translate(-41, -65);
+    // the image's top-left pixel is world (48 - PAD/s, 72 - PAD/s), which is where the renderer draws it
+    c.translate(-48, -72);
     resetSeed(seed ^ 0x51ed);
     rect(30, 54, 900, 540, '#8fb3a8');
     for (let i = 0; i < 9; i++) rect(30, 54 + i * 60, 900, 30, i % 2 ? '#84a89d' : '#9cbfb2');

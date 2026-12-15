@@ -47,6 +47,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let highlighted: Action | null = null;
   let dirty = true;
   let frames = 0;
+  let draws = 0;
   let copyUntil = 0;
   let elapsed = 0;
   let searchStart = 0;
@@ -117,7 +118,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
 
   if (import.meta.env.MODE === 'e2e') {
     Object.defineProperty(canvas, 'tint', {
-      get: () => ({ status, state, phases, frames, screen, mode, difficulty, targets, quality: grade, music: sound.music, muted: sound.muted, loading: step / boot.length }),
+      get: () => ({ status, state, phases, frames, draws, screen, mode, difficulty, targets, quality: grade, music: sound.music, muted: sound.muted, loading: step / boot.length }),
     });
   }
   canvas.tabIndex = 0;
@@ -501,7 +502,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     if (playing || dirty) {
       drawOn(ctx, () => {
         if ((playing || screen === 'pause') && state) {
-          field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), skins());
+          field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), skins(), grade);
           const hud = footer(mode === 'two', sound.muted, grade);
           if (playing) {
             frames++;
@@ -529,6 +530,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
           canvas.setAttribute('aria-label', `${game.title}: ${screen}. ${targets.map((t) => t.label).join(', ')}`);
         }
         dirty = false;
+        draws++;
       });
     }
     if (mode === 'online' && !practice && screen === 'match') {
