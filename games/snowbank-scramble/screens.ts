@@ -3,15 +3,17 @@ import { A,B,C,D,H,I,L,O,P,S,T,U,Y,at,e,g,gleam,layer,line,mark,r,rng } from './
 import { emblem, gold, ice, text, word } from './art/letters';
 import { edgeGarden, garden, snow, sprout } from './art/garden';
 import { mole, sound } from './art/portraits';
-import { letter, mailbird, paid, star } from './art/post';
+import { letter, mailbird, paid, stamp, star } from './art/post';
+import { lock, mapTitle, plotMap, stake, stakeStars } from './art/map';
+import { worlds } from './sim/plots';
 import { plotNumber, time } from './board';
 import { rank, type State } from './sim/index';
 import { plots } from './sim/plots';
 
-export type Screen = 'splash'|'title'|'online'|'help'|'plots'|'waiting'|'lobby'|'play'|'pause'|'results';
+export type Screen = 'splash'|'title'|'online'|'help'|'map'|'waiting'|'lobby'|'play'|'pause'|'results';
 export type Mode = 'solo'|'two'|'online'|'practice';
 export type Action = 'home'|'online'|'solo'|'two'|'portal'|'help'|'party'|'quickplay'|'copy'|'practice'|
-  'pause'|'resume'|'rematch'|'forfeit'|'leave'|'sound'|'plots'|'next'|number;
+  'pause'|'resume'|'rematch'|'forfeit'|'leave'|'sound'|'map'|'next'|number;
 export interface Target { action: Action; label: string; x: number; y: number; w: number; h: number }
 export interface View {
   screen: Screen;
@@ -22,6 +24,9 @@ export interface View {
   elapsed: number;
   copied: boolean;
   best: number[];
+  cursor: number;
+  coach: number;
+  unlocked: boolean[];
 }
 
 function linkText(link:string) {
@@ -65,8 +70,6 @@ function illustration() {
   for(const x of [8,88,308,382]) snow(x,277,48);
   edgeGarden();
 }
-
-const ink=['#145469','#145469','#168186','#168186','#168186','#1d9a90','#1d9a90'];
 
 export class Screens {
   private poster?: HTMLCanvasElement;
@@ -115,7 +118,7 @@ export class Screens {
       choice('resume','RESUME',102);
       choice('sound',v.muted?'SOUND OFF':'SOUND ON',132);
       if(mode==='online')choice('forfeit','FORFEIT',162);
-      else if(mode!=='practice')choice('plots','PLOTS',162);
+      else if(mode!=='practice')choice('map','MAP',162);
       choice('leave',mode==='online'?'LEAVE':'MAIN MENU',192);
       word('MOVE - WASD / ARROWS',200,234,1,L,1,1);
       word('SNOW - SPACE / ENTER',200,249,1,L,1,1);
@@ -131,29 +134,31 @@ export class Screens {
       g.drawImage(this.sheet,0,0);
       if(screen==='help'){
         title('HOW TO PLAY');
-        body('PURL - WASD AND SPACE',100,T);
-        body('RUSK - ARROWS AND ENTER',114,T);
-        body('WALK OVER BULBS AND ACORNS TO DIG.',137);
-        body('FACE A GAP TO RAISE A SNOWBANK.',151);
-        body('FACE SNOW TO BREAK THE WHOLE ROW.',165);
-        body('TRAP CRABS. BEETLES SMASH THROUGH!',183,U);
-        body('THREE HEARTS BETWEEN YOU.',197,U);
+        body('PURL - WASD AND SPACE',94,T);
+        body('RUSK - ARROWS AND ENTER',108,T);
+        body('WALK OVER BULBS TO DIG THEM UP.',130);
+        body('FACE A GAP TO RAISE A SNOWBANK.',144);
+        body('FACE SNOW TO BREAK THE WHOLE ROW.',158);
+        body('CRABS CHASE. BEETLES SMASH BANKS.',178,U);
+        body('DIGGERS BURROW UNDER THE SNOW.',192,U);
         choice('home','BACK',244);
-      }else if(screen==='plots'){
-        word('PICK A PLOT',200,50,2,gold,2,1);
-        plots.forEach((plot,i)=>{
-          const y=90+i*27, on=targets.length===Math.max(0,focus);
-          const card=`${plotNumber(i)} ${plot.name.toUpperCase()}`;
-          text(card,88,y,2,on?gold:ink,2,1,3);
-          if(on)sprout(68,y+14);
-          for(let j=0;j<3;j++)at(284+j*15,y+7,()=>star(0,0,j<v.best[i]),false,0.45);
-          targets.push({action:i,label:card,x:186,y:y+13,w:212,h:26});
+      }else if(screen==='map'){
+        const world=plots[v.cursor].world;
+        plotMap(v.cursor,v.unlocked,v.best);
+        mapTitle(v.cursor,v.best,world);
+        plots.forEach((_,i)=>{
+          const {x,y}=stake(i);
+          targets.push({action:i,label:`Plot ${i+1}`,x,y:y+1,w:26,h:26});
         });
-        word(mode==='online'?'YOUR PARTNER PICKS.':'WALK TO DIG.',200,240,1,C,1,1);
-        word('SPACE / ENTER FOR SNOW.',200,253,1,C,1,1);
-        if(mode==='online')choice('leave','LEAVE',276,1);
-        else home();
-            }else if(screen==='waiting'){
+        stakeStars(v.cursor,v.best);
+        word(worlds[world].blurb.toUpperCase(),200,266,1,C,1,1);
+        const spot=v.cursor, open=v.unlocked[spot];
+        r(0,276,400,24,I);r(0,276,400,1,U);
+        text(`${plotNumber(spot)} ${plots[spot].name.toUpperCase()}`,12,281,1,open?Y:U,1,1);
+        word(`PAR ${time(plots[spot].par)}`,300,281,1,open?C:U,1,1);
+        if(!open)lock(238,287);
+        choice('home','BACK',290,1,368);
+      }else if(screen==='waiting'){
         title('GET READY');
         body('YOUR PARTNER IS PICKING A PLOT.',126);
         body('WASD OR ARROWS TO MOVE',163,U);
@@ -196,6 +201,7 @@ export class Screens {
         const grade=win?rank(s):0;
         star(155,123,grade>=1);star(200,116,grade>=2);star(245,123,grade===3);
         body(`PLOT ${plotNumber(s.level)}   TIME ${time(Math.floor(s.tick/10))}`,151,U);
+        stamp(win?grade:0,306,124);
         if(mode==='online'){
           body(status.voted?'WAITING FOR YOUR PARTNER...':status.opponentVoted?'YOUR PARTNER WANTS A REMATCH!':'PLAY ANOTHER ROUND?',174);
           body('SWAP MOLES FOR THE NEXT ROUND.',190,T);
@@ -206,7 +212,7 @@ export class Screens {
           body(`AND A TIME OF ${time(plots[s.level].par)} OR LESS.`,190);
           if(win && s.level+1<plots.length)choice('next','NEXT PLOT',244);
           else choice('rematch','RETRY',244);
-          choice('plots','PLOTS',276,1,159);
+          choice('map','MAP',276,1,159);
           choice('home','MENU',276,1,241);
         }
       }else{

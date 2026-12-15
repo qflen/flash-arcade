@@ -1,9 +1,10 @@
 import type { Mount, Launch } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
-import sim, { DIG, DOWN, LEFT, RIGHT, SELECT, UP, rank, start, type State } from './sim/index';
+import sim, { DIG, DOWN, LEFT, READY, RIGHT, SELECT, UP, rank, start, type State } from './sim/index';
 import { plots } from './sim/plots';
 import { Screens, type Action, type Mode, type Screen, type Target } from './screens';
-import { layer, paint } from './art/pen';
+import { I, L, U, C, layer, paint, r } from './art/pen';
+import { word } from './art/letters';
 import { Board } from './board';
 import { Sound } from './sound';
 
@@ -34,8 +35,14 @@ export const mount: Mount = (canvas, game, launch) => {
   let targets:Target[]=[], focus=-1, dirty=true;
   let frames=0, elapsed=0, search=0, copyUntil=0, last=performance.now();
   let played:number|undefined;
+  let announced=-1,announcedAt=0;
   let queued=false;
+  let cursor=0;
+  let coach=localStorage.getItem('snowbank-coach')?9:0;
+  let walls=0;
   let best=loadStars();
+  const unlocked=(i:number)=>i===0||best[i-1]>0;
+  const firstOpen=()=>{const i=plots.findIndex((_,n)=>!best[n]&&unlocked(n));return i<0?0:i};
   const splash=last;
   if(import.meta.env.MODE==='e2e')Object.defineProperty(window,'snow',{
     get:()=>({screen,mode,status,state,targets,frames,phases,best,trail}),
@@ -62,6 +69,7 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function close(){
     played=undefined;
+    announced=-1;
     const old=session;
     session=undefined;
     old?.close();
@@ -83,6 +91,7 @@ export const mount: Mount = (canvas, game, launch) => {
   function begin(s:State){
     state=s;
     played=s.level;
+    walls=0;
     board=new Board(s);
     show('play');
   }
@@ -90,16 +99,24 @@ export const mount: Mount = (canvas, game, launch) => {
     if(mode!=='practice')close();
     begin(start(level,mode!=='two'));
   }
+  function announce(){
+    if(mode!=='online')return;
+    const far=firstOpen(),now=performance.now();
+    if(far===announced&&now-announcedAt<400)return;
+    announced=far;announcedAt=now;
+    session?.input(READY+far);
+  }
   function sync(s:State){
     state=s;
     if(s.chooser!==-1){
+      if(s.chooser!==status.seat||played===undefined)announce();
       if(played!==undefined){
         if(s.chooser===status.seat)session?.input(SELECT+played);
         return;
       }
-      const setup=s.chooser===status.seat?'plots':'waiting';
+      const setup=s.chooser===status.seat?'map':'waiting';
       if(screen!==setup)show(setup);
-    }else if(!board||screen==='plots'||screen==='waiting')begin(s);
+    }else if(!board||screen==='map'||screen==='waiting')begin(s);
   }
   function online(request:Launch){
     close();
@@ -142,17 +159,18 @@ export const mount: Mount = (canvas, game, launch) => {
     sound.unlock();
     if(action!=='sound')sound.click();
     if(typeof action==='number'){
+      if(!unlocked(action)){sound.deny();return}
       if(mode==='online')session?.input(SELECT+action);
       else local(action);
       return;
     }
     switch(action){
       case 'home':case 'leave':close();show('title');break;
-      case 'online':case 'help':case 'plots':case 'pause': show(action);break;
-      case 'solo':case 'two':close();mode=action;show('plots');break;
+      case 'online':case 'help':case 'map':case 'pause': show(action);break;
+      case 'solo':case 'two':close();mode=action;cursor=firstOpen();show('map');break;
       case 'party':case 'quickplay':online({mode:action});break;
       case 'practice':mode='practice';local(0);break;
-      case 'next':local(state!.level+1);break;
+      case 'next':if(state&&unlocked(state.level+1))local(state.level+1);break;
       case 'resume':show('play');break;
       case 'copy':void copy();break;
       case 'forfeit':session?.forfeit();break;
@@ -161,7 +179,7 @@ export const mount: Mount = (canvas, game, launch) => {
         else local(state!.level);
         break;
       case 'portal':location.assign(import.meta.env.BASE_URL);break;
-      case 'sound':sound.muted=!sound.muted;sound.unlock();sound.click();dirty=true;break;
+      case 'sound':sound.toggle();sound.click();dirty=true;break;
     }
   }
   function mask(second=false){
@@ -208,6 +226,12 @@ export const mount: Mount = (canvas, game, launch) => {
       else if(code==='Escape')activate('home');
       return;
     }
+    if(screen==='map'&&keys[code]&&keys[code]!==DIG){
+      const step=keys[code]===LEFT?-1:keys[code]===RIGHT?1:keys[code]===UP?-8:8;
+      const next=cursor+step;
+      if(next>=0&&next<plots.length)cursor=next;
+      focus=-1;dirty=true;input();return;
+    }
     if(screen==='play'){
       down.add(code);
       grace.set(code,performance.now()+130);
@@ -217,6 +241,7 @@ export const mount: Mount = (canvas, game, launch) => {
       focus=(Math.max(0,focus)+delta+targets.length)%targets.length;
       dirty=true;
     }else if(code==='Space'||code==='Enter'){
+      if(screen==='map'){activate(cursor);return}
       const target=targets[Math.max(focus,0)];
       if(target)activate(target.action);
       else if(!targets.length)queued=true;
@@ -246,6 +271,23 @@ export const mount: Mount = (canvas, game, launch) => {
   });
   window.addEventListener('pagehide',()=>{close();show('title')});
 
+  function teach(s:State){
+    if(coach>2||mode!=='solo'||s.level!==0)return;
+    let snow=0;
+    for(const v of s.ground)if(v&1)snow++;
+    if(coach===0&&s.left<plots[0].waves[0].length)coach=1;
+    else if(coach===1){
+      if(snow>0&&(!walls||snow<walls))walls=snow;
+      if(snow>walls)coach=2;
+    }else if(coach===2&&snow<=walls){coach=9;try{localStorage.setItem('snowbank-coach','1')}catch{}}
+    const lines=[[ 'WALK ONTO A BULB TO DIG IT UP',''],
+      ['FACE OPEN GROUND, PRESS SPACE','TO RAISE A BANK IN A LINE'],
+      ['PRESS SPACE AGAIN','TO SMASH THE WHOLE ROW']][Math.min(coach,2)];
+    if(coach>2)return;
+    r(48,246,304,20,I);r(48,246,304,1,U);
+    word(lines[0],200,250,1,C,0,1);
+    if(lines[1])word(lines[1],200,259,1,L,0,1);
+  }
   function weather(now:number){
     const g=buffer.getContext('2d')!;
     g.imageSmoothingEnabled=false;
@@ -291,11 +333,12 @@ export const mount: Mount = (canvas, game, launch) => {
       paint(buffer.getContext('2d')!,()=>{
         if(state&&board&&(moving||screen==='pause'||screen==='results')){
           board.draw(state,now,sound,status.seat??0,mode==='two',mode==='practice');
+          if(screen==='play')teach(state);
         }
         if(!moving)weather(now);
         const fresh=dirty||screen==='pause'||!moving;
         if(fresh){
-          targets=screens.draw({screen,mode,state,status,elapsed,best,muted:sound.muted,copied:!!copyUntil},focus);
+          targets=screens.draw({screen,mode,state,status,elapsed,best,muted:sound.muted,copied:!!copyUntil,cursor,coach,unlocked:plots.map((_,i)=>unlocked(i))},focus);
           if(dirty)canvas.ariaLabel=`${game.title}: ${screen}. ${targets.map(t=>t.label).join(', ')}`;
           dirty=false;
         }
@@ -310,7 +353,10 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     requestAnimationFrame(frame);
   }
-  if(launch.mode==='solo')show('plots');
+  const pick=Number(new URLSearchParams(location.search).get('level'));
+  const wanted=Number.isInteger(pick)&&pick>0&&pick<=plots.length&&unlocked(pick-1)?pick-1:-1;
+  if(wanted>=0&&(launch.mode==='solo'||launch.mode==='title'))local(wanted);
+  else if(launch.mode==='solo'){cursor=firstOpen();show('map')}
   else if(launch.mode!=='title') online(launch);
   requestAnimationFrame(frame);
 };

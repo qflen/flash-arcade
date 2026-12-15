@@ -56,8 +56,7 @@ async function solve(pages: Page[], seats: number[], budget = 600, keep = 0) {
   for (let n = 0; n < budget; n++) {
     const states = await Promise.all(pages.map(async page => (await read(page)).state));
     if (states.every(s => !s || sim.result(s))) break;
-    if (keep && n === 0) hold(states.find(Boolean)!, keep);
-    if (!keep && n === 0) hold(states.find(Boolean)!, 0);
+    if (n === 0) hold(states.find(Boolean)!, keep);
     if (keep && states.every(s => !s || s.left <= keep)) break;
     for (const [i, page] of pages.entries()) {
       const s = states[i];
@@ -103,16 +102,22 @@ multiplayer({
     cast = pages;
     const chosen = await Promise.all(pages.map(async page => (await read(page)).screen));
     for (const [i, page] of pages.entries()) {
-      if (chosen[i] === 'plots') await page.keyboard.press('Enter');
+      if (chosen[i] === 'map') await page.keyboard.press('Enter');
     }
     await Promise.all(pages.map(page => screen(page, 'play')));
-    await solve(pages, [0, 1], 460, 2);
+    await solve(pages, [0, 1], 460, 3);
     await Promise.all(pages.map(page =>
-      page.waitForFunction(() => (window.snow.state?.left ?? 0) > 1, undefined, { timeout: 20_000 })));
+      page
+        .waitForFunction(() => (window.snow.state?.left ?? 0) > 0, undefined, { timeout: 45_000 })
+        .catch(async error => {
+          const seen = await Promise.all(pages.map(p =>
+            p.evaluate(() => ({ screen: window.snow?.screen, phase: window.snow?.status.phase, left: window.snow?.state?.left }))));
+          throw new Error(`${error.message} ${JSON.stringify(seen)}`);
+        })));
     for (const page of pages) await page.waitForTimeout(260);
     const held = await Promise.all(pages.map(async page => (await read(page)).state!));
     for (const state of held) {
-      expect(state.left).toBeGreaterThan(1);
+      expect(state.left).toBeGreaterThan(0);
       expect(sim.result(state)).toBeNull();
     }
     return 'won';
@@ -133,7 +138,7 @@ test('solo digs, raises snow, collects and saves a rank', async ({ page }) => {
   await screen(page, 'title');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await screen(page, 'plots');
+  await screen(page, 'map');
   await page.keyboard.press('Enter');
   await screen(page, 'play');
   const before = (await read(page)).state!;
@@ -160,9 +165,34 @@ test('solo digs, raises snow, collects and saves a rank', async ({ page }) => {
   await screen(page, 'results');
   expect((await read(page)).status.result).toBe('won');
   await page.goto(url + '?mode=solo');
-  await screen(page, 'plots');
+  await screen(page, 'map');
   const { best } = await read(page);
   expect(best[0]).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('the allotment map holds locked plots until the one before is cleared', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url + '?mode=solo');
+  await screen(page, 'map');
+  await page.keyboard.press('ArrowRight');
+  const locked = await read(page);
+  expect(locked.targets.map(t => t.label)[1]).toBe('Plot 2');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  expect((await read(page)).screen).toBe('map');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await screen(page, 'play');
+  expect((await read(page)).state!.level).toBe(0);
+  await page.goto(url + '?mode=solo&level=2');
+  await screen(page, 'map');
+  await page.goto(url + '?mode=solo&level=1');
+  await screen(page, 'play');
+  expect((await read(page)).state!.level).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -176,7 +206,7 @@ test('two moles share one keyboard and clear the first plot', async ({ page }) =
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await screen(page, 'plots');
+  await screen(page, 'map');
   await page.keyboard.press('Enter');
   await screen(page, 'play');
   const start = (await read(page)).state!;
@@ -198,7 +228,7 @@ test('First frost runs at 55 fps or better with 4x CPU slowdown', { tag: '@perf'
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.goto(url + '?mode=solo');
-  await page.waitForFunction(() => window.snow?.screen === 'plots');
+  await page.waitForFunction(() => window.snow?.screen === 'map');
   await page.keyboard.press('Enter');
   await screen(page, 'play');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Space');

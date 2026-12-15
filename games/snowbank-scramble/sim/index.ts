@@ -2,9 +2,9 @@ import type { Seat, Sim } from '../../../net/protocol/game.ts';
 import { Reader, Writer } from '../../../net/protocol/wire.ts';
 import { cols, plots, rows } from './plots.ts';
 
-export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, DIG = 8, SELECT = 32;
+export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, DIG = 8, SELECT = 32, READY = 64;
 export const SNOW = 1, FIND = 2;
-export const limit = 1800;
+export const limit = (level: number) => Math.max(1800, plots[level].par * 15);
 const size = cols * rows;
 const dx = [0, 0, 1, 0, -1], dy = [0, -1, 0, 1, 0];
 
@@ -21,10 +21,12 @@ export interface Mole extends Actor {
   grace: number;
 }
 export interface Pest extends Actor {
-  kind: 'roller' | 'crab';
+  kind: 'roller' | 'crab' | 'digger';
+  under: number;
 }
 export interface State {
   chooser: number;
+  reached: number[];
   level: number;
   tick: number;
   wave: number;
@@ -49,12 +51,15 @@ export function start(level: number, solo: boolean): State {
   for (let i = 0; i < size; i++) {
     const c = plot.cells[i];
     if (c === 's') ground[i] = SNOW;
-    if ('<>x'.includes(c)) {
-      pests.push({ ...point(i), kind: c === 'x' ? 'crab' : 'roller', dir: c === '<' ? LEFT : RIGHT, wait: 16 });
+    if ('<>xg'.includes(c)) {
+      pests.push({
+        ...point(i), kind: c === 'x' ? 'crab' : c === 'g' ? 'digger' : 'roller',
+        dir: c === '<' ? LEFT : RIGHT, wait: 16, under: c === 'g' ? 8 : 0,
+      });
     }
   }
   for (const i of plot.waves[0]) ground[i] = FIND;
-  return { chooser: -1, level, tick: 0, wave: 0, left: plot.waves[0].length, hearts: 3, ground, players, pests };
+  return { chooser: -1, reached: [-1, -1], level, tick: 0, wave: 0, left: plot.waves[0].length, hearts: 3, ground, players, pests };
 }
 
 function adjacent(i: number, dir: number) {
@@ -109,10 +114,43 @@ function chase(s: State, crab: Pest) {
   return 0;
 }
 
+function burrow(s: State, digger: Pest) {
+  if (digger.under > 1) {
+    digger.under--;
+    if (digger.wait > 0) digger.wait--;
+    else {
+      digger.wait = 4;
+      const mole = s.players
+        .map(p => ({ p, d: Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (mole && mole.d > 1) {
+        const x = digger.x + Math.sign(mole.p.x - digger.x), y = digger.y + Math.sign(mole.p.y - digger.y);
+        const i = x + y * cols;
+        if (!'#tcw'.includes(plots[s.level].cells[i]) && !s.players.some(a => cell(a) === i)) {
+          s.ground[i] &= ~SNOW;
+          Object.assign(digger, { x, y });
+        }
+      }
+    }
+    return;
+  }
+  if (digger.under === 1) {
+    digger.under = 0;
+    digger.wait = 16;
+    return;
+  }
+  const near = s.players.some(p => Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) <= 1);
+  if (digger.wait > 0 && !near) {
+    digger.wait--;
+    return;
+  }
+  digger.under = 22;
+}
+
 function patrol(s: State, enemy: Pest) {
   if (--enemy.wait > 0) return;
   const roller = enemy.kind === 'roller';
-  enemy.wait = roller ? 4 : 6;
+  enemy.wait = roller ? 5 : 7;
   if (!roller) {
     const dir = chase(s, enemy);
     if (!dir) return;
@@ -129,7 +167,7 @@ function patrol(s: State, enemy: Pest) {
 
 function hit(s: State) {
   for (const p of s.players) {
-    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p))) {
+    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p) && !(a.kind === 'digger' && (a.under || a.wait > 8)))) {
       s.hearts--;
       p.grace = 22;
     }
@@ -139,13 +177,16 @@ function hit(s: State) {
 function step(s: State) {
   if (s.chooser !== -1) {
     const level = s.players[s.chooser].input - SELECT;
-    if (level >= 0 && level < plots.length) Object.assign(s, start(level, false));
+    if (level >= 0 && level < plots.length && level <= Math.max(...s.reached)) {
+      const { reached } = s;
+      Object.assign(s, start(level, false), { reached });
+    }
     return;
   }
   s.tick++;
   for (const p of s.players) walk(s, p);
   hit(s);
-  for (const a of s.pests) patrol(s, a);
+  for (const a of s.pests) if (a.kind === 'digger') burrow(s, a); else patrol(s, a);
   hit(s);
   for (const p of s.players) {
     const i = cell(p);
@@ -168,8 +209,10 @@ export function rank(s: State) {
 
 function encodeSnapshot(s: State, base?: State) {
   const out = new Writer(s.level).uint(s.chooser + 1).uint(s.tick).uint(s.wave).uint(s.left).uint(s.hearts);
+  out.uint(s.reached[0] + 1).uint(s.reached[1] + 1);
   out.uint(s.players.length);
   for (const a of [...s.players, ...s.pests]) out.uint(cell(a)).uint(a.dir).uint(a.wait);
+  for (const a of s.pests) out.uint(a.under);
   for (const p of s.players) out.uint(p.input).uint(+p.held).uint(p.shovel).uint(p.grace);
   for (let i = 0; i < size; i++) {
     if (s.ground[i] !== (base?.ground[i] ?? 0)) out.uint(i).uint(s.ground[i]);
@@ -180,11 +223,13 @@ function encodeSnapshot(s: State, base?: State) {
 function decodeSnapshot(bytes: Uint8Array, base?: State) {
   const input = new Reader(bytes);
   const chooser = input.uint() - 1, tick = input.uint(), wave = input.uint(), left = input.uint(), hearts = input.uint();
+  const reached = [input.uint() - 1, input.uint() - 1];
   const s = start(input.op, input.uint() === 1);
-  Object.assign(s, { chooser, tick, wave, left, hearts });
+  Object.assign(s, { chooser, tick, wave, left, hearts, reached });
   for (const a of [...s.players, ...s.pests]) {
     Object.assign(a, point(input.uint()), { dir: input.uint(), wait: input.uint() });
   }
+  for (const a of s.pests) a.under = input.uint();
   for (const p of s.players) {
     p.input = input.uint();
     p.held = !!input.uint();
@@ -210,14 +255,19 @@ const sim: Sim<State> = {
   },
   validInput(bits) {
     return Number.isInteger(bits) && bits >= 0 && ((bits < 16 && (bits & 7) <= LEFT)
-      || (bits >= SELECT && bits < SELECT + plots.length));
+      || (bits >= SELECT && bits < SELECT + plots.length)
+      || (bits >= READY && bits < READY + plots.length));
   },
   applyInput(s, seat, bits) {
+    if (bits >= READY) {
+      s.reached[seat] = Math.min(bits - READY, plots.length - 1);
+      return;
+    }
     const p = s.players[seat];
     if (p) p.input = (s.chooser === seat) === (bits >= SELECT) ? bits : 0;
   },
   step,
-  result: s => !s.hearts ? 'lost' : !s.left ? 'won' : s.tick >= limit ? 'lost' : null,
+  result: s => !s.hearts ? 'lost' : !s.left ? 'won' : s.tick >= limit(s.level) ? 'lost' : null,
   encodeSnapshot, decodeSnapshot,
   interpolate(predicted, from, to, alpha, local: Seat) {
     if (from.chooser !== to.chooser || to.chooser !== -1) return to;

@@ -1,4 +1,5 @@
 import { I, V, B, F, A, L, W, J, D, U, O, H, Y, C, P, S, rng, r, d, at, e, ring, p, line, box, gleam } from './pen';
+import { word } from './letters';
 
 export function mailbird(x:number,y:number,mode:string){
  at(x,y,()=>{
@@ -48,4 +49,21 @@ export function star(x:number,y:number,won=true){
  p(won?H:B,0,0,14,-4,6,2,8,9)
  if(won)gleam(-5,-5,3)
  })
+}
+
+export function stamp(grade: number, x: number, y: number) {
+  if (x > 0) { x -= 6; }
+  const ink = ['#9a2346', '#a8562a', '#145469'][3 - grade] ?? '#6d4b63';
+  box(x - 32, y - 18, 64, 36, ink, 1);
+  box(x - 30, y - 16, 60, 32, ink, 1);
+  r(x - 28, y - 14, 56, 28, ink);
+  r(x - 27, y - 13, 54, 26, '#fff8e4');
+  for (let i = 0; i < 26; i++) {
+    const sx = x - 26 + rng(52), sy = y - 12 + rng(24);
+    r(sx, sy, 1, 1, ink);
+  }
+  if (grade) word(`GRADE ${['C', 'B', 'A'][grade - 1]}`, x, y - 9, 1, ink, 0, 1);
+  else word('UNRANKED', x, y - 9, 1, ink, 0, 1);
+  word('SNOWBANK', x, y + 2, 1, ink, 0, 1);
+  r(x - 18, y + 7, 36, 1, ink);
 }

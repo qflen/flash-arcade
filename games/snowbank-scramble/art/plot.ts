@@ -6,7 +6,7 @@ import { sprout } from './garden';
 export const X = (i: number) => 32 + (i % cols) * 24;
 export const Ypos = (i: number) => 53 + Math.floor(i / cols) * 24;
 
-function beanPoles() {
+export function beanPoles() {
   for (const side of [1,-1]) box(-6*side-1,6,3,+12,I);
   for (const x of [-7,7]) {
     r(x-1,6,3,12,I); r(x,6,1,11,O);
@@ -24,7 +24,7 @@ function beanPoles() {
   box(-10,5,10,4,L);
 }
 
-function barrow() {
+export function barrow() {
   line(I,2,-2,6,-9,12);
   line(O,1,-1,5,-8,11);
   ring(-9,7,5,6,I);
@@ -43,7 +43,7 @@ function barrow() {
   line(I,2,6,-2,11,2);
 }
 
-function cloche() {
+export function cloche() {
   box(-12,6,24,6,I);
   r(-11,7,23,3,U);
   r(-10,7,20,1,N);
