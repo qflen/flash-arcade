@@ -48,7 +48,6 @@ export const mount: Mount = (canvas, game, launch) => {
   let picking = false;
   let wantPick = 0;
   let pickTimer = 0;
-  let alternate = true;
   let creditedTick = -1;
   let dirty = true;
   let frames = 0;
@@ -272,14 +271,9 @@ export const mount: Mount = (canvas, game, launch) => {
       case 'pick3':
         wantPick = PICKS[Number(action.slice(4))];
         session?.select(wantPick);
-        session?.input(wantPick);
         pickTimer ||= window.setInterval(() => {
           if (!wantPick || (state && state.tick > 0)) stopPick();
-          else if (state && state.locked === 3) session?.select(wantPick);
-          else {
-            session?.select(wantPick);
-            session?.input((alternate = !alternate) ? wantPick : 0);
-          }
+          else session?.select(wantPick);
         }, 150);
         break;
       case 'forfeit':

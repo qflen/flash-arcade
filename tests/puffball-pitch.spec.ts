@@ -54,7 +54,12 @@ multiplayer({
         await expect.poll(async () => (await read(page)).state!.locked, { timeout: 15_000 }).toBe(3);
       }),
     );
-    await Promise.all([p1, p2].map((page) => expect.poll(async () => (await read(page)).screen).toBe('match')));
+    for (const page of [p1, p2])
+      await expect.poll(async () => (await read(page)).state!.time, { timeout: 15_000 }).toBeGreaterThan(3500);
+    await Promise.all([
+      p1,
+      p2,
+    ].map((page) => expect.poll(async () => (await read(page)).screen, { timeout: 15_000 }).toBe('match')));
     await Promise.all([p1.keyboard.down('d'), p1.keyboard.down('s'), p2.keyboard.down('ArrowLeft')]);
     const sample = async (page: Page) => (await read(page)).state!;
     await Promise.all(
