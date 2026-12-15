@@ -383,6 +383,7 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function updates() {
     const s = world;
+    if (mode !== 'online' && screen !== 'play') return;
     if (s.phase === 'clear' && (mode !== 'online' || status.phase === 'playing' || status.phase === 'finished')) {
       const key = `${s.round}:${s.level}`;
       if (seen !== key) {
@@ -390,8 +391,8 @@ export const mount: Mount = (canvas, game, launch) => {
         save.record(s);
         seen = key;
         sound.won();
+        if (mode !== 'online' || (status.phase === 'playing' && !sim.result(s))) show('results');
       }
-      if (screen !== 'results' && (mode !== 'online' || status.phase === 'playing' && !sim.result(s))) show('results');
     }
   }
   const effects = seats.map(() => ({ grounded: true, mask: 0 }));

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Phase, Status } from '../net/client/types.ts';
 import type { State } from '../games/volt-and-moss/sim/index.ts';
+import { levels } from '../games/volt-and-moss/sim/levels.ts';
 import { multiplayer } from './multiplayer.ts';
 
 declare global {
@@ -26,6 +27,20 @@ async function runLane(page: Page, seat: 0 | 1, move: string, jump: string) {
   await page.keyboard.up(jump);
 }
 
+async function settleInDoor(page: Page, seat: 0 | 1) {
+  const [x, floor] = levels[0].exits[seat];
+  for (let i = 0; i < 12; i++) {
+    const { state } = await read(page);
+    if (state.phase === 'clear') return;
+    await page.waitForFunction(tick => window.volt.state.phase === 'clear' || window.volt.state.ticks >= tick, state.ticks + 21);
+    const settled = (await read(page)).state;
+    if (settled.phase === 'clear') return;
+    const h = settled.heroes[seat];
+    if (Math.abs(h.x - x) > 29) await page.keyboard.press(h.x < x ? 'ArrowRight' : 'ArrowLeft', { delay: 96 });
+    else if (h.grounded && h.y > floor) await page.keyboard.press('ArrowUp', { delay: 390 });
+  }
+}
+
 test('solo swaps, clears, records ranks and unlocks the next breaker after reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -37,6 +52,21 @@ test('solo swaps, clears, records ranks and unlocks the next breaker after reloa
   await runLane(page, 1, 'ArrowRight', 'ArrowUp');
   await screen(page, 'results');
   expect((await read(page)).state.heroes.map(h => h.gems)).toEqual([7, 7]);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await screen(page, 'levels');
+  await page.keyboard.press('Enter');
+  await screen(page, 'play');
+  await runLane(page, 0, 'KeyD', 'KeyW');
+  await page.keyboard.press('Space');
+  await runLane(page, 1, 'ArrowRight', 'ArrowUp');
+  await screen(page, 'results');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await screen(page, 'title');
+  await page.keyboard.press('Enter');
+  await screen(page, 'mode');
   await page.reload();
   await screen(page, 'play');
   expect((await read(page)).state.level).toBe(1);
@@ -94,24 +124,20 @@ multiplayer({
     const { status, frames, phases } = window.volt;
     return { status, frames, phases };
   }),
-  async acceptInvite(guest) {
-    await guest.waitForFunction(() => !!window.volt || !!document.querySelector('button'));
-    if (!await guest.evaluate(() => !!window.volt)) await guest.getByRole('button', { name: 'Join party' }).click();
-  },
+  acceptInvite: guest => guest.getByRole('button', { name: 'Join party' }).click(),
   async play(volt, moss) {
     const pages = [volt, moss];
     if ((await read(volt)).phases.includes('hosting')) await firstLevel(volt);
-    await Promise.all(pages.map(async page => {
-      await screen(page, 'play');
-      await page.keyboard.down('ArrowRight');
-      await page.waitForFunction(() => window.volt.state.heroes.every(h => h.x > 150));
-      await page.keyboard.up('ArrowRight');
-    }));
+    await Promise.all(pages.map(page => screen(page, 'play')));
+    await Promise.all(pages.map(page => page.keyboard.down('ArrowRight')));
+    await Promise.all(pages.map(page => page.waitForFunction(() => window.volt.state.heroes.every(h => h.x > 150))));
+    await Promise.all(pages.map(page => page.keyboard.up('ArrowRight')));
     return 'won';
   },
   async finish(p1, p2) {
     await Promise.all([p1, p2].map(async (page, i) => {
       await runLane(page, i ? 1 : 0, 'ArrowRight', 'ArrowUp');
+      await settleInDoor(page, i ? 1 : 0);
       await screen(page, 'results');
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowRight');
