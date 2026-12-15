@@ -35,3 +35,10 @@ value as untrusted. Use `import.meta.env.BASE_URL` for the portal link.
 
 The Worker catalog is generated locally by `npm run generate` and never
 committed. Do not edit a central registry or add game-specific HTML.
+
+For online play, default-export `sim: Sim<State>` from `sim/index.ts` and
+pass it to `connect({slug: game.slug, sim, launch, onStatus})`. Import `Sim`
+from `../../net/protocol/game.ts` and `connect` from `../../net/client/index.ts`.
+Call `session.input(bits)` on control changes, `session.sample()` to render
+and `session.close()` when leaving. See the [integration guide](../net/README.md)
+for simulation rules, lobbies and tests.

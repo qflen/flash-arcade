@@ -5,7 +5,8 @@ const base = import.meta.env.BASE_URL;
 const root = document.querySelector('main')!;
 const canvas = document.createElement('canvas');
 root.append(canvas);
-const game = games.find(({ slug }) => location.pathname === `${base}games/${slug}/`);
+const path = location.pathname.replace(/\/index\.html$/, '/');
+const game = games.find(({ slug }) => path === `${base}games/${slug}/`);
 
 if (game) {
   document.title = `${game.title} · Flash Arcade`;

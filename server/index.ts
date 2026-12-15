@@ -1,21 +1,49 @@
-import { DurableObject } from 'cloudflare:workers';
 import { games } from './catalog.generated';
+import type { Env } from './env.ts';
+import { handlePresence } from './presence.ts';
+import { handleLobby } from './lobby.ts';
+import { allowed, regionOf } from './region.ts';
+import { parseTicket } from './tickets.ts';
 
-interface Env {
-  PRESENCE_HUB: DurableObjectNamespace<PresenceHub>;
-}
-
-export class PresenceHub extends DurableObject<Env> {
-  async counts() {
-    return { total: 0, games: Object.fromEntries(Array.from(games.keys(), slug => [slug, 0])) };
-  }
-}
+export { PresenceHub, PresenceShard } from './presence.ts';
+export { Matchmaker, PartyRoom } from './lobby.ts';
+export { MatchShard } from './match-shard.ts';
 
 export default {
-  async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/presence') return new Response(null, { status: 404 });
-    if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
-    const hub = env.PRESENCE_HUB.getByName('site');
-    return Response.json(await hub.counts());
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const origin = request.headers.get('Origin');
+    const ws = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
+    if (origin !== null ? !allowed(origin, url.origin, env.DEV === 'true') : ws) {
+      return new Response(null, { status: 403 });
+    }
+    const headers = new Headers({ Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET' });
+    if (origin) headers.set('Access-Control-Allow-Origin', origin);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (request.method !== 'GET') return new Response(null, { status: 405, headers });
+    if (url.pathname === '/presence') {
+      const response = await handlePresence(request, env, ctx);
+      if (response.webSocket) return response;
+      const result = new Response(response.body, response);
+      headers.forEach((value, key) => result.headers.set(key, value));
+      return result;
+    }
+    if (!ws) return new Response(null, { status: 404, headers });
+
+    const key = request.headers.get('CF-Connecting-IP') ?? 'local';
+    if (url.pathname.startsWith('/match/')) {
+      const ticket = parseTicket(request.headers.get('Sec-WebSocket-Protocol'));
+      if (!ticket || url.pathname !== `/match/${ticket.region}/${ticket.index}`) {
+        return new Response(null, { status: 403 });
+      }
+      return env.MATCHES.getByName(`${ticket.region}:${ticket.index}`).fetch(request);
+    }
+    const parts = /^\/(party|quickplay)\/([a-z0-9-]+)(?:\/([^/]+))?$/.exec(url.pathname);
+    if (!parts || !games.has(parts[2])) return new Response(null, { status: 404 });
+    const [, mode, slug, code] = parts;
+    if (mode === 'quickplay' && code) return new Response(null, { status: 400 });
+    const limiter = mode === 'party' ? env.ROOMS : env.QUEUE;
+    if (!(await limiter.limit({ key })).success) return new Response(null, { status: 429 });
+    return handleLobby(request, env, regionOf(request.cf), slug, mode === 'party' ? mode : 'quickplay', code);
   },
 } satisfies ExportedHandler<Env>;
