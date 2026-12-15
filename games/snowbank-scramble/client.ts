@@ -54,7 +54,7 @@ export const mount: Mount = (canvas, game, launch) => {
   const firstOpen = () => { const i = plots.findIndex((_, n) => !best[n] && unlocked(n)); return i < 0 ? 0 : i; };
 
   if (import.meta.env.MODE === 'e2e') Object.defineProperty(window, 'snow', {
-    get: () => ({ screen, mode, status, state, targets, frames, phases, best, trail, quality, width: STAGE_W, height: STAGE_H, view: { ...view }, canvas: { w: canvas.width, h: canvas.height } }),
+    get: () => ({ screen, mode, status, state, targets, frames, phases, best, trail, quality, width: STAGE_W, height: STAGE_H, view: { ...view }, canvas: { w: canvas.width, h: canvas.height }, beats: sound.beats }),
   });
   if (import.meta.env.MODE === 'e2e') trail.push(`${Math.round(performance.now())}:${screen}`);
   canvas.tabIndex = 0;

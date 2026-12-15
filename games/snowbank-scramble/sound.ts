@@ -23,6 +23,8 @@ export class Sound {
   private master?: GainNode;
   private musicGain?: GainNode;
   private beat = 0;
+  /** Beats scheduled since load: the music clock keeps running through mute. */
+  beats = 0;
   private timer?: ReturnType<typeof setTimeout>;
   muted = localStorage.getItem(saveKey) === '1';
   musicOn = localStorage.getItem(musicKey) !== '0';
@@ -85,19 +87,23 @@ export class Sound {
   }
   private loop() {
     if (this.timer || !this.ctx) return;
+    // The loop always reschedules, even while muted or suspended, so unmuting picks the tune
+    // up on the next beat instead of needing a reload.
     const tick = () => {
-      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const song = tracks[track];
       const n = this.beat++;
-      const note = song.lead[n % song.lead.length];
-      const hz = 440 * 2 ** ((note - 69) / 12);
-      this.note(hz, hz, 0.16, 0, song.shape, this.musicGain, song.level);
-      if (n % 4 === 0) {
-        const low = 440 * 2 ** ((song.bass[(n / 4) % song.bass.length] - 69) / 12);
-        this.note(low, low, 0.36, 0, 'triangle', this.musicGain, 0.09);
+      this.beats++;
+      if (!this.muted && this.ctx && this.ctx.state === 'running') {
+        const note = song.lead[n % song.lead.length];
+        const hz = 440 * 2 ** ((note - 69) / 12);
+        this.note(hz, hz, 0.16, 0, song.shape, this.musicGain, song.level);
+        if (n % 4 === 0) {
+          const low = 440 * 2 ** ((song.bass[(n / 4) % song.bass.length] - 69) / 12);
+          this.note(low, low, 0.36, 0, 'triangle', this.musicGain, 0.09);
+        }
+        if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, song.shape, this.musicGain, 0.03);
       }
-      if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, song.shape, this.musicGain, 0.03);
-      this.timer = setTimeout(tick, tracks[track].beat);
+      this.timer = setTimeout(tick, song.beat);
     };
     tick();
   }
