@@ -1,16 +1,18 @@
+import { view } from './settings.ts';
+
 type Paint = string | CanvasGradient | null;
 type Style = [fill?: Paint, stroke?: Paint, width?: number];
+
 export function workshop(c: CanvasRenderingContext2D) {
-  const C = c.canvas,
-    W = 960,
+  const W = 960,
     H = 616;
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  const ink = '#180f16',
+  const ink = '#1a1118',
     cream = '#fff3c5',
-    steel = ['#aeae95', '#617075', '#37484c', '#1c232a'],
-    brass = ['#ffe08d', '#d18939', '#854522', '#512421'],
-    copper = ['#ffdc7c', '#ed8e36', '#ac4924', '#632825', '#e27939'];
+    steel = ['#b3bcae', '#66757a', '#3d4b50', '#222b31'],
+    brass = ['#ffd873', '#c9812f', '#7d4520', '#4a2320'],
+    copper = ['#ffcf62', '#e0821f', '#a63f1b', '#5e2419'];
   let seed = 4098;
   function r(n = 1) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -49,7 +51,7 @@ export function workshop(c: CanvasRenderingContext2D) {
   const poly = (a: number[], ...o: Style) => P(path(a) + 'Z', ...o);
   const L = (a: string | number[], l: Paint, w: number) => P(typeof a === 'string' ? a : path(a), null, l, w);
   function E(x: number, y: number, rx: number, ry: number, ...o: Style) {
-    let q = new Path2D();
+    const q = new Path2D();
     q.ellipse(x, y, rx, ry, 0, 0, 7);
     return paint(q, ...o);
   }
@@ -57,7 +59,7 @@ export function workshop(c: CanvasRenderingContext2D) {
     return E(x, y, z, z, ...o);
   }
   function B(x: number, y: number, w: number, h: number, f: Paint, l?: Paint, t?: number, u = 0) {
-    let q = new Path2D();
+    const q = new Path2D();
     q.roundRect(x, y, w, h, u);
     return paint(q, f, l, t);
   }
@@ -67,12 +69,22 @@ export function workshop(c: CanvasRenderingContext2D) {
   }
   const V = (y: number, h: number, a: string[]) => stops(c.createLinearGradient(0, y, 0, y + h), a),
     X = (x: number, w: number, a: string[]) => stops(c.createLinearGradient(x, 0, x + w, 0), a);
+  function clip(q: Path2D, draw: () => void) {
+    c.save();
+    c.clip(q);
+    draw();
+    c.restore();
+  }
   function glow(x: number, y: number, z: number, h: string, a = 1) {
-    wash(a);
-    dot(x, y, z, stops(c.createRadialGradient(x, y, 0, x, y, z), [h, h + '55', h + '00']));
+    if (view().quality === 'low') return;
+    wash(a * 0.2);
+    dot(x, y, z * 0.62, h);
+    end();
+    wash(a * 0.16);
+    dot(x, y, z * 0.92, h);
     end();
   }
-  function type(s: string, x: number, y: number, size: number, f = cream, weight = 800, font = 'Arial, sans-serif', w = 900) {
+  function type(s: string, x: number, y: number, size: number, f = cream, weight = 700, font = 'Arial, sans-serif', w = 900) {
     c.font = `${weight} ${size}px ${font}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -80,171 +92,139 @@ export function workshop(c: CanvasRenderingContext2D) {
     c.fillText(s, x, y, w);
   }
   function rag(x: number, y: number, w: number, h: number, n: number, a = 0.3) {
-    wash(a);
+    wash(a * 0.5);
     for (let i = 0; i < n; i++) {
-      let u = x + r(w),
+      const u = x + r(w),
         v = y + r(h),
-        d = 0.4 + r(2.2);
-      poly([u, v, u + d * 1.9, v - d * 0.4, u + d, v + d], pick([ink, ink, cream]));
+        d = 0.5 + r(1.7);
+      poly([u, v, u + d * 1.8, v - d * 0.4, u + d, v + d], pick([ink, cream]));
     }
     end();
   }
+  function grain() {}
   function screw(x: number, y: number, s = 1) {
     at(x, y, s, r(4));
     dot(0, 0, 6, ink);
-    dot(0, 0, 4.6, '#a59579');
-    dot(0, -1, 3.7, '#706957');
-    L([-4, 0, 4, 0], ink, 1.7);
-    L([-3, 1.2, 3, 1.2], cream, 0.6);
+    dot(0, 0, 4.4, '#a89a7d');
+    L([-3.4, 0, 3.4, 0], ink, 1.4);
     end();
   }
-  function wire(d: string, z = 9, l = '#574440', h = '#d6a664') {
-    L(d, ink, z + 4);
+  function wire(d: string, z = 9, l = '#5d4b41', h = '#d6a664') {
+    L(d, ink, z + 3);
     L(d, l, z);
-    at(0, -z * 0.21);
-    L(d, h, z * 0.15);
+    at(0, -z * 0.26);
+    L(d, h, Math.max(1, z * 0.17));
     end();
   }
-  function leaf(x: number, y: number, s: number, a: number, p = ['#113627', '#447539', '#bcca57'], edge: Paint = ink) {
+  function leaf(x: number, y: number, s: number, a: number, p = ['#2f7a2c', '#8fc93a', '#d8f06a'], edge: Paint = ink) {
     at(x, y, s, a);
-    P('M0 0Q-20 -13 -8 -36L-7 -31Q-6 -45 7 -54Q3 -45 11 -30L7 -32C18 -14 9 -6 0 0', p[0], edge, 1.8);
+    P('M0 0Q-20 -13 -8 -36L-7 -31Q-6 -45 7 -54Q3 -45 11 -30L7 -32C18 -14 9 -6 0 0', p[0], edge, 1.9);
     P('M0 -3Q-4 -25 5 -49Q1 -39 9 -30L5 -35Q14 -14 0 -3', p[1]);
     P('M0 -1Q-5 -26 6 -51Q-1 -26 0 -1', p[2]);
     end();
   }
-  function fern(x: number, y: number, s: number, a: number, p?: string[], edge?: Paint) {
+  function fern(x: number, y: number, s: number, a: number, p?: string[], edge: Paint = ink) {
+    const tones = p ?? ['#2b6b3c', '#4c9a3e', '#9cc85a'];
     at(x, y, s, a);
-    L('M0 0Q15 -78 -29 -157', p ? p[0] : '#386238', 4);
-    for (let j = 0; j < 9; j++) {
-      let t = j / 10;
+    L('M0 0Q15 -78 -29 -157', ink, 6);
+    L('M0 0Q15 -78 -29 -157', tones[0], 3.4);
+    for (let j = 0; j < 8; j++) {
+      const t = j / 9;
       for (const side of [-1, 1])
-        leaf(30 * t - 59 * t * t, -155 * t, (1 - t * 0.7) * (0.8 + r(0.35)), (1.25 - t * 0.7) * side - t * 0.42, p, edge);
+        leaf(30 * t - 59 * t * t, -155 * t, (1 - t * 0.7) * (0.8 + r(0.3)), (1.25 - t * 0.7) * side - t * 0.42, tones, edge);
     }
-    leaf(-24, -150, 0.5, -0.33, p, edge);
+    leaf(-24, -150, 0.5, -0.33, tones, edge);
     end();
   }
   function vine(d: string, x: number, y: number, s: number, dir = 1) {
-    L(d, '#10171b', 6 * s);
-    L(d, '#4c6427', 2 * s);
+    L(d, ink, 7 * s);
+    L(d, '#4f7a33', 3 * s);
     at(x, y, s);
-    P('M0 0c4 44 37 19 23 10q-8 -3 -7 6q-4 -9 6 -9C42 15 8 54 -3 0', '#537228', ink, 1);
-    for (let j = 0; j < 6; j++) leaf(j * 1.25 * dir, -j * 14, 0.45 + r(0.4), 3.3 + (j % 2 ? -1 : 1) * 1.1);
+    for (let j = 0; j < 5; j++) leaf(j * 1.6 * dir, -j * 16, 0.5 + r(0.3), 3.3 + (j % 2 ? -1 : 1) * 1.1);
     end();
   }
   function glasshouse(play = false) {
-    B(0, 0, W, H, V(0, 595, ['#091829', '#10435a', '#238183', '#94bea0', '#face83', '#544443']));
-    const mx = play ? 678 : 620,
-      my = play ? 186 : 247;
-    for (let i = 0; i < 110; i++) dot(r(W), r(350), 0.4 + r(1), '#fff8d087');
-    glow(mx, my, 188, '#b8fff4', 0.65);
-    glow(mx, my, 96, '#feffb8', 0.55);
-    dot(mx, my, 51, V(my - 46, 95, ['#fffed3', '#cce6b2']));
-    for (let i = 0; i < 13; i++) dot(mx + r(60) - 30, my + r(70) - 35, r(7), '#8bc7a136');
-    for (let i = 0; i < 32; i++) {
-      const x = r(W),
-        y = r(310) + 100;
-      P(`M${x - 160} ${y} q95 -4 135 -10q39 -35 57 -9q36 -11 45 9l116 5Z`, V(y - 40, 42, ['#cadeac02', '#b1d8ca36']));
-    }
+    B(0, 0, W, H, V(0, 616, ['#0a1c2c', '#143d4c', '#236a63', '#3d7a5f']));
+    const mx = play ? 690 : 636,
+      my = play ? 178 : 236;
+    for (let i = 0; i < 16; i++) dot(r(W), r(280), 0.6 + r(1.1), '#fff8d08c');
+    dot(mx, my, 46, '#f4f8cc');
+    dot(mx, my, 46, null, '#cfe3a8', 2);
+    P(`M${mx + 12} ${my - 46} A48 48 0 0 1 ${mx + 12} ${my + 46} A40 40 0 0 0 ${mx + 12} ${my - 46}`, '#e2efb4');
     for (let j = 0; j < 3; j++) {
-      let l = ['#427676', '#26565b', '#153641'][j];
-      for (let x = -55; x < 1000; x += 35 + r(40)) {
-        const y = 330 + 70 * j - r(80),
-          w = 41 + r(60);
-        B(x, y, w, 600, l);
-        if (r() > 0.5) {
-          B(x + 4, y - 12, w * 0.53, 14, l);
-          B(x + 11, y - 29, 2, 22, l);
+      const l = ['#2f6b6b', '#204f57', '#14363f'][j];
+      for (let x = -55; x < 1000; x += 46 + r(46)) {
+        const y = 300 + 66 * j - r(70),
+          w = 46 + r(64);
+        B(x, y, w, 620, l);
+        if (r() > 0.45) {
+          B(x + 4, y - 14, w * 0.55, 16, l);
+          B(x + 12, y - 34, 5, 24, l);
         }
-        if (r() > 0.74) {
-          poly([x, y, x + 7, y - 78, x + 20, y - 78, x + 24, y], l);
-          B(x + 4, y - 81, 19, 6, l);
-        }
-        for (let i = 0; i < 4; i++)
-          for (let k = 0; k < 5; k++) if (r() < 0.35) B(x + 6 + i * 8, y + 10 + k * 12, 4, 6, '#fddd8688');
+        if (r() > 0.68) poly([x, y, x + 9, y - 86, x + 24, y - 86, x + 28, y], l);
       }
     }
+    const far = ['#123436', '#1c4a42', '#2c6154'];
+    for (let j = 0; j < 34; j++) fern(r(W), 592, 0.4 + r(1.5), r(2) - 1, far, '#0b2029');
     for (let [x, y, s] of [
-      [145, 117, 1],
-      [752, 214, 0.69],
-      [524, 315, 0.39],
+      [145, 112, 1],
+      [762, 208, 0.7],
+      [524, 312, 0.4],
     ]) {
       at(x, y, s);
-      let f = '#153440';
-      for (let a of [-1, 1]) {
-        L([0, 0, a * 15, 60, a * 50, 330], f, 6);
-        for (let j = 0; j < 9; j++) L([a * (12 + j * 4), 45 + j * 31, -a * (16 + j * 4), 76 + j * 31], f, 3);
+      const f = '#0f2e38';
+      for (const a of [-1, 1]) {
+        L([0, 0, a * 15, 60, a * 50, 330], f, 7);
+        for (let j = 0; j < 8; j++) L([a * (12 + j * 4), 45 + j * 31, -a * (16 + j * 4), 76 + j * 31], f, 3);
       }
       for (let j = 0; j < 3; j++) {
-        let w = 47 + j * 9,
+        const w = 47 + j * 9,
           h = j * 34 + 18;
         poly([-w, h, 0, h + 14, w, h, 0, h - 5], f);
-        for (let a of [-1, 1]) {
+        for (const a of [-1, 1]) {
           B(w * a - 2, h, 4, 22, f);
-          for (let i = 0; i < 4; i++) B(w * a - 6, h + 4 + i * 4, 12, 3, f);
-          L(`M${w * a} ${h + 18} q${a * 140} ${136 + j * 10} ${a * 340} -25`, f, 1.9);
+          L(`M${w * a} ${h + 18} q${a * 140} ${136 + j * 10} ${a * 340} -25`, f, 2);
         }
       }
       end();
     }
-    const far = ['#173935', '#215044', '#3a6760'];
-    for (let j = 0; j < 46; j++) fern(r(W), 580, 0.4 + r(1.6), r(2) - 1, far, null);
     for (let j = -4; j < 5; j++) {
-      let x = j * 135 + 480;
-      poly([x, 0, x + 134, 0, x + 134, 540, x, 540], pick(['#cffead0a', '#1a504624', '#a4e3cd0d']));
-      if (j % 2) poly([x, 190, x + 133, 45, x + 133, 105, x, 250], '#ccffdd12');
-      if (j % 3) poly([x, 235, x + 133, 90, x + 133, 100, x, 245], '#cdffff0b');
-      L([x, 0, x, 540], '#18373fd9', 6);
-      L([x + 3, 0, x + 3, 540], '#71948a77', 1);
+      const x = j * 135 + 480;
+      if (j % 2) poly([x, 190, x + 133, 45, x + 133, 105, x, 250], '#ccffdd18');
+      L([x, 0, x, 540], '#0d2530', 8);
+      L([x + 4, 0, x + 4, 540], '#4d7a76', 2);
     }
-    for (let y of [161, 353, 514]) {
-      B(0, y, W, 8, '#19373e');
-      B(0, y, W, 1, '#95a497');
+    for (const y of [161, 353, 514]) {
+      B(0, y, W, 7, '#123038');
+      B(0, y, W, 2, '#8ab0a2');
     }
     for (let [x, w, y] of [
       [480, 472, 6],
       [480, 403, 63],
       [480, 385, 80],
     ]) {
-      for (let side of [-1, 1]) {
+      for (const side of [-1, 1]) {
         at(x, 0, side, 0, 1);
-        let d = `M0 ${y} Q${w} ${y + 40} ${w} 432V620`;
-        L(d, '#0c212b', 15);
-        L(d, '#1a393c', 9);
-        L(d, '#476462', 1.5);
+        const d = `M0 ${y} Q${w} ${y + 40} ${w} 432V620`;
+        L(d, '#0a1c26', 16);
+        L(d, '#1e4044', 9);
+        L(d, '#547a72', 2);
         end();
       }
     }
-    L('M-30 100Q160 345 424 -10M705 -10Q845 284 1000 154', '#0d1c25', 6);
+    L('M-30 100Q160 345 424 -10M705 -10Q845 284 1000 154', '#0d1c25', 7);
     for (let j = 0; j < 2; j++) {
       at(j * 960, 0, j ? -1 : 1, 0, 1);
-      for (let i = 0; i < 13; i++) fern(r(118) - 20, r(694), 0.45 + r(0.77), r(3), ['#071b22', '#0d3031', '#184044'], '#0b1d24');
+      for (let i = 0; i < 10; i++) fern(r(118) - 20, r(694), 0.45 + r(0.7), r(3), ['#08191f', '#0e2a2c', '#173c3c'], '#0a1a22');
       end();
     }
     if (play) {
-      B(0, 0, W, H, '#1021319c');
-      B(0, 0, W, H, V(30, 585, ['#0a101eb5', '#1611291a', '#08111c96']));
+      B(0, 0, W, H, '#101c2b5c');
+      B(0, 0, W, H, V(0, 616, ['#07101c95', '#0a142200', '#07101f78']));
     }
-    let g = stops(c.createRadialGradient(480, 300, 160, 480, 300, 560), ['#0b202900', '#05132336', '#090c14aa']);
-    B(0, 0, W, H, g);
   }
   function motes(n: number) {
-    for (let i = 0; i < n; i++) {
-      let x = r(960),
-        y = r(600);
-      glow(x, y, r(12) + 3, '#e5f85d', 0.38);
-      dot(x, y, r(1.6) + 0.5, '#fffda6');
-    }
-  }
-  function grain(z = 12) {
-    const b = c.getImageData(0, 0, C.width, C.height),
-      d = b.data;
-    for (let i = 0; i < d.length; i += 4) {
-      let n = (r() + r() - 1) * z;
-      d[i] += n;
-      d[i + 1] += n;
-      d[i + 2] += n;
-    }
-    c.putImageData(b, 0, 0);
+    for (let i = 0; i < n; i++) dot(r(960), r(600), r(1.4) + 0.5, '#fff9a6');
   }
   function bolt(x: number, y: number, s: number, f = cream, l: Paint = ink) {
     at(x, y, s);
@@ -252,195 +232,114 @@ export function workshop(c: CanvasRenderingContext2D) {
     end();
   }
   function flash(d: string) {
-    L(d, '#04b9ff69', 13);
-    L(d, '#46e9ff', 6);
-    L(d, '#f8ffff', 2.5);
+    L(d, '#0a93c9', 8);
+    L(d, '#31dcff', 5);
+    L(d, '#f8ffff', 2);
   }
   function volt(x: number, y: number, s: number, a = 0, pose = 'idle') {
     at(x, y, s, a);
-    const small = Math.abs(s) < 0.4;
-    for (let side of [-1, 1]) {
-      at(side * 32, 64, side, pose === 'jump' ? side * 0.75 : -0.08, 1);
-      L([0, 0, 6, 39], ink, 12);
-      for (let j = 0; j < 4; j++) wire(`M${j * 1.5 - 10} ${j * 8 + 7}l22 5`, 5, '#a65429', '#ffbd67');
-      P('M-9 37Q-6 30 12 33L16 38Q35 35 34 53Q16 57 -11 52Z', V(32, 20, steel), ink, 5);
-      L([-8, 48, 31, 50], ink, 3);
-      L([14, 41, 22, 41], cream, 2);
+    const body = new Path2D('M-64 -60L-40 -78H54L68 -62V60L50 76H-50L-64 60Z');
+    for (const side of [-1, 1]) {
+      at(side * 30, 66, side, pose === 'jump' ? side * 0.7 : -0.05, 1);
+      L([0, 0, 4, 34], ink, 11);
+      for (let j = 0; j < 3; j++) wire(`M${j * 1.5 - 8} ${j * 9 + 6}l19 4`, 4, '#a65429', '#ffbe6b');
+      P('M-10 30Q-6 24 10 27L15 32Q32 30 31 46Q15 50 -12 45Z', steel[1], ink, 5);
+      L([-8, 41, 28, 43], ink, 3);
       end();
     }
-    for (let side of [-1, 1]) {
-      let d = side === 1 ? 'M49 21Q101 80 115 -3' : 'M-56 10Q-120 -5 -98 48';
-      wire(d, 14, '#262330', '#736761');
-      at(side === 1 ? 115 : -98, side === 1 ? -5 : 49, side, side === 1 ? 0.29 : -0.3, side);
-      B(-14, -3, 28, 14, V(-3, 16, copper), ink, 4, 3);
-      P('M-12 -3Q-26 -23 -7 -34L-6 -19L5 -17L12 -31Q26 -15 10 -2Z', V(-33, 35, steel), ink, 4);
-      L([-14, -16, -11, -26], '#fff1a8', 2);
+    for (const side of [-1, 1]) {
+      const d = side === 1 ? 'M52 14Q96 62 110 -2' : 'M-58 6Q-112 -6 -94 44';
+      wire(d, 13, '#2b2531', '#7d6f66');
+      at(side === 1 ? 110 : -94, side === 1 ? -4 : 45, side, side === 1 ? 0.26 : -0.28, side);
+      B(-13, -4, 26, 13, copper[1], ink, 4, 3);
+      P('M-11 -4Q-24 -22 -6 -32L-5 -18L5 -16L11 -29Q24 -14 9 -3Z', steel[1], ink, 4);
       end();
     }
-    P('M-72 -71L-46 -84L57 -81L68 -66L67 68L43 80L-52 78L-71 65Z', X(-70, 137, ['#562334', '#e97620', '#612332']), ink, 7);
-    P('M-71 -69L-45 -84L55 -81L65 -68L-48 -59Z', V(-85, 26, copper), ink, 3);
-    for (let side of [-1, 1]) {
-      at(side * 35 + 1, -77, 1, side === 1 ? 0.29 : -0.07);
-      E(0, -1, 22, 8, '#4a2125', ink, 4);
-      B(-15, -23, 30, 22, X(-15, 30, ['#4b4349', '#fff6cc', '#be8555', '#684038', '#b97049']), ink, 4);
-      E(0, -22, 18, 7, '#e3a55a', ink, 4);
-      E(0, -23, 11, 4, '#47353a', ink, 2);
-      if (side === 1) {
-        glow(0, -30, 54, '#44eaff', 0.86);
-        flash('M0 -23L-9 -43L5 -38L-4 -61L15 -53L11 -74');
-      }
-      end();
-    }
-    P(
-      'M-50 -62L66 -68L67 68Q61 76 51 77L-45 78L-54 69Z',
-      X(-49, 115, ['#c16416', '#ffb321', '#ffdd4c', '#ffbd19', '#b94f11']),
-      ink,
-      4,
-    );
-    P('M-50 -62L64 -67L35 -23L-47 -2Z', '#ffe676');
-    P('M-70 -59L-48 -52L66 -57V-32L-48 -29L-70 -40Z', V(-57, 30, copper), ink, 3);
-    L([-65, -58, -48, -51, 61, -56], '#ffec94', 3);
-    P('M-71 -31L-51 -23L66 -28V25L-49 30L-71 19Z', '#25232a', ink, 4);
-    P('M-50 -26L68 -31L73 -25L70 19L62 24L-49 27Z', V(-29, 56, ['#281c2b', '#080e1c', '#243844']), ink, 4);
-    L([-45, -21, 64, -26], '#67494a', 3);
-    for (let [u, v, z] of [
-      [-13, 1, 27],
-      [46, -6, 16],
-    ]) {
-      dot(u, v, z + 3, '#211b26', ink, 3);
-      dot(u, v, z, V(v - z, 2 * z, steel), ink, 2);
-      dot(u, v, z - 5, V(v - z, 2 * z, ['#005584', '#29f7ff', '#c4fff0']), ink, 3);
-      glow(u, v, 1.7 * z, '#31ecff', 0.45);
-      dot(u + z * 0.15, v, z * 0.45, '#eeffee');
-      E(u - z * 0.31, v - z * 0.41, z * 0.21, z * 0.1, 'white');
-    }
-    P('M-73 22L-23 39L-28 44L-24 46L-31 59L-73 46Z', '#302730', ink, 2);
-    L([-69, 28, -35, 39], '#746068', 2);
-    bolt(9, 49, 1.1, '#533125', null);
-    for (let i = 0; i < 4; i++) L([32 + i * 6, 40 - i, 32 + i * 6, 51 - i], ink, 3);
-    P('M-48 67L64 59L65 68L57 77L-44 79Z', '#7b3422', ink, 3);
-    L([-43, 66, 58, 60], '#ffea6d', 2.5);
-    if (!small) {
-      P('M67 25L54 25L39 34L51 29L56 32L60 48L67 54Z', '#64351c');
-      L([67, 54, 59, 48, 55, 34, 49, 29], '#fff293', 2);
-      P('M-66 22L-15 35L-21 39L-15 43L-23 45L-21 52L-28 51L-31 58L-66 48Z', '#171a21');
-      L([-62, 32, -29, 41, -32, 45, -23, 47], '#4b4656', 2.5);
-      P('M-52 72L-35 78L48 72L59 71L67 47L69 69L57 81L-45 82Z', ink);
-      rag(-46, -54, 107, 21, 80, 0.45);
-      for (let i = 0; i < 14; i++) {
-        let u = r(87) - 41,
-          v = r(19) + 35;
-        L([u, v, u + r(8), v - 3], '#72311f', 1);
-      }
-      rag(-44, 33, 100, 33, 34);
-      L([-61, -50, -55, -46], '#ffd85a', 3);
-      P('M-33 -48L-6 -48L-38 -42L-21 -46Z', '#ffe69c');
-      L([-63, 7, -57, 12, -59, 18], '#d88c52', 3);
-      screw(-36, 3, 0.66);
-      screw(-56, 57, 0.58);
-      L([-39, 60, -20, 55], '#ffebaa', 2);
+    paint(body, '#ffc41f', ink, 6);
+    clip(body, () => {
+      P('M-70 34L74 10V60L50 80H-50L-70 60Z', '#e08a12');
+      P('M-70 -66L-40 -84H54L74 -66V-30L-70 -8Z', '#ffe07a');
+      P('M-20 22Q4 18 22 26Q4 34 -18 30Z', '#fff3c5');
+    });
+    L([-64, 24, 68, 8], '#c2740d', 2);
+    P('M-70 -62L-44 -80H58L70 -62L-46 -52Z', copper[1], ink, 4);
+    P('M-70 -62L-44 -80H58L70 -62L12 -58Z', copper[0]);
+    at(-2, -76, 1, 0.02);
+    B(-15, -18, 30, 18, X(-15, 30, [steel[2], steel[0], steel[3]]), ink, 4);
+    E(0, -18, 15, 5, '#dfa35f', ink, 3);
+    end();
+    P('M-54 -34L-46 -46H46L54 -34V8L44 20H-44L-54 8Z', '#1b1426', ink, 5);
+    dot(14, -12, 25, '#0b5a70', ink, 4);
+    dot(14, -12, 21, '#2be8ff');
+    P('M2 -26Q14 -31 26 -20Q14 -24 4 -20Z', '#e8ffff');
+    dot(-30, -8, 11, '#0b5a70', ink, 3.5);
+    dot(-30, -8, 8, '#2be8ff');
+    dot(-32, -10, 3, '#c9ffff');
+    P('M-66 8L-22 0V22L-66 30Z', '#261d26');
+    L([-62, 12, -26, 6], '#8b7a72', 2);
+    bolt(16, 42, 1.1, '#4d2c22', null);
+    if (Math.abs(s) > 0.34) {
+      P('M66 20L54 20L42 30L54 26L58 28L62 44L68 50Z', '#7a3d1c');
+      P('M-58 44L-28 52L34 48L46 40L60 40L66 54L52 66H-44Z', ink);
+      P('M-50 50L-26 56L34 52L44 44L58 44L62 54L50 60H-42Z', '#241c22');
+      for (let i = 0; i < 3; i++) L([-42 + i * 34, 52, -36 + i * 34, 58], '#6d5a52', 1.6);
+      P('M-50 -48L-20 -52L-46 -42L-30 -46Z', '#ffe69c');
+      L([-58, -2, -52, 4], '#d88c52', 3);
     }
     end();
   }
   function fungus(x: number, y: number, s: number, a: number) {
     at(x, y, s, a);
-    P('M-13 3Q-1 -23 -8 -46L6 -47Q19 -29 10 5Z', X(-10, 22, ['#b67443', '#fff3b0', '#dd9e5d']), ink, 4);
-    E(0, -44, 35, 10, '#ffcf74', ink, 4);
-    for (let j = -3; j <= 3; j++) L([j * 4, -48, j * 9, -39 - Math.abs(j)], '#773939', 2);
-    P('M-36 -43Q-33 -77 3 -79Q31 -78 38 -42Q3 -52 -36 -43Z', V(-80, 39, ['#ffbd50', '#ff552b', '#a32623', '#5a1a2d']), ink, 4);
-    E(-10, -65, 8, 6, cream);
-    E(15, -57, 6, 4, cream);
-    dot(-25, -54, 3, cream);
-    P('M-26 -63Q-16 -79 9 -75Q-10 -73 -26 -63', '#ffed94');
+    P('M-12 3Q-2 -22 -7 -44H7Q18 -26 10 5Z', '#f0dba4', ink, 4);
+    P('M-33 -42Q-30 -76 3 -78Q30 -77 36 -41Q3 -50 -33 -42Z', '#e4442b', ink, 4);
+    E(0, -44, 33, 7, '#c22e22');
+    E(-9, -62, 8, 6, cream);
+    E(15, -54, 6, 4, cream);
+    dot(-24, -52, 3, cream);
     end();
   }
   function moss(x: number, y: number, s: number, a = 0, pose = 'idle') {
     at(x, y, s, a, Math.abs(s));
-    for (let side of [-1, 1]) {
-      at(side * 26, 62, side, pose === 'jump' ? -side * 0.8 : 0, 1);
-      P(
-        'M-12 0Q-2 26 -17 47Q-5 45 -4 42L-7 54Q9 53 17 47Q38 52 41 45Q6 41 12 0Z',
-        X(-12, 30, ['#4b2330', '#973f1d', '#e59832', '#733628']),
-        ink,
-        5,
-      );
-      L([9, 29, 11, 43, 23, 46], '#ffc362', 2);
+    const body = new Path2D(
+      'M-75 -19Q-68 -59 -36 -62L-50 -79Q-29 -81 -14 -71L-20 -92Q3 -85 9 -68Q25 -79 46 -69L36 -62Q75 -66 82 -30L71 -35Q94 -22 89 12L79 8Q91 24 82 48L75 36Q77 62 51 72L55 60Q43 84 21 80L22 70Q4 92 -13 81L-10 72Q-28 85 -51 71L-46 66Q-75 60 -78 39L-67 42Q-89 29 -78 0L-90 5Q-92 -13 -75 -19Z',
+    );
+    for (const side of [-1, 1]) {
+      at(side * 26, 62, side, pose === 'jump' ? -side * 0.75 : 0, 1);
+      P('M-11 0Q-2 24 -16 43Q-5 41 -4 38L-6 50Q8 49 16 43Q36 48 39 41Q6 37 11 0Z', '#8a5a2e', ink, 5);
+      L([8, 26, 10, 39], '#c98a45', 2);
       end();
     }
     if (pose !== 'portrait') {
-      P('M-48 16Q-99 37 -115 -5L-117 -30L-123 -12L-139 -22L-127 -3L-138 2L-119 5Q-99 45 -48 35Z', '#b3612d', ink, 4);
-      leaf(-124, -12, 0.56, -0.27, ['#2e792c', '#b3da36', '#ffff73']);
+      P('M-46 14Q-92 34 -108 -4L-112 -28L-118 -10L-134 -20L-122 -1L-132 3L-114 6Q-96 42 -46 32Z', '#9a6033', ink, 4);
+      leaf(-119, -10, 0.5, -0.27, ['#2f7a2c', '#8fc93a', '#d8f06a']);
     }
-    P('M56 19Q99 36 100 53L110 66L99 62L93 72L91 58L80 59L89 49L53 36Z', '#955126', ink, 4);
-    leaf(47, -37, 1.45, 1.05);
-    leaf(-20, -49, 1.4, -0.9);
-    fungus(23, -62, 1, 0.34);
-    P(
-      'M-75 -19Q-68 -59 -36 -62L-50 -79Q-29 -81 -14 -71L-20 -92Q3 -85 9 -68Q25 -79 46 -69L36 -62Q75 -66 82 -30L71 -35Q94 -22 89 12L79 8Q91 24 82 48L75 36Q77 62 51 72L55 60Q43 84 21 80L22 70Q4 92 -13 81L-10 72Q-28 85 -51 71L-46 66Q-75 60 -78 39L-67 42Q-89 29 -78 0L-90 5Q-92 -13 -75 -19Z',
-      V(-79, 164, ['#eeff64', '#99d231', '#4ca72d', '#1d6c34', '#11322b']),
-      ink,
-      6,
-    );
-    P(
-      'M-75 8Q-88 -26 -44 -37Q-19 -48 20 -27Q57 -10 44 19Q33 52 -9 54Q-61 49 -75 8',
-      V(-29, 83, ['#302036', '#171725', '#312030', '#654224']),
-      ink,
-      4,
-    );
-    for (let u of [-51, 4]) {
-      E(u, 3, (u === 4 ? 10 : 8) + (Math.abs(s) < 0.3 ? 4 : 0), u === 4 ? 18 : 15, '#ffbe31', ink, 3);
-      E(u - 2, 0, 6, 12, '#fffbb3');
-      dot(u - 3, -6, 4, '#fff');
+    P('M54 17Q96 34 98 51L108 63L97 60L91 69L89 56L78 57L87 47L51 34Z', '#9a6033', ink, 4);
+    leaf(46, -34, 1.3, 1.05);
+    leaf(-18, -46, 1.25, -0.9);
+    fungus(24, -60, 1, 0.34);
+    paint(body, '#8ed13c', ink, 6);
+    clip(body, () => {
+      dot(58, 34, 92, '#4f9c27');
+      dot(-46, -54, 58, '#b6e750');
+      poly([-92, 10, -70, -8, -46, -6, -60, 26], '#a8dd44');
+    });
+    P('M-70 8Q-84 -26 -42 -36Q-18 -46 18 -26Q54 -10 42 18Q32 50 -8 52Q-58 47 -70 8', '#2b1c34', ink, 4);
+    for (const u of [-46, 2]) {
+      E(u, 4, (u === 2 ? 11 : 9) + (Math.abs(s) < 0.3 ? 3 : 0), u === 2 ? 19 : 16, '#ffbe31', ink, 3);
+      E(u - 2, 1, 6, 12, '#fff6b8');
     }
-    P('M-38 26Q-27 33 -18 26Q-28 40 -38 26', ink);
-    P(
-      'M-86 -20Q-73 -48 -47 -51L-58 -60Q-30 -68 -14 -43Q-11 -62 16 -59L12 -51Q45 -60 64 -21L44 -26Q59 -13 43 -1L28 -17L29 -8Q1 -23 -18 -31Q-45 -20 -67 -14L-63 -23Z',
-      V(-60, 56, ['#eaf94e', '#7dc134', '#305f2e']),
-      ink,
-      3.7,
-    );
-    P('M-71 -34Q-57 -55 -32 -49L-42 -44L-29 -43Q-52 -44 -71 -34M-4 -39Q22 -57 47 -30Q20 -45 -4 -39', '#eafe62');
-    P(
-      'M-72 31L-59 42L-63 30Q-43 49 -13 44L-17 38Q8 46 29 28L22 42Q45 37 56 15Q55 56 30 59L34 50Q22 72 -2 69L4 60Q-16 74 -41 56L-30 56Q-57 60 -72 31',
-      V(30, 42, ['#aae23a', '#338b2f', '#1a5236']),
-      '#203321',
-      2.5,
-    );
-    for (let [u, v, a] of [
-      [55, 6, 1.6],
-      [54, 20, 2.3],
-      [49, -38, 0.8],
-      [-60, -41, -1.15],
-      [37, 45, 2.4],
-      [-22, 52, 2.9],
-      [68, -14, 1.8],
-      [1, -55, -0.4],
-    ]) {
-      leaf(u, v, 0.45 + r(0.25), a, ['#287732', '#83be2b', '#d9fa55'], '#214025');
-    }
-    for (let i = 0; i < 27; i++) dot(42 + r(27), -33 + r(67), r(2.5), '#c3de4388');
-    P('M-35 -65Q-52 -94 -23 -103L-26 -86Q-9 -90 1 -71L-15 -78L-13 -66Q-29 -80 -35 -65Z', '#95c539', ink, 3);
-    P('M-30 -79Q-34 -98 -25 -99L-27 -82L-16 -84Z', '#f8ed77');
-    P('M80 22L78 57L72 47Q57 77 22 80L19 70Q6 93 -21 82Q3 78 22 58L25 70Q60 63 80 22Z', '#10231d');
-    if (Math.abs(s) > 0.5) {
-      for (let i = 0; i < 12; i++) {
-        at(65 + r(16), -35 + r(78), 0.55, r(1.7));
-        P('M0 2Q11 -3 21 -16Q16 -2 2 9Z', '#5c9a34', ink, 2);
-        end();
-      }
-      rag(-34, -59, 80, 31, 58, 0.37);
-    }
-    for (let [u, v, z] of [
-      [54, 22, 1],
-      [63, 11, 0.56],
-      [-68, -38, 0.57],
+    P('M-34 25Q-26 31 -18 25Q-26 37 -34 25', ink);
+    for (const [u, v, z] of [
+      [52, 20, 1],
+      [60, 9, 0.5],
+      [-64, -36, 0.55],
     ]) {
       at(u, v, z);
-      for (let j = 0; j < 5; j++) {
-        c.rotate(1.257);
-        E(0, -6, 3.5, 5, '#fff9c0', '#614022', 1);
+      for (let j = 0; j < 4; j++) {
+        c.rotate(1.57);
+        E(0, 0, 4, 3.4, '#ffc02e', '#6b4322', 1.4);
       }
-      dot(0, 0, 4, '#ffa21f', ink, 1);
+      dot(0, 0, 4, '#ffa21f', ink, 1.2);
       end();
     }
     end();
@@ -472,23 +371,33 @@ export function workshop(c: CanvasRenderingContext2D) {
     X: 'M0 0H2L2.5 2.3L3.2 0H5L3.7 4L5 8H3L2.5 5.6L1.9 8H0L1.4 4Z',
     Y: 'M0 0H2L2.6 2.9L3.3 0H5.2L3.55 5V8H1.55V5Z',
     '0': 'M1 0H4L5 1V7L4 8H1L0 7V1ZM2 1.6V6.4H3V1.6Z',
+    '1': 'M0.6 1.6L2.3 0H4V8H2V2.4Z',
+    '2': 'M1 0H4L5 1V3.4L2 6.3H5V8H0V5.8L3 3.2V1.7H2V2.9H0V1Z',
+    '3': 'M1 0H4L5 1V3L4 3.7L5 4.4V7L4 8H1L0 7V5.4H2V6.4H3V4.9H1V3.4H3V1.6H2V2.6H0V1Z',
     '4': 'M2.4 0H4.5V4.7H5.2V6.3H4.5V8H2.7V6.3H0V4.7ZM1.6 4.7H2.7V2.4Z',
+    '5': 'M0 0H5V1.7H2L1.9 3.1H4L5 4V7L4 8H1L0 7V5.5H2V6.5H3V4.6H0Z',
+    '6': 'M1 0H4V1.7H2V3L4 3.4L5 4.4V7L4 8H1L0 7V1ZM2 4.8V6.4H3V4.8Z',
+    '7': 'M0 0H5V1.8L2.6 8H0.6L3 1.7H0Z',
+    '8': 'M1 0H4L5 1V3L4 3.7L5 4.4V7L4 8H1L0 7V4.4L1 3.7L0 3V1ZM2 1.6V3.1H3V1.6ZM2 4.9V6.4H3V4.9Z',
+    '9': 'M1 0H4L5 1V7L4 8H1V6.3H3V5L1 4.6L0 3.6V1ZM2 1.6V3.2H3V1.6Z',
     '?': 'M1 0H4L5 1V4L3.4 5V5.8H1.6V4L3 3.2V1.6H2V2.9H0V1ZM1.5 6.3H3.5V8H1.5Z',
   };
   function stamp(s: string, x: number, y: number, h: number, f: Paint = cream, w = 0, outline = 0) {
-    const dx = (k: string) => (k === ' ' ? 3.55 : k === 'I' ? 3.2 : k === 'M' || k === 'W' ? 7.2 : 6);
+    const dx = (k: string) => (k === ' ' ? 3.55 : k === 'I' ? 3.2 : k === 'M' || k === 'W' ? 7.2 : k === '1' ? 4.6 : 6);
     const width = [...s].reduce((a, k) => a + dx(k), -1);
     at(x, y, (w || (width * h) / 8.8) / width, 0, h / 8);
     c.translate(-width / 2, -4);
-    for (let k of s) {
-      let d = dx(k);
+    for (const k of s) {
+      const d = dx(k);
       at((d - 6) / 2, 0, d > 6 ? 1.22 : 1, 0, 1);
       if (face[k]) {
         if (outline) {
-          at(0, 0.45);
-          P(face[k], ink, ink, outline);
+          at(0, 1.6);
+          P(face[k], ink);
           end();
+          at(0, 0);
           P(face[k], null, ink, outline);
+          end();
         }
         P(face[k], f);
       }
@@ -500,61 +409,65 @@ export function workshop(c: CanvasRenderingContext2D) {
   function coil(x: number, y: number, s: number) {
     at(x, y, s);
     B(-113, 0, 226, 216, X(-105, 210, steel), ink, 5);
+    clip(new Path2D('M-113 0H113V216H-113Z'), () => {
+      B(-60, 0, 80, 216, '#4d5c60');
+    });
     for (let j = 0; j < 8; j++) {
-      E(0, 39 + j * 18, 127, 18, X(-115, 235, ['#54202a', '#b8532a', '#fea545', '#933923', '#451a26']), ink, 3);
-      E(0, 35 + j * 18, 122, 15, '#441e22', '#ffb86477', 1);
+      E(0, 39 + j * 18, 127, 18, '#7a3a26', ink, 3);
+      E(0, 39 + j * 18, 127, 18, null, '#d97c33', 6);
+      E(0, 41 + j * 18, 127, 18, null, '#3f1d20', 3);
     }
     B(-135, 0, 270, 28, X(-135, 270, steel), ink, 4, 4);
     E(0, 0, 135, 18, V(-12, 30, steel), ink, 4);
-    E(0, 0, 112, 12, '#25242a', '#979370', 2);
-    for (let u of [-112, 112]) screw(u, 16);
-    P('M-39 131L0 64L39 131Z', '#ffc42a', ink, 6);
-    bolt(0, 106, 1.16, ink);
+    E(0, 0, 112, 12, '#2b2a30', '#a8a37c', 2);
+    for (const u of [-112, 112]) screw(u, 16);
+    P('M-30 124L0 74L30 124Z', '#c9922a', '#3a2214', 3);
+    bolt(0, 108, 0.86, '#3a2214');
     end();
   }
   function pot(x: number, y: number, s: number) {
     at(x, y, s);
-    P('M-114 0L-85 164L90 164L122 0Z', X(-105, 221, ['#601e24', '#a2442d', '#e67c3c', '#a44528', '#471d23']), ink, 6);
-    P('M-113 35L-104 58L112 47L119 24Z', '#401623aa');
-    B(-134, -1, 268, 40, X(-134, 268, ['#571b29', '#c4532a', '#ff9f55', '#b94c2e', '#591d21']), ink, 5, 6);
-    E(0, -1, 133, 17, '#803723', ink, 4);
-    E(0, -1, 121, 11, '#352123', '#ffa658', 2);
-    P('M-52 -3L-65 21L-50 35L-56 54L-32 70L-44 88L-26 144L-51 86L-42 71L-69 57L-62 38L-74 20L-64 -4Z', '#351b29');
-    rag(-86, 45, 178, 98, 124);
-    for (let i = 0; i < 7; i++) leaf(74 + r(40), 0, 0.7 + r(0.6), 1.4 + r(2));
+    P('M-114 0L-85 164L90 164L122 0Z', '#b2532c', ink, 6);
+    P('M-96 0L-78 164L-24 164L-34 0Z', '#8f3d22');
+    P('M-113 35L-104 58L112 47L119 24Z', '#6d2a1c');
+    B(-134, -1, 268, 40, X(-134, 268, ['#8b3a24', '#cf6a33', '#9c4427']), ink, 5, 6);
+    E(0, -1, 133, 17, '#7d3722', ink, 4);
+    E(0, -1, 121, 11, '#33201f', '#e08a4a', 2);
+    P('M-52 -3L-65 21L-50 35L-56 54L-32 70L-44 88L-26 144L-51 86L-42 71L-69 57L-62 38L-74 20L-64 -4Z', '#3a1f26');
+    for (let i = 0; i < 5; i++) leaf(74 + r(40), 0, 0.7 + r(0.5), 1.4 + r(2));
     end();
   }
   function key(x: number, y: number, w: number, h: number, s: string, red = true, z = 0) {
     at(x, y);
     const d = [
-      -w / 2 + 7,
-      -h / 2,
-      w / 2 - 8,
-      -h / 2,
-      w / 2,
-      -h / 2 + 8,
-      w / 2,
-      h / 2 - 7,
-      w / 2 - 8,
-      h / 2,
       -w / 2 + 8,
+      -h / 2,
+      w / 2 - 9,
+      -h / 2,
+      w / 2,
+      -h / 2 + 9,
+      w / 2,
+      h / 2 - 8,
+      w / 2 - 9,
+      h / 2,
+      -w / 2 + 9,
       h / 2,
       -w / 2,
       h / 2 - 8,
       -w / 2,
-      -h / 2 + 7,
+      -h / 2 + 8,
     ];
-    at(0, 6);
-    poly(d, ink, ink, 8);
+    at(0, 7);
+    poly(d, '#0c080e', null, 0);
     end();
-    poly(d, V(-h / 2, h, red ? ['#ffda73', '#ff8c30', '#be371e', '#791821', '#e14518'] : steel), ink, 5);
-    at(0, -3, 0.95, 0, 0.76);
-    poly(d, V(-h / 2, h, red ? ['#ff8336', '#e5441d', '#b32c16', '#7e1820'] : ['#647677', '#39474a', '#272e32']), '#281724', 2);
-    L(d.slice(0, 6), red ? '#ffca63' : '#94a494', 2);
-    rag(-w * 0.47, -h * 0.46, w * 0.94, h * 0.92, w * 0.33, 0.24);
+    poly(d, red ? '#e0481c' : steel[1], ink, 4);
+    at(0, -2, 0.94, 0, 0.72);
+    poly(d, null, red ? '#ff9a48' : '#8b9a96', 2.5);
     end();
-    stamp(s, 0, -3, z || h * 0.46, cream, Math.min(w - 55, s.length * h * 0.35), 0.55);
-    for (let i of [-1, 1]) screw((w * 0.5 - 12) * i, -1, 0.76);
+    L(d.slice(0, 6), red ? '#ffbe6b' : '#c3cec5', 3);
+    at(0, -4);
+    stamp(s, 0, 0, z || h * 0.44, cream, Math.min(w - 48, s.length * h * 0.36), 0.8);
+    end();
     end();
   }
   function sign() {
@@ -565,40 +478,39 @@ export function workshop(c: CanvasRenderingContext2D) {
       for (let j = y; j >= -13; j -= 17) {
         const z = (y - j) % 34 ? 5 : 9;
         E(x, j, z, 14, null, ink, 7);
-        E(x, j, z, 14, null, '#857c65', 2);
+        E(x, j, z, 14, null, '#8d8468', 2);
       }
     }
-    at(480, 126, 1, -0.059);
+    at(480, 126, 1, -0.045);
     const plate = 'M-397 -75H395L414 -56V53L391 75H-391L-414 56V-56Z';
     at(1, 7);
-    P(plate, ink, ink, 6);
+    P(plate, '#0d0a10');
     end();
-    P(plate, V(-75, 150, ['#344b4b', '#233334', '#1c2d32']), ink, 5);
+    P(plate, '#33474a', ink, 5);
     at(0, 0, 0.986, 0, 0.923);
-    P(plate, null, '#e1ca92', 3.5);
+    P(plate, null, '#cbb68a', 3.5);
     end();
-    at(0, 0);
-    c.clip(new Path2D(plate));
-    for (const side of [-1, 1]) {
-      at(380 * side, 0);
-      for (let j = -85; j < 100; j += 31) poly([-19, j, 20, j - 25, 20, j - 8, -19, j + 17], '#d9a941');
-      end();
-      for (let i = 0; i < 22; i++) {
-        const u = r(762) - 381,
-          v = (76 - r(5)) * side;
-        poly(
-          [u, v, u + 6, v - 10 * side, u + 14, v - 2 * side, u + 36, v - 5 * side, u + 42, v + 4 * side, u - 4, v + 7 * side],
-          pick(['#964525', '#78412b', '#422725']),
-        );
-        rag(u, v - 6, 36, 14, 43, 0.45);
+    clip(new Path2D(plate), () => {
+      P('M-414 -75H414V-18L-414 24Z', '#405659');
+      for (const side of [-1, 1]) {
+        for (let j = -75; j < 100; j += 33) poly([380 * side - 19, j, 380 * side + 20, j - 25, 380 * side + 20, j - 8, 380 * side - 19, j + 17], '#c89a35');
+        for (let i = 0; i < 14; i++) {
+          const u = r(762) - 381,
+            v = (78 - r(9)) * side;
+          poly([u, v, u + 7, v - 11 * side, u + 16, v - 3 * side, u + 38, v - 6 * side, u + 44, v + 4 * side, u - 4, v + 8 * side], pick(['#8f4326', '#6f3b28', '#3d2422']));
+        }
       }
+      for (let i = 0; i < 30; i++) {
+        const u = r(800) - 400,
+          v = r(150) - 75;
+        L([u, v, u + 5, v - 2, u + 9, v + 1], '#22363a', 1.4);
+      }
+    });
+    for (const u of [-341, 341]) {
+      dot(u, -64, 9, ink);
+      E(u, -71, 4, 10, null, '#7a6b52', 4);
     }
-    end();
-    for (let u of [-341, 341]) {
-      dot(u, -64, 10, ink);
-      E(u, -71, 5, 11, null, '#76674f', 5);
-    }
-    for (let u of [-384, 384]) for (let v of [-44, 44]) screw(u, v, 1.6);
+    for (const u of [-384, 384]) for (const v of [-44, 44]) screw(u, v, 1.6);
     const forms: Record<string, string> = {
       V: 'M0 0H23L35 70L48 0H71L49 100H20Z',
       O: 'M31 0V21H24V79H31V100H13L1 88V12L13 0ZM39 0H58L70 12V88L58 100H39V79H47V21H39Z',
@@ -608,83 +520,72 @@ export function workshop(c: CanvasRenderingContext2D) {
       S: 'M69 13V30H46V21H35V0H56ZM27 0V21H23V36L57 43L69 55V87L56 100H43V79H47V62L12 55L1 44V13L14 0ZM1 69H23V79H35V100H14L1 87Z',
     };
     for (let j = 0; j < 8; j++) {
-      at((j < 4 ? -347 : 47) + (j % 4) * 76, -50);
+      const x = (j < 4 ? -347 : 47) + (j % 4) * 76;
       const d = forms['VOLTMOSS'[j]],
-        color = j < 4 ? '#ffd363' : '#c4de71';
-      wash(0.075);
-      for (let k = 0; k < 6; k++) {
-        at(r(7) - 3, r(6) - 3);
-        P(d, color);
-        end();
-      }
+        color = j < 4 ? '#ffd363' : '#c6de74';
+      at(x, -46);
+      P(d, '#0d1c1c');
       end();
+      at(x, -50);
       P(d, color);
-      for (let k = 0; k < 230; k++) {
-        const x = r(85) - 7,
-          y = r(115) - 7;
-        dot(x, y, r(0.92), k % 2 ? '#12211fa6' : color + '6a');
+      for (let k = 0; k < 26; k++) dot(r(70), r(100), r(0.9), '#20363a');
+      for (let k = 0; k < 4; k++) {
+        const u = r(60),
+          v = r(90);
+        poly([u, v, u + 4, v - 3, u + 6, v, u - 5, v + 6], '#2b4548');
       }
-      for (let k = 0; k < 6; k++) {
-        const u = r(65),
-          v = r(95);
-        poly([u, v, u + 3, v - 2, u + 5, v, u - 4, v + 5], '#1f3232');
-      }
+      P(d, null, '#e6f0c0', 1.2);
       end();
     }
-    wire('M35 36Q-30 -7 -21 -35C-13 -57 21 -47 12 -26C6 -9 -40 -9 -34 24C-27 57 24 47 31 -4', 12, '#be4923', '#f8964b');
+    wire('M36 34Q-30 -8 -21 -35C-13 -57 21 -47 12 -26C6 -9 -40 -9 -34 24C-27 57 24 47 31 -4', 12, '#be4923', '#f8964b');
     at(31, -5, 1, 0.21);
-    B(-10, -12, 20, 18, '#30272b', ink, 2, 2);
-    for (let j of [-5, 5]) B(j - 2, -22, 4, 12, '#e6c487', ink, 1);
+    B(-10, -12, 20, 18, '#2f262b', ink, 2, 2);
+    for (const j of [-5, 5]) B(j - 2, -22, 4, 12, '#e6c487', ink, 1);
     end();
-    rag(-385, -69, 770, 138, 1068, 0.23);
     end();
   }
   function title() {
     glasshouse();
-    wire('M-40 44 Q261 479 1040 12', 9, '#272031', '#705048');
+    wire('M-40 44 Q261 479 1040 12', 8, '#2b2330', '#7a5a4e');
     wire('M-40 -10Q172 370 541 -32', 6);
-    glow(328, 326, 250, '#ffbc5a', 0.44);
-    for (let i = 0; i < 11; i++) fern(754 + r(228), 598, 1.3 + r(1.3), r(1.5) - 0.6);
-    for (let i = 0; i < 8; i++) fern(r(170), 529, 1 + r(0.7), r(1.9) - 1.4);
-    B(0, 523, 960, 150, V(523, 104, ['#15282b', '#10131b']));
-    wire('M-16 382Q77 618 413 579T997 558', 24, '#311f2c', '#884739');
-    wire('M-16 500Q495 730 1010 464', 12, '#7f2d1c', '#ed8b31');
-    coil(206, 495, 1.16);
-    pot(755, 501, 1.13);
-    for (let [x, y] of [
-      [-20, 587],
-      [100, 628],
-      [895, 622],
-      [948, 638],
+    for (let i = 0; i < 7; i++) fern(762 + r(200), 598, 1.2 + r(1), r(1.5) - 0.6, ['#123c2e', '#1f5c3a', '#3d8347']);
+    for (let i = 0; i < 5; i++) fern(r(160), 540, 0.9 + r(0.6), r(1.9) - 1.4, ['#123c2e', '#1f5c3a', '#3d8347']);
+    B(0, 528, 960, 150, '#122a2e');
+    B(0, 528, 960, 6, '#2f5348');
+    wire('M-16 392Q77 620 413 584T997 566', 20, '#35212c', '#8c4b3c');
+    wire('M-16 505Q495 728 1010 470', 11, '#7f2d1c', '#ed8b31');
+    coil(196, 500, 1.04);
+    pot(764, 506, 1);
+    for (const [x, y] of [
+      [-20, 596],
+      [100, 634],
+      [895, 628],
+      [948, 642],
     ])
-      for (let j = 0; j < 8; j++) leaf(x, y, 1 + r(1.7), r(3.6) - 1.8);
-    motes(86);
+      for (let j = 0; j < 6; j++) leaf(x, y, 1 + r(1.5), r(3.6) - 1.8, ['#155034', '#2c7a3a', '#59a34c']);
+    motes(22);
     sign();
-    glow(211, 385, 200, '#ffbf30', 0.28);
-    glow(765, 361, 198, '#deff51', 0.26);
-    at(293, 204);
-    dot(0, 0, 11, ink);
-    dot(0, 0, 7, '#80ffff');
-    glow(0, 0, 25, '#44eaff', 0.8);
+    at(290, 206);
+    dot(0, 0, 10, ink);
+    dot(0, 0, 6, '#80ffff');
     end();
-    volt(204, 362, 1.15, 0.105);
-    moss(764, 379, 1.09, -0.07);
+    volt(196, 392, 0.82, 0.09);
+    moss(772, 402, 0.78, -0.06);
   }
   function icon(z: number) {
-    at(0, 0);
     c.scale(z / 256, z / 256);
-    B(0, 0, 256, 256, V(0, 256, ['#124664', '#54dcd4', '#ffdd73']));
-    glow(136, 125, 190, '#fffcaf');
-    volt(66, 132, 0.97, -0.23);
-    moss(195, 178, 1.02, 0.16, 'portrait');
-    end();
+    B(0, 0, 256, 256, V(0, 256, ['#123f5c', '#2ba9a4', '#f6d268']));
+    dot(150, 88, 42, '#fff6c0');
+    B(0, 176, 256, 80, '#15443b');
+    volt(64, 150, 0.76, -0.2);
+    moss(196, 192, 0.8, 0.14, 'portrait');
   }
   function segment(s: string, x: number, y: number, h = 24, f = '#ffc85a') {
     const w = h / 2;
     at(x - ((s.length * 1.34 - 0.96) * w) / 2, y - h / 2, w / 10);
-    for (let k of s) {
+    for (const k of s) {
       if (k === ':') {
-        for (let y of [6, 14]) B(0, y, 2.5, 2.5, f);
+        for (const v of [6, 14]) B(0, v, 2.5, 2.5, f);
         c.translate(6, 0);
         continue;
       }
@@ -710,7 +611,7 @@ export function workshop(c: CanvasRenderingContext2D) {
         [0, 10, 0, 'g'],
       ] as const) {
         at(u, v, 1, (b * Math.PI) / 2);
-        poly([0.4, 0, 1.65, -1.1, 8.35, -1.1, 9.6, 0, 8.35, 1.1, 1.65, 1.1], a.includes(id) ? f : '#53372a77');
+        poly([0.4, 0, 1.65, -1.1, 8.35, -1.1, 9.6, 0, 8.35, 1.1, 1.65, 1.1], a.includes(id) ? f : '#4a3227');
         end();
       }
       c.translate(14, 0);
@@ -726,86 +627,75 @@ export function workshop(c: CanvasRenderingContext2D) {
   function gem(x: number, y: number, isV: boolean, s = 1, lit = true) {
     at(x, y, s);
     const a = isV
-      ? ['#faffff', '#8cffff', '#13d5ff', '#2476d1', '#252585']
-      : ['#ffffd1', '#d2fc49', '#7ddb1a', '#319913', '#22502a'];
-    if (lit) glow(0, 0, 25, a[2], 0.39);
+      ? ['#faffff', '#8cffff', '#13d5ff', '#2476d1']
+      : ['#ffffd1', '#d2fc49', '#7ddb1a', '#2f7a1a'];
+    if (lit) glow(0, 0, 26, a[2], 0.5);
     if (isV) {
-      poly([-4, -13, 10, -13, 5, -1, 10, -1, -6, 14, -3, 4, -11, 4], a[3], ink, 3);
+      poly([-4, -13, 10, -13, 5, -1, 10, -1, -6, 14, -3, 4, -11, 4], a[3], ink, 2.4);
       poly([-4, -13, 10, -13, 2, -8, -10, 4], a[1]);
       poly([2, -8, 10, -13, 4, -2, -1, 0], a[2]);
-      poly([-10, 4, 2, -8, -1, 0, 9, 0, -4, 4], a[0]);
-      poly([-4, 4, 9, 0, -6, 13], a[2]);
-      poly([-4, 4, 2, 3, -6, 13], a[1]);
+      poly([-10, 4, 2, -8, 9, 0, -4, 4], a[0]);
     } else {
-      P('M-7 11L-11 3L-9 -6L8 -15L11 1L6 9Z', a[3], ink, 3);
+      P('M-7 11L-11 3L-9 -6L8 -15L11 1L6 9Z', a[3], ink, 2.4);
       poly([-7, 10, -10, 3, -8, -6, 8, -14], a[1]);
       poly([-7, 10, 7, -14, 5, 8], a[2]);
-      poly([-7, 10, -6, -3, 7, -14], a[3]);
       poly([-10, 3, -8, -6, 8, -14, -6, -3], a[0]);
     }
-
     end();
   }
   function iron(x: number, y: number, w: number, h: number) {
-    B(x, y, w, h, V(y, h, ['#97a596', '#455252', '#29373d', '#0f1823']), ink, 2);
-    B(x, y + 1, w, 1, '#cbb78a');
+    B(x, y, w, h, X(x, x + w, [steel[2], steel[1], steel[2]]), ink, 2);
+    B(x, y + 1, w, 2, '#a9b7a6');
     for (let u = x + 7; u < x + w - 4; u += 36) screw(u, y + h / 2, 0.52);
-    rag(x + 1, y, w - 2, h, Math.floor(w / 6));
   }
   function brick(x: number, y: number, w: number, h: number) {
-    B(x, y, w, h, '#21181e', ink, 2);
-    at(x, y);
-    c.clip(new Path2D(`M0 0H${w}V${h}H0Z`));
-    for (let j = 0; j < h; j += 16) {
-      let i = -r(36);
-      while (i < w) {
-        const a = 29 + r(25),
-          b = r(2),
-          sh = pick(['#935943', '#945e4e', '#7f4840', '#744341', '#975640', '#976648']);
-        poly(
-          [
-            i + 2,
-            j + 1,
-            i + a - 3,
-            j + 1,
-            i + a - 1,
-            j + 3,
-            i + a - 1,
-            j + 13 - b,
-            i + a - 3,
-            j + 15,
-            i + 2,
-            j + 15,
-            i + 1,
-            j + 12,
-            i + 1,
-            j + 3,
-          ],
-          V(j, 16, [sh, '#633b35', '#3b2830']),
-        );
-        L([i + 2, j + 3, i + 4, j + 1, i + a - 4, j + 1], '#f4b36a70', 1);
-        rag(i + 4, j + 2, a - 6, 12, 10, 0.19);
-        if (r() < 0.25) L([i + 10, j + 1, i + 17, j + 7, i + 15, j + 9, i + 17, j + 15], '#2c1825', 1.1);
-        i += a;
+    B(x, y, w, h, '#2a1d20', ink, 2);
+    clip(new Path2D(`M${x} ${y}H${x + w}V${y + h}H${x}Z`), () => {
+      for (let j = 0; j < h; j += 16) {
+        let i = -r(30);
+        while (i < w) {
+          const a = 30 + r(22);
+          poly([x + i + 2, y + j + 1, x + i + a - 3, y + j + 1, x + i + a - 1, y + j + 3, x + i + a - 1, y + j + 14, x + i + 2, y + j + 15, x + i + 1, y + j + 12], pick(['#a05c42', '#94543f', '#8a5344', '#a4674b']));
+          L([x + i + 3, y + j + 2, x + i + a - 4, y + j + 2], '#c88a63', 1.4);
+          i += a;
+        }
       }
+    });
+    B(x, y, w, h, V(y, h, ['#2a131900', '#0a101b80']), null, 0);
+    L([x + 1, y + 1, x + w - 1, y + 1], '#e2a273', 2);
+    L([x + 1, y + h - 1, x + w - 1, y + h - 1], ink, 2.5);
+  }
+  function skirt(x: number, y: number, w: number, tone: string, depth = 24) {
+    const points = [x, y, x + w, y];
+    let i = x + w;
+    while (i > x + 10) {
+      const step = 16 + r(26);
+      points.push(Math.max(x, i - step), y + depth * (0.45 + r(0.75)));
+      i -= step;
     }
-    B(0, 0, w, h, V(0, h, ['#33191f00', '#0b132559', '#070d1a8a']));
+    poly(points, tone, ink, 2.5);
+    wash(0.5);
+    poly(points, '#0a0810');
     end();
+    for (let j = 0; j < Math.max(1, Math.floor(w / 70)); j++) {
+      const u = x + 10 + r(Math.max(4, w - 20));
+      L([u, y + 2, u + r(6) - 3, y + 8 + r(depth * 0.7)], '#0000004d', 2);
+    }
   }
   function frill(x: number, y: number, s = 1) {
     at(x, y, s);
-    for (let i = 0; i < 11; i++) leaf(r(26) - 13, 3, 0.08 + r(0.21), r(3) - 1.5, ['#274c28', '#67832f', '#c0b657'], '#1c211f');
+    for (let i = 0; i < 9; i++) leaf(r(24) - 12, 3, 0.1 + r(0.2), r(3) - 1.5, ['#2c5a2a', '#5f8c30', '#b3c05a'], '#1c211f');
     end();
   }
   function catwalk(x: number, y: number, w: number, active: boolean) {
     at(x, y);
     if (active) {
-      B(0, 0, w, 16, V(0, 16, ['#fff2b6', '#ffcb55', '#976223']), ink, 2);
-      for (let u = 8; u < w - 18; u += 20) poly([u, 2, u + 9, 2, u + 20, 15, u + 11, 15], '#302835');
+      B(0, 0, w, 16, '#ffcd55', ink, 2);
+      for (let u = 8; u < w - 18; u += 20) poly([u, 2, u + 9, 2, u + 20, 15, u + 11, 15], '#3a2f3a');
       L([5, 1, w - 5, 1], cream, 2);
       L([2, 16, w - 2, 16], ink, 3);
     } else {
-      for (let u = 16; u < w - 8; u += 10) dot(u, 1, 1.7, '#d4a35699');
+      for (let u = 16; u < w - 8; u += 10) dot(u, 1, 1.7, '#d4a356aa');
     }
     for (const u of [6, w - 6]) {
       B(u - 6, 0, 12, 19, V(0, 19, steel), ink, 2, 2);
@@ -815,53 +705,40 @@ export function workshop(c: CanvasRenderingContext2D) {
   }
   function spring(x: number, y: number, active: boolean) {
     at(x, y);
-    if (active) glow(0, -12, 53, '#e2f448', 0.53);
-    B(-35, 0, 70, 15, V(0, 15, copper), ink, 2.5, 3);
+    B(-35, 0, 70, 15, copper[1], ink, 2.5, 3);
+    L([-32, 3, 32, 3], copper[0], 2);
     for (const side of [-1, 1]) {
       at(0, 0, side, 0, 1);
-      leaf(4, 2, 0.63, active ? 1.23 : 1.6, active ? ['#3c782e', '#9dcd29', '#eeff9c'] : ['#304524','#586134','#906b42']);
+      leaf(4, 2, 0.63, active ? 1.23 : 1.6, active ? ['#3c782e', '#9dcd29', '#eeff9c'] : ['#304524', '#586134', '#906b42']);
       leaf(19, 2, 0.43, 1.99);
       screw(29, 8, 0.67);
       end();
     }
-    E(0, -1, active ? 24 : 13, active ? 7 : 5, active ? '#eaca2f' : '#63532b', ink, 2);
-    if (active) {
-      for (let j = 0; j < 2; j++) {
-        at(0, -12 - j * 10);
-        poly([-11, 2, 0, -7, 11, 2, 11, 7, 0, -1, -11, 7], j ? '#fff4ad' : '#e3ef55', ink, 1.5);
-        end();
-      }
-    }
+    E(0, -1, active ? 24 : 13, active ? 7 : 5, active ? '#ffdf3a' : '#6c5a2d', ink, 2);
+    if (active) for (let j = 0; j < 2; j++) poly([-11, -9 - j * 9, 0, -18 - j * 9, 11, -9 - j * 9, 11, -4 - j * 9, 0, -13 - j * 9, -11, -4 - j * 9], '#fff4ad', ink, 1.5);
     lampEye(0, 8, active ? 1 : 0, 0.55);
     end();
   }
   function bridge(x: number, y: number, w: number, h = 31, kind = 'brick') {
     at(x, y);
-    B(-1, 0, w + 2, h + 3, '#050b13b0', ink, 2);
+    B(-1, 0, w + 2, h + 3, '#08101a', ink, 2);
     if (kind === 'brick') brick(0, 6, w, h - 6);
     else {
-      B(0, 4, w, h - 4, V(0, h, ['#332631', '#18202a']));
+      B(0, 4, w, h - 4, '#2c2a33');
       for (let u = 0; u + 32 <= w; u += 32)
-        for (let d of [0, 1]) L([u, 6 + d * (h - 10), u + 32, h - 4 - d * (h - 10)], '#715344', 4);
+        for (const d of [0, 1]) L([u, 6 + d * (h - 10), u + 32, h - 4 - d * (h - 10)], '#7c5a45', 4);
       iron(0, h - 6, w, 7);
     }
     let a = 0;
     while (a < w) {
-      let b = w - a > 65 ? 34 + r(21) : w - a;
-      poly(
-        [a, 0, a + b, 0, a + b, 9, a + b - 5, 12, a + 2, 11, a, 8],
-        V(0, 13, ['#fff5a2', '#c89658', '#936042', '#59322e']),
-        ink,
-        1.8,
-      );
-      L([a + 2, 1, a + b - 2, 1], '#ffe4a2', 1.7);
-      rag(a, 2, b, 7, 11, 0.31);
+      const b = w - a > 65 ? 34 + r(21) : w - a;
+      poly([a, 0, a + b, 0, a + b, 9, a + b - 5, 12, a + 2, 11, a, 8], '#d9a457', ink, 1.8);
+      L([a + 2, 1, a + b - 2, 1], '#ffdb94', 2);
       a += b;
     }
-    for (let u of [7, w - 7]) {
+    for (const u of [7, w - 7]) {
       B(u - 6, 1, 12, Math.min(h, 27), V(0, 27, steel), ink, 1.4, 2);
       screw(u, 8, 0.67);
-      screw(u, 21, 0.52);
     }
     if (kind === 'brick') {
       for (let j = 0; j < w / 62; j++) frill(14 + r(w - 28), 0);
@@ -878,27 +755,26 @@ export function workshop(c: CanvasRenderingContext2D) {
     end();
   }
   function lift(x: number, y: number) {
-    for (let u of [x - 42, x + 42]) {
-      for (let j = 65; j < y; j += 8) (E(u, j, 3, 5, null, '#090e18', 3), E(u, j, 2, 4, null, '#88755d', 1));
-      dot(u, 63, 14, '#744228', ink, 3);
-      dot(u, 63, 9, '#383342', '#bd8038', 2);
+    for (const u of [x - 42, x + 42]) {
+      for (let j = 65; j < y; j += 8) E(u, j, 3, 5, null, '#0b1119', 3), E(u, j, 2, 4, null, '#8d7a5f', 1);
+      dot(u, 63, 13, '#7d4a2c', ink, 3);
+      dot(u, 63, 8, '#3d3744', '#bd8038', 2);
       screw(u, 63);
     }
     iron(x - 57, 43, 114, 11);
     at(x, y);
-    for (let u of [-41, 41]) {
+    for (const u of [-41, 41]) {
       B(u - 4, -12, 8, 14, '#e09627', ink, 2);
       screw(u, -12, 0.96);
     }
-    const mask = B(-59, 0, 118, 21, V(0, 21, ['#ffd947', '#c78c23', '#7d461f']), ink, 3, 3);
-    at(0, 0);
-    c.clip(mask);
-    for (let j = -74; j < 67; j += 20) poly([j, 1, j + 10, 1, j + 26, 21, j + 16, 21], '#151723');
-    end();
+    const mask = B(-59, 0, 118, 21, '#ffcd4d', ink, 3, 3);
+    clip(mask, () => {
+      for (let j = -74; j < 67; j += 20) poly([j, 1, j + 10, 1, j + 26, 21, j + 16, 21], '#2b2431');
+    });
     L([-55, 1, 55, 1], cream, 2);
     B(-22, -2, 44, 25, V(-2, 25, steel), ink, 2, 3);
-    for (let i of [-9, 9]) L([i - 6, 14, i, 6, i + 6, 14], '#fff063', 3);
-    for (let u of [-51, 51]) screw(u, 11, 0.69);
+    for (const i of [-9, 9]) L([i - 6, 14, i, 6, i + 6, 14], '#fff063', 3);
+    for (const u of [-51, 51]) screw(u, 11, 0.69);
     end();
   }
   function knife(x: number, y: number, on = false) {
@@ -906,118 +782,112 @@ export function workshop(c: CanvasRenderingContext2D) {
     B(-24, -10, 48, 10, V(-10, 10, brass), ink, 2, 2);
     wire('M-1 -10L18 -39', 6);
     at(18, -39, 1, 0.52);
-    B(-8, -13, 16, 20, V(-13, 20, ['#ff9769', '#e43417', '#82211c']), ink, 3, 5);
-    L([-4, -8, -4, -2], cream, 2);
+    B(-8, -13, 16, 20, '#e0421c', ink, 3, 5);
+    L([-4, -8, -4, -1], '#ffb47a', 2);
     end();
-    dot(0, -10, 10, '#5b413a', ink, 2);
+    dot(0, -10, 10, '#6a4a3d', ink, 2);
     screw(0, -10, 0.9);
     end();
   }
   function plate(x: number, y: number, lit = true) {
     at(x, y);
     B(-33, -7, 66, 7, V(-7, 7, brass), ink, 2, 1);
-    B(-28, lit ? -10 : -15, 56, lit ? 5 : 10, '#ffc34d', ink, 2);
-    B(-18, -4, 36, 12, '#2c2021', ink, 2, 2);
-    B(-13, 0, 26, 4, lit ? '#ffee4f' : '#893d23');
-    if (lit) glow(0, 1, 20, '#ffe624', 0.55);
+    B(-28, lit ? -9 : -15, 56, lit ? 5 : 10, '#ffc34d', ink, 2);
+    B(-18, -4, 36, 12, '#2e2223', ink, 2, 2);
+    B(-13, 0, 26, 4, lit ? '#ffe94a' : '#8f4127');
+    if (lit) glow(0, 1, 22, '#ffe624', 0.5);
     end();
   }
   function trench(x: number, y: number, w: number, v: boolean) {
     at(x, y);
-    B(0, 0, w, 23, V(0, 24, v ? ['#caffff', '#00d4ff', '#035bbc', '#15306a'] : ['#8c3d91', '#3b2145', '#200f2e']), ink, 3);
+    B(0, 0, w, 23, v ? '#0a5f8f' : '#4d1a58', ink, 3);
     if (v) {
-      for (let u = 0; u < w; u += 32) {
-        glow(u, 0, 43, '#10e5ff', 0.58);
-        E(u + 7, 6 + r(11), 3 + r(8), 1, '#98ffff');
-      }
+      B(0, 1, w, 8, '#0f7fae');
+      for (let u = 0; u < w; u += 32) E(u + 7, 8 + r(9), 3 + r(7), 1.2, '#8ae8ff');
       let a = [0, 0];
-      for (let i = 9; i < w; i += 8) a.push(i, r(14) - 10);
+      for (let i = 9; i < w; i += 8) a.push(i, r(13) - 9);
       a.push(w, 0);
       L(a, '#20faff', 5);
       L(a, '#e5ffff', 2);
-      for (let u of [25, w - 38]) {
-        L([u, -4, u - 7, -15, u + 4, -13, u, -26], '#8bffff', 2);
-      }
+      for (const u of [25, w - 38]) L([u, -4, u - 7, -15, u + 4, -13, u, -26], '#8bffff', 2);
     } else {
-      for (let j = 0; j < 2; j++)
-        for (let u = 5; u < w - 20; u += 24) {
-          const d = `M${u} 11q10 -${26 + r(18)} 28 0`;
-          L(d, '#180e1a', 9);
-          L(d, j ? '#bc44bc' : '#732584', 5);
-          for (let k = 0; k < 2; k++) {
-            const a = u + 3 + k * 13,
-              h = 9 + r(13);
-            poly([a - 4, 2, a + 1 + r(7), -h, a + 6, 1], V(-h, h, ['#fff8e9', '#ed94ff', '#a324c1']), ink, 1.4);
-          }
+      B(0, 1, w, 9, '#68207a');
+      for (let u = 5; u < w - 20; u += 24) {
+        const d = `M${u} 11q10 -${26 + r(18)} 28 0`;
+        L(d, ink, 8);
+        L(d, '#a634b8', 4);
+        for (let k = 0; k < 2; k++) {
+          const a = u + 3 + k * 13,
+            h = 9 + r(13);
+          poly([a - 4, 2, a + 1 + r(7), -h, a + 6, 1], '#d24be0', ink, 1.4);
         }
+      }
     }
-    for (let u of [1, w - 1]) B(u - 5, -3, 10, 24, V(0, 20, steel), ink, 2);
+    for (const u of [1, w - 1]) B(u - 5, -3, 10, 24, V(0, 20, steel), ink, 2);
     end();
   }
   function door(x: number, y: number, v: boolean) {
     at(x, y);
-    const col = v ? '#62ffff' : '#e2fa59';
-    glow(0, -43, 72, col, 0.28);
+    const col = v ? '#62ffff' : '#c8f04f';
     if (v) {
       B(-38, -83, 76, 83, X(-38, 76, steel), ink, 3, 4);
-      B(-31, -74, 62, 73, V(-74, 73, ['#30424b', '#101925']), ink, 3);
-      for (let u of [-25, 25]) {
-        for (let j = 0; j < 7; j++) B(u - 4, -48 + j * 5, 8, 4, V(-48 + j * 5, 4, copper), ink, 1);
+      B(-31, -74, 62, 73, V(-74, 73, ['#34505a', '#0e1a26']), ink, 3);
+      for (const u of [-25, 25]) {
+        for (let j = 0; j < 7; j++) B(u - 4, -48 + j * 5, 8, 4, copper[1], ink, 1);
         B(u - 2, -62, 4, 13, col, ink, 1);
       }
-      B(-16, -61, 32, 49, '#092630', '#3fd6ed', 1.2, 2);
+      B(-16, -61, 32, 49, '#0a2a36', '#3fd6ed', 1.6, 2);
       bolt(0, -38, 0.83, col);
-      for (let i of [-29, 29]) screw(i, -78, 0.65);
+      for (const i of [-29, 29]) screw(i, -78, 0.65);
       iron(-38, -7, 76, 7);
     } else {
-      let d = 'M-33 0V-46C-33 -87 33 -94 33 -46V0Z';
-      P(d, '#393426', ink, 13);
-      P(d, null, '#996840', 8);
-      for (let i = -2; i <= 2; i++) L([i * 10, -66 + Math.abs(i) * 5, i * 10, -1], '#694734', 7);
-      P('M-22 -4V-49C-22 -81 22 -78 22 -49V-4Z', '#213025', '#adc939', 1.4);
+      const d = 'M-33 0V-46C-33 -87 33 -94 33 -46V0Z';
+      P(d, '#43392a', ink, 6);
+      clip(new Path2D(d), () => {
+        for (let i = -2; i <= 2; i++) L([i * 11, -70 + Math.abs(i) * 5, i * 11, -1], '#6d4a32', 7);
+      });
+      P('M-22 -4V-49C-22 -81 22 -78 22 -49V-4Z', '#1d3428', '#8fbf3a', 2);
       brassleaf(0, -37, 0.89, col);
-      for (let j = 0; j < 16; j++) {
-        let a = (j * Math.PI) / 15;
-        leaf(34 * Math.cos(a), -43 - 35 * Math.sin(a), 0.27 + r(0.18), 1.4 - a + r(1));
+      for (let j = 0; j < 12; j++) {
+        const a = (j * Math.PI) / 11;
+        leaf(34 * Math.cos(a), -43 - 35 * Math.sin(a), 0.27 + r(0.16), 1.4 - a + r(1));
       }
-      for (let u of [-32, 32]) for (let i = 0; i < 4; i++) leaf(u, -48 + i * 10, 0.31, 2.5 + r(1.6));
+      for (const u of [-32, 32]) for (let i = 0; i < 3; i++) leaf(u, -48 + i * 12, 0.31, 2.5 + r(1.6));
       B(-34, -6, 68, 6, '#b6763d', ink, 2);
     }
-    glow(0, -35, 28, col, 0.3);
     end();
   }
   function lamp(x: number, y: number, s: number) {
     at(x, y, s);
     L([0, -100, 0, -7], ink, 4);
-    poly([-18, 0, -102, 167, 100, 167, 18, 0], V(0, 167, ['#ffd7686e', '#ffc85800']));
-    glow(0, 6, 66, '#ffbe3f', 0.55);
-    E(0, 2, 13, 8, '#fff6b2');
-    B(-7, -24, 14, 11, '#794331', ink, 2);
+    poly([-18, 0, -102, 167, 100, 167, 18, 0], V(0, 167, ['#ffd7682e', '#ffc85800']));
+    glow(0, 6, 64, '#ffcd52', 0.36);
+    E(0, 2, 12, 7, '#fff6b2');
+    B(-7, -24, 14, 11, '#7b4429', ink, 2);
     P('M-26 0Q-18 -18 -5 -17H5Q18 -18 26 0Z', V(-18, 18, steel), ink, 2);
     L([-23, 1, 23, 1], '#ffbc52', 2);
     end();
   }
   function crate(x: number, y: number) {
     at(x, y);
-    B(-22, -44, 44, 44, X(-22, 44, ['#9a5d33', '#cd8444', '#96532f']), ink, 3);
-    for (let u of [-13, -4, 5, 13]) L([u, -42, u, -3], '#633022', 2);
-    L([-18, -5, 18, -39], ink, 9);
-    L([-18, -5, 18, -39], '#da9a58', 6);
-    for (let u of [-41, -5]) {
+    B(-22, -44, 44, 44, '#b0743f', ink, 3);
+    for (const u of [-13, -4, 5, 13]) L([u, -42, u, -3], '#7d4a29', 2);
+    L([-18, -5, 18, -39], ink, 8);
+    L([-18, -5, 18, -39], '#dda45c', 5);
+    for (const u of [-41, -5]) {
       B(-22, u - 2, 44, 7, '#cb884c', ink, 1.7);
-      for (let j of [-17, 17]) screw(j, u + 1, 0.47);
+      for (const j of [-17, 17]) screw(j, u + 1, 0.47);
     }
-    for (let i of [-1, 1]) L([i * 5, -18, i * 5, -27, i * 5 - 3, -23, i * 5, -27, i * 5 + 3, -23], cream, 2);
+    for (const i of [-1, 1]) L([i * 5, -18, i * 5, -27, i * 5 - 3, -23, i * 5, -27, i * 5 + 3, -23], cream, 2);
     end();
   }
   function lampEye(x: number, y: number, state = 1, s = 1) {
     at(x, y, s);
     dot(0, 0, 12, V(-12, 24, brass), ink, 2);
-    const f = ['#5b3c33', '#e4ff39', '#ff5521', '#ffca32'][state];
-    dot(0, 0, 8, V(-8, 16, [f, '#221620', f]), ink, 2);
-    dot(0, 0, 6, f);
-    if (state) glow(0, 0, 24, f, 0.66);
-    E(-1, -3, 3, 1.75, state ? cream : '#938272');
+    const f = ['#5b3c33', '#e4ff39', '#ff5521', '#ffc62e'][state];
+    dot(0, 0, 8, f, ink, 2);
+    dot(0, 0, 8, V(-8, 16, ['#ffffff30', '#00000038']));
+    if (state) dot(-2.5, -3, 3, '#fffdec');
     end();
   }
   function meter(angle: number) {
@@ -1026,37 +896,38 @@ export function workshop(c: CanvasRenderingContext2D) {
     P(d, V(-99, 160, steel), ink, 8);
     P(d, null, '#c3b486', 2);
     at(0, -2, 0.925, 0, 0.88);
-    P(d, V(-96, 160, ['#754c32', '#fae9b0', '#eacf94', '#a18053']), ink, 5);
-    c.clip(new Path2D(d));
-    rag(-132, -93, 265, 158, 427, 0.12);
+    P(d, '#cdb37d', ink, 5);
+    clip(new Path2D(d), () => {
+      P('M-132 -93H132V-30L-132 -4Z', '#ead6a2');
+      for (let i = 0; i < 40; i++) L([-130 + r(260), -90 + r(150), -120 + r(240), -86 + r(146)], '#b59a6e', 1.2);
+    });
     at(0, 51);
     for (let j = 0; j < 41; j++) {
       at(0, 0, 1, (-20 + j) * 0.0415);
-      let col = j < 7 ? '#ab2920' : j < 33 ? '#382724' : '#4b7225';
+      const col = j < 7 ? '#ab2920' : j < 33 ? '#3a2a26' : '#4b7225';
       L([0, -138, 0, j % 5 ? -128 : -118], col, j % 5 ? 1.8 : 4);
       if (j % 10 === 0) type(String(j * 2.5), 0, -105, 12, col);
       end();
     }
-    P('M-60 0A60 60 0 0 1 60 0Z', '#90513342');
     end();
     L('M-111 -47Q-3 -127 111 -47', '#412829', 2);
     bolt(-93, 11, 1.04, '#703121', null);
     brassleaf(90, 11, 1, '#526722');
-    stamp('LINK', 0, -18, 15, '#674a35', 53);
+    stamp('LINK', 0, -18, 15, '#6b4c35', 53);
     at(0, 46, 1, angle);
     P('M-3 0L0 -132L4 0Z', '#ba231f', '#57221b', 1.1);
     end();
     dot(0, 46, 18, '#31202a', ink, 3);
     screw(0, 46, 2);
-    P('M-130 15L-95 -88L-36 -92L-110 45ZM-95 51L-24 -87L-10 -87L-85 51Z', '#fff9cb33');
+    P('M-130 15L-95 -88L-36 -92L-110 45ZM-95 51L-24 -87L-10 -87L-85 51Z', '#fff9cb28');
     end();
     end();
   }
   function porthole(x: number, id: string, left: boolean, showVolt: boolean) {
     at(x, 242);
-    let on = left || id === 'rematch',
+    const on = left || id === 'rematch',
       lost = !left && id === 'partner-left';
-    dot(0, 0, 92, ink, ink, 4);
+    dot(0, 0, 92, ink);
     dot(0, -4, 88, V(-92, 176, brass), ink, 3);
     dot(0, -4, 82, V(-92, 176, steel), ink, 2);
     for (let j = 0; j < 8; j++) {
@@ -1065,101 +936,94 @@ export function workshop(c: CanvasRenderingContext2D) {
       end();
     }
     at(0, -4);
-    c.clip(dot(0, 0, 68, '#0f1520', ink, 4));
-    if (on) {
-      glow(0, 0, 98, showVolt ? '#18d4ee' : '#87e845', 0.85);
-      if (showVolt) volt(-4, 11, 0.74, 0.14);
-      else moss(11, 21, 0.69, -0.12);
-    } else {
-      wash(0.19);
-      moss(9, 24, 0.68, -0.12);
-      end();
-      if (lost) {
-        L([-22, -22, 22, 22], ink, 20);
-        L([22, -22, -22, 22], ink, 20);
-        L([-22, -22, 22, 22], '#ff5429', 12);
-        L([22, -22, -22, 22], '#ff5429', 12);
-      } else stamp('?', 0, 1, 58, '#ffe394', 37, 0.66);
-    }
-    P('M-72 -10Q-53 -94 42 -60L-28 -11L-51 4ZM-48 20L49 -54L54 -49L-41 27Z', '#ffffe423');
+    clip(dot(0, 0, 68, '#131a24', ink, 4), () => {
+      if (on) {
+        glow(0, 0, 78, showVolt ? '#18d4ee' : '#87e845', 0.9);
+        if (showVolt) volt(-4, 11, 0.66, 0.14);
+        else moss(11, 21, 0.6, -0.12);
+      } else {
+        wash(0.22);
+        moss(9, 24, 0.6, -0.12);
+        end();
+        if (lost) {
+          L([-24, -24, 24, 24], ink, 18);
+          L([24, -24, -24, 24], ink, 18);
+          L([-24, -24, 24, 24], '#ff5429', 10);
+          L([24, -24, -24, 24], '#ff5429', 10);
+        } else stamp('?', 0, 1, 58, '#ffe394', 37, 0.9);
+      }
+      P('M-60 -8Q-46 -70 34 -50L-24 -9L-44 2ZM-40 16L40 -46L44 -42L-34 22Z', '#ffffe41c');
+    });
     end();
     at(0, 73, 1, left ? -0.045 : 0.045);
-    B(-62, -15, 124, 30, V(-15, 30, ['#485055', '#17242c', '#1d212b']), ink, 3, 4);
+    B(-62, -15, 124, 30, V(-15, 30, ['#4c555b', '#1a252b']), ink, 3, 4);
     L([-59, -13, 58, -13], '#9d957b', 1.5);
-    stamp(
-      left ? 'YOU' : lost ? 'OFFLINE' : on ? (showVolt ? 'VOLT' : 'MOSS') : 'OPEN',
-      11,
-      0,
-      17,
-      cream,
-      left ? 41 : lost ? 73 : 51,
-    );
+    stamp(left ? 'YOU' : lost ? 'OFFLINE' : on ? (showVolt ? 'VOLT' : 'MOSS') : 'OPEN', 11, 0, 17, cream, left ? 41 : lost ? 73 : 51);
     lampEye(-44, 0, lost ? 2 : on ? 1 : 0, 0.79);
     end();
     end();
   }
   function housing(id: string) {
-    let after = id === 'partner-left' || id === 'rematch';
+    const after = id === 'partner-left' || id === 'rematch';
     if (!after) {
       glasshouse();
-      B(0, 0, W, H, '#02132342');
+      B(0, 0, W, H, '#04121f45');
     }
     for (let j = 0; j < 2; j++) {
       at(j ? 960 : 0, 0, j ? -1 : 1, 0, 1);
-      if (!after) for (let i = 0; i < 7; i++) fern(r(158), 596, 1 + r(1.5), r(1.8) - 0.7);
-      wire('M-68 185Q177 148 209 -40', 23, '#42343a', '#8c6151');
+      if (!after) for (let i = 0; i < 6; i++) fern(r(150), 600, 1 + r(1.3), r(1.8) - 0.7, ['#123c2e', '#1f5c3a', '#3d8347']);
+      wire('M-68 185Q177 148 209 -40', 22, '#46363c', '#8f6353');
       if (j === 1 && id === 'partner-left') {
-        wire('M108 289Q52 275 58 352', 16, '#67241b', '#eb6443');
+        wire('M108 289Q52 275 58 352', 15, '#67241b', '#eb6443');
         B(42, 346, 33, 24, V(346, 24, steel), ink, 4, 5);
-        for (let u of [50, 65]) B(u - 3, 369, 7, 15, '#d49240', ink, 2);
-        glow(56, 388, 48, '#29dcff', 0.48);
+        for (const u of [50, 65]) B(u - 3, 369, 7, 15, '#d49240', ink, 2);
         flash('M49 384L35 393L47 397L28 410');
-      } else wire('M-16 302Q74 359 144 285', 16, '#5d2824', '#dc6731');
+      } else wire('M-16 302Q74 359 144 285', 15, '#5d2824', '#dc6731');
       if (!after) {
-        wire('M211 479Q14 626 -49 417', 24, '#24252d', '#775a47');
-        if (j === 0) coil(97, 387, 0.57);
+        wire('M211 479Q14 626 -49 417', 22, '#282830', '#7c5f4b');
+        if (j === 0) coil(97, 387, 0.55);
         else {
-          for (let k = 0; k < 5; k++) leaf(90, 412, 1 + r(0.8), r(2) - 1);
-          pot(80, 409, 0.57);
+          for (let k = 0; k < 4; k++) leaf(90, 412, 1 + r(0.7), r(2) - 1);
+          pot(80, 409, 0.55);
         }
       }
       at(123, 288);
-      B(-35, -71, 43, 142, X(-35, 43, copper), ink, 3, 6);
+      B(-35, -71, 43, 142, copper[1], ink, 3, 6);
       for (let i = -66; i < 67; i += 16) iron(-41, i, 52, 8);
       end();
-      for (let x of [187, 227])
+      for (const x of [187, 227])
         for (let k = 0; k < 11; k++) {
           E(x, k * 13, k % 2 ? 3 : 8, 11, null, ink, 6);
-          E(x, k * 13, k % 2 ? 3 : 8, 11, null, '#736553', 2);
+          E(x, k * 13, k % 2 ? 3 : 8, 11, null, '#7d6c58', 2);
         }
-      if (!after) for (let i = 0; i < 9; i++) leaf(101 + r(48), 602, 1.4 + r(1.8), r(3) - 1.8);
+      if (!after) for (let i = 0; i < 7; i++) leaf(101 + r(46), 602, 1.3 + r(1.5), r(3) - 1.8);
       end();
     }
-    if (!after) motes(42);
+    if (!after) motes(14);
     const d = 'M110 175L147 108H290L341 83H621L673 108H813L850 175V486L808 546H556L526 566H434L404 546H152L110 486Z';
     at(0, 17);
-    P(d, ink, ink, 14);
+    P(d, ink, ink, 12);
     end();
-    P(d, V(83, 470, ['#ba9c67', '#573532', '#242126', '#7c4630', '#231820']), ink, 9);
+    P(d, '#8a6f4e', ink, 8);
     P(d, null, '#c08b55', 3);
     at(480, 318, 0.976, 0, 0.96);
     c.translate(-480, -318);
-    P(d, V(100, 443, ['#879088', '#3d5256', '#354147', '#232b32', '#465051', '#232328']), ink, 5);
-    c.clip(new Path2D(d));
-    rag(103, 86, 753, 458, 4600, 0.19);
-    for (let i = 0; i < 40; i++) {
-      let x = r(765) + 100,
-        y = r(444) + 90;
-      L([x, y, x + 7 + r(19), y - r(9)], '#ae927c55', 1);
-    }
-    for (let u of [107, 800]) {
-      B(u, 88, 54, 485, '#1d152241');
+    P(d, V(100, 443, ['#8d968e', '#4a5a5d', '#3a464c', '#28313a']), ink, 5);
+    clip(new Path2D(d), () => {
+      for (let i = 0; i < 30; i++) {
+        const x = r(765) + 100,
+          y = r(444) + 90;
+        L([x, y, x + 7 + r(19), y - r(9)], '#8d7a66', 1);
+      }
+    });
+    for (const u of [107, 800]) {
+      B(u, 88, 54, 485, '#1d15222e');
       L([u + 24, 96, u + 24, 528], ink, 2);
     }
     end();
-    for (let side of [-1, 1]) {
+    for (const side of [-1, 1]) {
       at(480, 0, side, 0, 1);
-      for (let [x, y] of [
+      for (const [x, y] of [
         [305, 132],
         [342, 184],
         [343, 495],
@@ -1168,21 +1032,20 @@ export function workshop(c: CanvasRenderingContext2D) {
         [350, 361],
       ])
         screw(x, y, 1.37);
-      for (let y of [351, 490, 502, 514])
+      for (const y of [351, 490, 502, 514])
         for (let i = 0; i < 6; i++) {
-          let x = 158 + i * 23;
+          const x = 158 + i * 23;
           L([x, y, x + 15, y], '#8b8778', 4);
           L([x, y - 2, x + 15, y - 2], ink, 5);
         }
       end();
     }
     if (id !== 'partner-left') {
-      for (let j = 0; j < 7; j++) leaf(817 + r(24), 142 + r(30), 0.67 + r(0.63), r(3) + 0.1);
+      for (let j = 0; j < 5; j++) leaf(817 + r(24), 142 + r(30), 0.67 + r(0.5), r(3) + 0.1);
       vine('M830 123Q790 49 743 62T684 91', 684, 91, 0.55);
     }
-    for (let j = 0; j < 4; j++) leaf(130 + r(13), 419 + r(44), 0.8 + r(0.5), r(3) - 2.5);
+    for (let j = 0; j < 3; j++) leaf(130 + r(13), 419 + r(44), 0.8 + r(0.4), r(3) - 2.5);
   }
-
   function toggle(x: number, y: number, name: string, on = true) {
     at(x, y);
     B(-42, -15, 84, 30, V(-15, 30, steel), ink, 2, 3);
@@ -1202,8 +1065,10 @@ export function workshop(c: CanvasRenderingContext2D) {
     B,
     E,
     V,
+    X,
     poly,
     dot,
+    clip,
     wire,
     type,
     glow,
@@ -1247,8 +1112,8 @@ export function workshop(c: CanvasRenderingContext2D) {
     coil,
     pot,
     fungus,
-    X,
     vine,
+    skirt,
   };
 }
 export type Art = ReturnType<typeof workshop>;
