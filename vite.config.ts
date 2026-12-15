@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 import { slugs } from './tools/catalog.ts';
 
 export default defineConfig(({ mode }) => ({
-  base: '/flash-arcade/',
+  base: mode === 'staging' ? '/' : '/flash-arcade/',
+  define: mode === 'staging' ? { 'import.meta.env.VITE_WORKER_ORIGIN': 'location.origin' } : {},
   plugins: [{
     name: 'static-game-pages',
     enforce: 'post',
