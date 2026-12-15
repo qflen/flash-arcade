@@ -142,7 +142,7 @@ export function code(a: Art, room: string, x: number, y: number) {
   a.B(x - 92, y - 24, 184, 48, '#0b1117', a.ink, 3, 4);
   a.B(x - 86, y - 18, 172, 36, '#101820', '#4d5a4e', 1.5, 3);
   a.segment(room, x, y + 1, 26, '#ffc352');
-  for (const u of [-92, 92]) a.screw(u + (u < 0 ? 4 : -4), y, 0.7);
+  for (const u of [-92, 92]) a.screw(x + u + (u < 0 ? 4 : -4), y, 0.7);
 }
 
 export function breakers(a: Art, best: (Best | null)[], limit: number, select: (id: number) => void, buttons: Button[]) {

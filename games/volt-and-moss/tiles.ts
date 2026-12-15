@@ -41,7 +41,8 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     else if (Number(chapter[1]) === 3) art.fern(64, 130, 0.95, 0.1);
     else art.flash('M48 44L20 20L56 32L80 4L104 42');
     art.iron(0, 112, 128, 16);
-    art.segment(`0${chapter[1]}`, 100, 108, 22);
+    art.B(20, 90, 88, 20, art.V(90, 20, ['#d9b166', '#8a5f22']), art.ink, 2, 3);
+    art.stamp(`CH ${['I', 'II', 'III', 'IV'][Number(chapter[1]) - 1]}`, 64, 100, 12, '#2a1a08');
   } else if (!level) art.icon(size);
   else {
     ctx.scale(size / 128, size / 128);
