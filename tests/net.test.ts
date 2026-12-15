@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { endedAsRestart } from '../net/client/index.ts';
 import { Timeline } from '../net/client/timeline.ts';
 import { Op, Reader, Writer } from '../net/protocol/wire.ts';
 import type { Seat, Sim } from '../net/protocol/game.ts';
@@ -154,4 +155,13 @@ test('maximum-rate rollback retains only unconfirmed inputs and ends at the roun
   assert.equal(round.outcome, undefined);
   step(1);
   assert.deepEqual(round.outcome, { result: 'draw' });
+});
+
+test('a connection lost after the restart deadline still counts as a restart', () => {
+  const lost = { phase: 'error' as const, reason: 'Connection lost' };
+  assert.equal(endedAsRestart(lost, 1_000, 2_000), true);
+  assert.equal(endedAsRestart(lost, 3_000, 2_000), false);
+  assert.equal(endedAsRestart(lost, undefined, 2_000), false);
+  assert.equal(endedAsRestart({ phase: 'opponent-left' }, 1_000, 2_000), false);
+  assert.equal(endedAsRestart({ phase: 'closed' }, 1_000, 2_000), false);
 });

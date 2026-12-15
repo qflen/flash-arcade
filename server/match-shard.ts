@@ -5,6 +5,7 @@ import { Op, Reader, Writer } from '../net/protocol/wire.ts';
 import { games, sims } from './catalog.generated';
 import type { Env } from './env.ts';
 import { Round } from './round.ts';
+import type { Deployment } from './rollout.ts';
 import { parseTicket, sign, signingKey, verify } from './tickets.ts';
 
 const capacity = 100;
@@ -77,8 +78,32 @@ export class MatchShard extends DurableObject<Env> {
   private timer?: ReturnType<typeof setInterval>;
   private reportAt = 0;
   private shard = '';
+  private drainUntil = 0;
+  private warned = false;
+  private version = 0;
 
-  async reserve(slug: string, shard: string, mode: StartContext['mode']): Promise<Pair<string> | null> {
+  private notice(match: Match) {
+    const remaining = Math.max(0, this.drainUntil - Date.now());
+    const packet = new Writer(Op.Drain).uint(remaining).finish();
+    for (const seat of seats) match.send(seat, packet);
+  }
+
+  private update(deployment: Deployment) {
+    if (!this.env.COLOR || deployment.deadline <= this.version) return;
+    this.version = deployment.deadline;
+    this.drainUntil = deployment.active === this.env.COLOR ? 0 : deployment.deadline;
+    this.warned = false;
+    if (this.drainUntil) for (const match of this.matches.values()) this.notice(match);
+  }
+
+  private async accepting() {
+    if (this.env.COLOR) this.update(await this.env.PRESENCE_HUB.getByName('site').deployment());
+    return !this.drainUntil;
+  }
+
+  async reserve(slug: string, shard: string, mode: StartContext['mode']): Promise<Pair<string> | null | 'moved'> {
+    if (this.matches.size >= capacity) return null;
+    if (!await this.accepting()) return 'moved';
     if (this.matches.size >= capacity) return null;
     if (!sims.has(slug) || sims.get(slug)?.mode !== games.get(slug)?.netcode) {
       throw new Error('Unknown simulation');
@@ -88,13 +113,15 @@ export class MatchShard extends DurableObject<Env> {
     this.matches.set(id, new Match(slug, mode));
     this.timer ??= setInterval(() => this.tick(), 1000 / 60);
     const key = await this.key;
-    return Promise.all([sign(key, shard, id, 0), sign(key, shard, id, 1)]);
+    return Promise.all([sign(key, shard, id, 0, this.env.COLOR), sign(key, shard, id, 1, this.env.COLOR)]);
   }
 
   async fetch(request: Request) {
     const token = request.headers.get('Sec-WebSocket-Protocol');
     const ticket = parseTicket(token);
-    if (!ticket || !await verify(await this.key, ticket)) return new Response(null, { status: 403 });
+    if (!ticket || ticket.color !== (this.env.COLOR ?? 'blue') || !await verify(await this.key, ticket)) {
+      return new Response(null, { status: 403 });
+    }
     const match = this.matches.get(ticket.id);
     if (!match) return new Response(null, { status: 410 });
     const seat = match.round.number % 2 ? ticket.seat : other(ticket.seat);
@@ -113,7 +140,7 @@ export class MatchShard extends DurableObject<Env> {
     };
     ws.addEventListener('close', disconnect);
     ws.addEventListener('error', disconnect);
-    ws.addEventListener('message', event => {
+    ws.addEventListener('message', async event => {
       if (player.ws !== ws || !this.matches.has(ticket.id)) return;
       try {
         player.messages.take(match.round.netHz + 8);
@@ -123,8 +150,11 @@ export class MatchShard extends DurableObject<Env> {
           packet.end();
           this.remove(ticket.id, match);
         } else if (match.next) {
-          if (packet.op === Op.Input) player.inputs.take(match.round.netHz);
-          if (match.round.receive(match.seat(player), packet) === 'rematch') match.rematch();
+          if (packet.op === Op.Input || packet.op === Op.InputAck) player.inputs.take(match.round.netHz);
+          if (packet.op === Op.Vote && this.drainUntil) return;
+          if (match.round.receive(match.seat(player), packet) === 'rematch') {
+            if (await this.accepting() && this.matches.has(ticket.id)) match.rematch();
+          }
           this.record(match);
         }
       } catch {
@@ -132,6 +162,7 @@ export class MatchShard extends DurableObject<Env> {
       }
     });
     match.resume();
+    if (this.drainUntil) this.notice(match);
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': token! } });
   }
 
@@ -146,18 +177,26 @@ export class MatchShard extends DurableObject<Env> {
     storage.kv.put(`result:${slot}`, record);
   }
 
-  private remove(id: string, match: Match) {
+  private remove(id: string, match: Match, restarted = false) {
     this.matches.delete(id);
     for (const seat of seats) {
-      match.send(seat, Uint8Array.of(Op.Left));
+      match.send(seat, Uint8Array.of(restarted ? Op.Restarted : Op.Left));
       match.players[seat].ws?.close(1000, 'Ended');
     }
   }
 
   private tick() {
     const now = Date.now();
+    if (this.drainUntil && !this.warned && now >= this.drainUntil - 60_000) {
+      this.warned = true;
+      for (const match of this.matches.values()) this.notice(match);
+    }
     for (const [id, match] of this.matches) {
       try {
+        if (this.drainUntil && now >= this.drainUntil) {
+          this.remove(id, match, true);
+          continue;
+        }
         if (match.players.some(p => !p.ws && p.deadline <= now) ||
             (match.finished && now - match.finished >= 60_000)) {
           this.remove(id, match);
@@ -186,7 +225,8 @@ export class MatchShard extends DurableObject<Env> {
       }
       this.reportAt = now + 10_000;
       const hub = this.env.PRESENCE_HUB.getByName('site');
-      this.ctx.waitUntil(hub.reportMatch(this.shard, Object.fromEntries(counts)));
+      const source = `${this.env.COLOR ?? 'blue'}:${this.shard}`;
+      this.ctx.waitUntil(hub.reportMatch(source, Object.fromEntries(counts)).then(state => this.update(state)));
     }
     if (!this.matches.size) {
       clearInterval(this.timer!);

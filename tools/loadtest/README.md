@@ -46,7 +46,8 @@ simulation cost, not player skill or the full distribution of levels.
   rollback input to the other bot's receipt. Only correlated inputs in
   this process count. These are different paths from server tick lag.
 - `traffic` counts application messages, excluding lobby handoff and final
-  teardown. Upstream includes input changes, acks, hashes, resync requests,
+  teardown. Upstream includes input changes, acks (piggybacked on a change
+  when one follows within a second), hashes, resync requests,
   votes or keepalives. Divide by actual connected player-seconds, not
   target players × elapsed time. Downstream counts binary packets,
   including test telemetry but excluding text pongs.

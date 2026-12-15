@@ -42,5 +42,7 @@ The job checks the portal HTML and `/presence`, then links to the site in
 the run summary. `npm run build:staging` followed by
 `npm run deploy:staging -- --dry-run` validates packaging without publishing.
 
-Staging updates can interrupt active games. See the
-[launch drain plan](server/drain.md) before enabling production rollouts.
+Staging updates can interrupt active games. Production releases go through
+the gateway plus blue/green match backends described in the
+[drain runbook](server/drain.md): `npm run live:config` writes the three
+deployable configs.
