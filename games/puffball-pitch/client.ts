@@ -75,7 +75,7 @@ export const mount: Mount = (canvas, game, launch) => {
     session?.input(0);
   }
   function show(next: Screen) {
-    if (next === 'title') {
+    if (next === 'title' || next === 'results') {
       wantPick = 0;
       stopPick();
     }
@@ -109,7 +109,7 @@ export const mount: Mount = (canvas, game, launch) => {
   function stopPick() {
     clearInterval(pickTimer);
     pickTimer = 0;
-    session?.input(0);
+    session?.input(mask(false));
   }
   function close() {
     const old = session;
@@ -273,6 +273,7 @@ export const mount: Mount = (canvas, game, launch) => {
         session?.input(wantPick);
         pickTimer ||= window.setInterval(() => {
           if (!wantPick || (state && state.tick > 0)) stopPick();
+          else if (state && state.locked === 3) session?.select(wantPick);
           else {
             session?.select(wantPick);
             session?.input((alternate = !alternate) ? wantPick : 0);
