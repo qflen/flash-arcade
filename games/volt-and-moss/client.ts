@@ -36,6 +36,7 @@ export const mount: Mount = (canvas, game, launch) => {
   let dirty = true;
   let highlight = true;
   let copied = false;
+  let graded = 0;
   let world = start();
   let session: Session<State> | undefined;
   let status: Status = { phase: 'closed' };
@@ -50,6 +51,7 @@ export const mount: Mount = (canvas, game, launch) => {
       get status() { return status; }, phases: history,
       get frames() { return frames; }, get state() { return world; },
       get screen() { return screen; }, get active() { return active; },
+      get def() { return levels[world.level]; },
     },
   });
 
@@ -195,7 +197,7 @@ export const mount: Mount = (canvas, game, launch) => {
       }, false, 22);
       back('MAIN MENU', home);
     } else if (finished) {
-      if (status.result === 'won') ranks(a, world, 335);
+      if (status.result === 'won') ranks(a, world, 335, performance.now() - graded);
       const text = status.restarted ? 'The server restarted. Start a new match.' : status.voted ? 'Waiting for your partner…' : status.opponentVoted ?
         `${names[1 - active]} wants a rematch!` : status.result === 'won' ? 'Play another round?' :
           `${status.forfeitedBy === active ? 'You' : 'Your partner'} ended the round.`;
@@ -219,7 +221,7 @@ export const mount: Mount = (canvas, game, launch) => {
       a.type('The greenhouse is humming again.', 480, 361, 21);
       button('PLAY AGAIN', 289, 437, 172, 54, () => play(0), true, 20);
     } else a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25);
-    ranks(a, world, 251);
+    ranks(a, world, 251, performance.now() - entered);
     const saved = save.best[world.level]!;
     const best = marks(world.level, saved);
     a.type(`Best time: ${clock(saved.time)} (${best.time})      Gems: ${saved.gems}/${best.total} (${best.gems})`, 480, 310, 21);
@@ -390,6 +392,7 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     const change = `${status.phase}:${world.round}:${world.phase}:${world.votes.join()}`;
     if (observed !== change) {
+      if (status.phase === 'finished') graded = performance.now();
       observed = change;
       dirty = true;
     }
@@ -502,6 +505,8 @@ export const mount: Mount = (canvas, game, launch) => {
         mode === 'local' ? 'Volt: A W D     Moss: ← ↑ →' : `${names[active]}: ← → Move    ↑ Jump`;
       hints(text || coach(), note);
     } else {
+      if (screen === 'results' && now - entered < 900) dirty = true;
+      if (screen === 'lobby' && status.phase === 'finished' && now - graded < 900) dirty = true;
       prepareMenu();
       const blit = highlight || screen === 'title';
       highlight = false;
