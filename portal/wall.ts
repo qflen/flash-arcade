@@ -271,12 +271,12 @@ export async function showWall(root: HTMLElement) {
       if (covered) entry.node.setAttribute('aria-hidden', 'true');
       else entry.node.removeAttribute('aria-hidden');
     }
+    tip.classList.remove('visible');
     if (active) {
       const reachable = entries.some((entry) => entry.node === active && entry.node.tabIndex >= 0);
       const target = reachable ? active : entries.find((entry) => entry.node.tabIndex >= 0)?.node;
       if (target) target.focus({ preventScroll: true });
     }
-    tip.classList.remove('visible');
   };
   root.append(wall, tip, footer);
 
