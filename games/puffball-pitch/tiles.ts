@@ -1,6 +1,6 @@
-import { at, box, c, dot, drawOn, G, ink, path, resetSeed, text, white } from './art/pen';
+import { at, box, c, dot, drawOn, G, ink, oval, path, resetSeed, star, text, white } from './art/pen';
 import { portrait } from './art/captains';
-import { can, medal } from './art/prizes';
+import { boost, can, medal } from './art/prizes';
 import { captains, grounds } from './content';
 import { puffball } from './art/puffball';
 import { word } from './art/lettering';
@@ -12,9 +12,8 @@ export const controls = {
   move: 'Move',
 };
 
-// Wall tiles, in reading order: the four captains, the three grounds, then one
-// captain on one ground for every pairing. Each is an honest deep link and each
-// gets its own crop and palette so the strip does not read as one repeated icon.
+// One captain on one ground for every pairing: each is an honest deep link into
+// the team sheet with that pairing already picked.
 const combos = [
   ['clod', 'glasshouse-lane'],
   ['pip', 'potting-end'],
@@ -61,19 +60,17 @@ const kits: Record<string, string[]> = {
   morel: ['#c69a63', '#f6dfae'],
 };
 
-// Zoom, crop side, and which prop lands in frame, all derived from the id, so
-// twelve pairings do not read as one icon retinted twelve times.
-function variant(id: string) {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = (h ^ id.charCodeAt(i)) * 16777619;
-  const n = Math.abs(h);
-  return { zoom: [0.92, 1.06, 1.2, 1.34][n % 4], flip: (n >> 3) % 2 === 1, prop: (n >> 5) % 4 };
-}
+
+// The nine pairing scenes, one per honest subject: a save on the line, the
+// crowd and hoardings, the cup, rain on the glasshouse, dusk over the bean
+// poles, the scoreboard, the mown corner, a power-up close-up, and the captain
+// himself. Pairings take them in order, so no scene repeats more than twice.
+
 
 function head(id: string, x: number, y: number, s: number) {
   at(x, y, s, () => portrait(captains.findIndex((p) => p.name.toLowerCase() === id)));
 }
-
+// The Garden Cup: navy board, gold can.
 function captainTile(id: string, size: number) {
   const [base, lit] = kits[id];
   box(0, 0, size, size, base);
@@ -85,40 +82,206 @@ function captainTile(id: string, size: number) {
   box(size * 0.06, size * 0.86, size * 0.88, size * 0.08, '#00000022');
 }
 
+// The weather grounds, each as its own scene rather than a sky rectangle: a
+// sunny end, rain running down the glasshouse, and dusk over the bean poles.
+function sunnyTile(size: number) {
+  box(0, 0, size, size, G(0, size, '#2f9be8', '#a8e0f4'));
+  dot(size * 0.72, size * 0.2, size * 0.22, '#ffd93b44');
+  dot(size * 0.72, size * 0.2, size * 0.16, '#ffd93b');
+  box(0, size * 0.5, size, size * 0.16, '#4f8a55');
+  for (let x = 0; x < size; x += size * 0.12) dot(x, size * 0.52, size * 0.055, '#3f7a45');
+  box(0, size * 0.62, size, size * 0.38, '#93c94e');
+  for (let i = 0; i < 3; i++) box(size * (0.04 + i * 0.34), size * 0.62, size * 0.16, size * 0.38, '#6fae36');
+  at(size * 0.68, size * 0.62, size / 260, () => puffball(0, 0, 38, 0.3));
+}
+
+function rainTile(size: number) {
+  box(0, 0, size, size, G(0, size, '#5e93ac', '#9fc9d6'));
+  for (let x = -size; x < size * 2; x += size * 0.36)
+    path(`M${x} ${size} L${x + size * 0.3} 0 L${x + size * 0.42} 0 L${x + size * 0.12} ${size}Z`, '#cfe6ea44');
+  box(0, size * 0.32, size, size * 0.14, '#4f7383');
+  box(0, size * 0.46, size, size * 0.54, '#7dbb4a');
+  for (let i = 0; i < 3; i++) box(size * (0.05 + i * 0.34), size * 0.46, size * 0.16, size * 0.54, '#64a33c');
+  for (let i = 0; i < 26; i++) {
+    const x = ((i * 37) % 100) / 100,
+      y = ((i * 61) % 100) / 100;
+    path(`M${size * x} ${size * y} l${-size * 0.03} ${size * 0.09}`, null, '#eaf7fbcc', size * 0.016);
+  }
+}
+
+function duskTile(size: number) {
+  box(0, 0, size, size, G(0, size, '#8a4a86', '#f6a54c'));
+  dot(size * 0.5, size * 0.42, size * 0.17, '#ffe08a');
+  box(0, size * 0.44, size, size * 0.12, '#8a6440');
+  for (let x = size * 0.06; x < size; x += size * 0.22) {
+    path(`M${x} ${size * 0.46} l0 ${-size * 0.34}`, null, '#6b4a2c', size * 0.026);
+    dot(x - size * 0.03, size * 0.16, size * 0.045, '#5f8f2f');
+  }
+  box(0, size * 0.56, size, size * 0.44, '#5f7f3a');
+  for (let i = 0; i < 3; i++) box(size * (0.05 + i * 0.34), size * 0.56, size * 0.16, size * 0.44, '#4d6c30');
+}
+
 function cupTile(size: number) {
   box(0, 0, size, size, G(0, size, '#1d4a86', '#0e2749'));
   for (let i = 0; i < 3; i++) {
-    const y = size * (0.26 + i * 0.2);
-    box(size * 0.1, y - size * 0.055, size * 0.6, size * 0.11, ['#3f86d8', '#2f6bb0', '#1f4d86'][i], ink, size * 0.008, size * 0.02);
-    text(String(i + 1), size * 0.16, y - size * 0.045, size * 0.1, white, size * 0.2);
+    const y = size * (0.24 + i * 0.18);
+    box(size * 0.08, y - size * 0.05, size * 0.56, size * 0.1, ['#3f86d8', '#2f6bb0', '#1f4d86'][i], ink, size * 0.008, size * 0.02);
+    text(String(i + 1), size * 0.14, y - size * 0.04, size * 0.09, white, size * 0.18);
   }
-  at(size * 0.68, size * 0.52, size / 130, () => can(0, 0, 1.7));
+  at(size * 0.7, size * 0.52, size / 120, () => can(0, 0, 1.6, false));
+  box(size * 0.56, size * 0.4, size * 0.06, size * 0.26, '#fff3b0cc', null, 0, size * 0.01);
 }
 
 function cabinetTile(size: number) {
   box(0, 0, size, size, '#8a5a30');
   box(size * 0.08, size * 0.08, size * 0.84, size * 0.84, '#2a1a12', ink, size * 0.012);
   box(size * 0.08, size * 0.48, size * 0.84, size * 0.04, '#c98b4b');
-  at(size * 0.33, size * 0.34, size / 110, () => medal(0, true), -0.08);
-  at(size * 0.68, size * 0.32, size / 120, () => medal(3, true), 0.1);
-  at(size * 0.5, size * 0.7, size / 130, () => medal(5, true), 0.04);
+  at(size * 0.33, size * 0.34, size / 110, () => medal(0, true, false), -0.08);
+  at(size * 0.68, size * 0.32, size / 120, () => medal(3, true, false), 0.1);
+  at(size * 0.5, size * 0.7, size / 130, () => medal(5, true, false), 0.04);
+  box(size * 0.1, size * 0.1, size * 0.05, size * 0.8, '#ffffff22');
 }
 
 function coachTile(size: number) {
   box(0, 0, size, size, G(0, size, '#2c3d5e', '#141d31'));
   (['A', 'W', 'S'] as const).forEach((key, i) => {
-    box(size * (0.14 + i * 0.24), size * 0.42, size * 0.18, size * 0.18, white, ink, size * 0.014, size * 0.03);
-    text(key, size * (0.23 + i * 0.24), size * 0.4, size * 0.12, '#11264a', size * 0.16);
+    const x = size * (0.08 + i * 0.3),
+      y = size * 0.3,
+      w = size * 0.24,
+      h = size * 0.26;
+    box(x, y, w, h, '#0b1226', ink, size * 0.02, size * 0.04);
+    box(x + size * 0.012, y + size * 0.012, w - size * 0.024, h - size * 0.05, white, ink, size * 0.012, size * 0.03);
+    text(key, x + w / 2, y + h / 2 - size * 0.015, size * 0.18, '#11264a', w - size * 0.035);
   });
-  box(size * 0.12, size * 0.74, size * 0.76, size * 0.06, '#ffce24');
+  box(size * 0.08, size * 0.7, size * 0.84, size * 0.08, '#ffce24');
+  box(size * 0.08, size * 0.7, size * 0.84, size * 0.02, '#fff3b0');
+}
+
+// One pairing, one scene. Twelve pairings take twelve different subjects with
+// their own dominant colour, so the strip never reads as one crop retinted.
+function pairingTile(captainId: string, arena: string, size: number, seedId: string, crop: number) {
+  void seedId;
+  const [base, lit] = kits[captainId];
+  const [skyTop, skyLit] = skies[arena];
+  const net = () => {
+    box(0, 0, size * 0.72, size, '#f6fbf8');
+    for (let x = 0; x < size * 0.72; x += size * 0.18)
+      path(`M${x} 0 L${x} ${size}`, null, '#c6dcd6', size * 0.016);
+    for (let y = 0; y < size; y += size * 0.18) path(`M0 ${y} L${size * 0.72} ${y}`, null, '#c6dcd6', size * 0.016);
+    box(size * 0.66, 0, size * 0.13, size, white, ink, size * 0.018);
+    for (let y = 0; y < size; y += size * 0.18) box(size * 0.66, y, size * 0.13, size * 0.09, '#ff5027');
+  };
+  switch (crop) {
+    case 0: // a save on the line
+      box(0, 0, size, size, '#7fbc42');
+      net();
+      at(size * 0.86, size * 0.5, size / 130, () => puffball(0, 0, 34, 0.4));
+      break;
+    case 1: // the crowd and the boards
+      box(0, 0, size, size * 0.72, '#6d3449');
+      for (let y = 0; y < size * 0.7; y += size * 0.13)
+        for (let x = (Math.round(y / size) % 2 ? size * 0.05 : 0); x < size; x += size * 0.12)
+          dot(x, y + size * 0.06, size * 0.045, ['#d9a03f', '#8fb0bd', '#e8dfc0', '#c98aa8', '#9fd0b0'][Math.floor(x * 3 + y) % 5]);
+      box(0, size * 0.72, size, size * 0.16, '#2f6473');
+      for (let i = 0; i < 2; i++) box(size * (0.04 + i * 0.48), size * 0.745, size * 0.44, size * 0.11, ['#f0ce60', '#d8ecbd'][i]);
+      box(0, size * 0.88, size, size * 0.12, '#93c94e');
+      break;
+    case 2: // the mown corner
+      box(0, 0, size, size, '#93c94e');
+      for (let i = 0; i < 5; i++) box(size * (i * 0.21 - 0.06), 0, size * 0.11, size, '#6fae36');
+      path(`M${size * 0.1} ${size * 0.9} Q${size * 0.1} ${size * 0.3} ${size * 0.7} ${size * 0.2}`, null, '#fffef2ee', size * 0.028);
+      head(captainId, size * 0.3, size * 0.98, size / 240);
+      break;
+    case 3: // rain on the glasshouse
+      box(0, 0, size, size, G(0, size, skyTop, skyLit));
+      for (let x = -size; x < size * 2; x += size * 0.4)
+        path(`M${x} ${size} L${x + size * 0.26} 0 L${x + size * 0.36} 0 L${x + size * 0.1} ${size}Z`, '#cfe6ea44');
+      for (let i = 0; i < 20; i++) {
+        const x = ((i * 43) % 100) / 100,
+          y = ((i * 67) % 100) / 100;
+        path(`M${size * x} ${size * y} l${-size * 0.035} ${size * 0.1}`, null, '#f2fbffdd', size * 0.02);
+      }
+      head(captainId, size * 0.5, size * 1.02, size / 300);
+      break;
+    case 4: // dusk over the bean poles
+      box(0, 0, size, size, G(0, size, '#8a4a86', skyLit));
+      dot(size * 0.5, size * 0.46, size * 0.16, '#ffe08a');
+      box(0, size * 0.74, size, size * 0.26, '#4d6c30');
+      for (let x = size * 0.08; x < size; x += size * 0.26)
+        path(`M${x} ${size * 0.78} l0 ${-size * 0.4}`, null, '#6b4a2c', size * 0.03);
+      break;
+    case 5: // the scoreboard
+      box(0, 0, size, size, G(0, size, '#22344e', '#111d2e'));
+      box(size * 0.08, size * 0.2, size * 0.36, size * 0.13, base, ink, size * 0.012, size * 0.03);
+      box(size * 0.56, size * 0.2, size * 0.36, size * 0.13, '#ff5027', ink, size * 0.012, size * 0.03);
+      text('1:00', size * 0.5, size * 0.46, size * 0.12, white, size * 0.6);
+      text('2 - 1', size * 0.5, size * 0.8, size * 0.28, '#ffce24', size * 0.9, ink, size * 0.02);
+      break;
+    case 6: // the split-flap clock
+      box(0, 0, size, size, '#2a2f38');
+      ['1', '0', '0'].forEach((digit, i) => {
+        const x = size * (0.08 + i * 0.3);
+        box(x, size * 0.26, size * 0.22, size * 0.44, '#f4efe0', ink, size * 0.012, size * 0.02);
+        box(x, size * 0.47, size * 0.22, size * 0.014, '#8f8a7c');
+        text(digit, x + size * 0.11, size * 0.4, size * 0.3, '#2a2f38', size * 0.22);
+      });
+      dot(size * 0.355, size * 0.42, size * 0.022, '#8f8a7c');
+      dot(size * 0.355, size * 0.55, size * 0.022, '#8f8a7c');
+      box(size * 0.08, size * 0.78, size * 0.84, size * 0.07, '#ffce24');
+      break;
+    case 7: // a power-up close-up
+      box(0, 0, size, size, G(0, size, '#0f7d86', '#083f4c'));
+      for (let i = 0; i < 3; i++)
+        at(size * 0.5, size * 0.48, 1, () => oval(0, 0, size * (0.22 + i * 0.11), size * (0.22 + i * 0.11), null, '#91fff244', size * 0.026));
+      at(size * 0.5, size * 0.5, size / 90, () => boost(0, 0, 2, 1), 0.12);
+      dot(size * 0.8, size * 0.18, size * 0.06, '#ffce24');
+      break;
+    case 8: // the corner flag and chalk
+      box(0, 0, size, size, '#a8d55c');
+      for (let i = 0; i < 4; i++) box(size * (i * 0.27 - 0.1), 0, size * 0.14, size, '#8cc447');
+      path(`M${size * 0.16} ${size} L${size * 0.16} ${size * 0.42}`, null, '#fffef2', size * 0.04);
+      path(`M${size * 0.16} ${size * 0.42} L${size * 0.42} ${size * 0.5} L${size * 0.16} ${size * 0.58}Z`, '#ffce24', ink, size * 0.014);
+      break;
+    case 9: // a boot and the ball
+      box(0, 0, size, size, G(0, size, '#4f9b32', '#3f7a28'));
+      for (let i = 0; i < 4; i++) box(size * (i * 0.26 - 0.06), 0, size * 0.13, size, '#3f7a28');
+      path(
+        `M${size * 0.12} ${size * 0.66} L${size * 0.12} ${size * 0.4} Q${size * 0.24} ${size * 0.34} ${size * 0.4} ${size * 0.42} L${size * 0.72} ${size * 0.58} Q${size * 0.86} ${size * 0.62} ${size * 0.84} ${size * 0.74} L${size * 0.1} ${size * 0.76}Z`,
+        white,
+        ink,
+        size * 0.018,
+      );
+      path(`M${size * 0.12} ${size * 0.52} L${size * 0.38} ${size * 0.48} L${size * 0.38} ${size * 0.42}`, null, base, size * 0.03);
+      at(size * 0.74, size * 0.28, size / 150, () => puffball(0, 0, 34, 0.3));
+      break;
+    case 10: // the kit on its hanger
+      box(0, 0, size, size, '#24406b');
+      path(
+        `M${size * 0.5} ${size * 0.1} L${size * 0.5} ${size * 0.2} M${size * 0.5} ${size * 0.2} L${size * 0.3} ${size * 0.32} M${size * 0.5} ${size * 0.2} L${size * 0.7} ${size * 0.32}`,
+        null,
+        '#c9d3e0',
+        size * 0.026,
+      );
+      path(
+        `M${size * 0.24} ${size * 0.36} L${size * 0.4} ${size * 0.32} L${size * 0.6} ${size * 0.32} L${size * 0.76} ${size * 0.36} L${size * 0.82} ${size * 0.56} L${size * 0.68} ${size * 0.6} L${size * 0.68} ${size * 0.92} L${size * 0.32} ${size * 0.92} L${size * 0.32} ${size * 0.6} L${size * 0.18} ${size * 0.56}Z`,
+        base,
+        ink,
+        size * 0.018,
+      );
+      box(size * 0.34, size * 0.34, size * 0.32, size * 0.07, lit);
+      star(size * 0.5, size * 0.66, size * 0.11, 5, 0.5, lit, ink, size * 0.012);
+      break;
+    default: // the captain himself, on his kit colour
+      box(0, 0, size, size, G(0, size, lit, base));
+      head(captainId, size * 0.5, size * 0.84, size / 205);
+      box(0, size * 0.9, size, size * 0.1, '#00000026');
+  }
 }
 
 export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
   drawOn(ctx, () => {
     resetSeed(4177);
     if (id === 'main') {
-      // The title hero, composed to the square: stand band up top, mown pitch
-      // under it, one head in each corner and the word across the middle.
       box(0, 0, size, size * 0.34, G(0, size * 0.34, '#1f8ee0', '#8fd8f2'));
       for (let x = 0; x < size; x += size * 0.05)
         dot(x, size * 0.29 + ((x * 7) % 5), size * 0.023, ['#c4564a', '#4d7f8f', '#d9a03f', '#7c6a9a', '#6d9a55'][Math.floor((x / size) * 9) % 5]);
@@ -149,30 +312,13 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     if (id === 'how-to-play') return coachTile(size);
     const [captainId, arena] = id.split('~');
     if (arena && skies[arena]) {
-      const v = variant(id);
-      const [top, bottom] = skies[arena];
-      // Four shapes, square to square: sky, hoardings, mown pitch, head. Zoom,
-      // crop side and the stripe offset all come from the id.
-      box(0, 0, size, size * 0.5, G(0, size * 0.5, top, bottom));
-      box(0, size * 0.34, size, size * 0.12, ['#6d3449', '#2f6473', '#2f6b3c'][v.prop % 3]);
-      for (let i = 0; i < 3; i++)
-        box(size * (0.04 + i * 0.34), size * 0.355, size * 0.26, size * 0.09, ['#f0ce60', '#d8ecbd', '#cd6440'][(i + v.prop) % 3]);
-      box(0, size * 0.46, size, size * 0.54, '#93c94e');
-      for (let i = 0; i < 3; i++)
-        box(size * ((i * 0.3 + v.prop * 0.1) % 0.7), size * 0.46, size * 0.14, size * 0.54, '#7fbc42');
-      path(`M${v.flip ? size * 0.86 : size * 0.14} ${size} L${v.flip ? size * 0.86 : size * 0.14} ${size * 0.66}`, null, '#fffef2bb', size * 0.022);
-      head(captainId, size * (v.flip ? 0.64 : 0.36), size * 0.9, (size / 300) * v.zoom);
-      at(size * (v.flip ? 0.26 : 0.74), size * 0.24, size / 300, () => puffball(0, 0, 40, 0.2));
-      return;
+      const pair = combos.findIndex(([c, a]) => c === captainId && a === arena);
+      return pairingTile(captainId, arena, size, id, pair % 12);
     }
     if (kits[id]) return captainTile(id, size);
     if (!skies[id]) return captainTile('clod', size);
-    const [top, bottom] = skies[id];
-    box(0, 0, size, size * 0.5, G(0, size * 0.5, top, bottom));
-    if (id === 'potting-end') dot(size * 0.76, size * 0.16, size * 0.1, '#ffe045');
-    box(0, size * 0.5, size, size * 0.12, id === 'beanpole-common' ? '#b08a58' : id === 'glasshouse-lane' ? '#4f7383' : '#4f8a55');
-    box(0, size * 0.62, size, size * 0.38, '#93c94e');
-    for (let i = 0; i < 2; i++) box(size * (0.08 + i * 0.44), size * 0.62, size * 0.18, size * 0.38, '#6fae36');
-    at(size * 0.5, size * 0.58, size / 260, () => puffball(0, 0, 38, 0.3));
+    if (id === 'potting-end') return sunnyTile(size);
+    if (id === 'glasshouse-lane') return rainTile(size);
+    return duskTile(size);
   });
 }

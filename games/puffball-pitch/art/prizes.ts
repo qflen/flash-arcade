@@ -25,7 +25,7 @@ export function boost(x: number, y: number, id: number, s = 1) {
   );
 }
 
-export function can(x: number, y: number, s: number) {
+export function can(x: number, y: number, s: number, glints = true) {
   at(
     x,
     y,
@@ -53,21 +53,22 @@ export function can(x: number, y: number, s: number) {
       box(-16, 30, 35, 8, brass, ink, 2);
       box(-29, 38, 62, 13, '#472339', ink, 2, 2);
       box(-16, 41, 34, 7, golden);
-      for (const [dx, dy] of [
-        [-30, -22],
-        [35, 15],
-        [20, -37],
-      ])
-        star(dx, dy, 8, 4, 0.18, white);
+      if (glints)
+        for (const [dx, dy] of [
+          [-30, -22],
+          [35, 15],
+          [20, -37],
+        ])
+          star(dx, dy, 8, 4, 0.18, white);
     },
     -0.12,
   );
 }
 
-export function medal(i: number, won: boolean) {
+export function medal(i: number, won: boolean, glints = true) {
   if (i === 5) {
     if (!won) c.filter = 'grayscale(1) brightness(.62)';
-    can(6, 0, 0.86);
+    can(6, 0, 0.86, glints);
     return;
   }
   for (const d of [-1, 1])
@@ -100,5 +101,5 @@ export function medal(i: number, won: boolean) {
       path('M-20 14H20M-17 3H17M-17 23H17', null, f, 3);
     }
   });
-  if (won) star(-21, -10, 12, 4, 0.2, white, blue, 0.45);
+  if (won && glints) star(-21, -10, 12, 4, 0.2, white, blue, 0.45);
 }
