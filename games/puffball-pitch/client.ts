@@ -48,6 +48,7 @@ export const mount: Mount = (canvas, game, launch) => {
   let picking = false;
   let wantPick = 0;
   let pickTimer = 0;
+  let alternate = true;
   let creditedTick = -1;
   let dirty = true;
   let frames = 0;
@@ -71,10 +72,10 @@ export const mount: Mount = (canvas, game, launch) => {
   function clear() {
     held.clear();
     taps.clear();
-    if (!wantPick) session?.input(0);
+    session?.input(0);
   }
   function show(next: Screen) {
-    if (next === 'title' || next === 'results') {
+    if (next === 'title') {
       wantPick = 0;
       stopPick();
     }
@@ -106,7 +107,6 @@ export const mount: Mount = (canvas, game, launch) => {
     if (mode === 'cup' && records.leg === legs.length) sound.cup();
   }
   function stopPick() {
-    if (!pickTimer) return;
     clearInterval(pickTimer);
     pickTimer = 0;
     session?.input(0);
@@ -269,14 +269,15 @@ export const mount: Mount = (canvas, game, launch) => {
       case 'pick2':
       case 'pick3':
         wantPick = PICKS[Number(action.slice(4))];
+        session?.select(wantPick);
         session?.input(wantPick);
-        if (!pickTimer) {
-          let alt = true;
-          pickTimer = window.setInterval(() => {
-            if (!wantPick || state?.locked === 3) stopPick();
-            else session?.input((alt = !alt) ? wantPick : 0);
-          }, 120);
-        }
+        pickTimer ||= window.setInterval(() => {
+          if (!wantPick || (state && state.tick > 0)) stopPick();
+          else {
+            session?.select(wantPick);
+            session?.input((alternate = !alternate) ? wantPick : 0);
+          }
+        }, 150);
         break;
       case 'forfeit':
         session?.forfeit();
@@ -476,7 +477,7 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     if (mode === 'online' && screen !== 'lobby' && screen !== 'results') {
       state = session?.sample() ?? null;
-      if (pickTimer && (!wantPick || state?.locked === 3)) stopPick();
+      if (pickTimer && (!wantPick || (state && state.tick > 0))) stopPick();
 
       const next = choosing();
       if (next !== picking && (screen === 'pick' || screen === 'match')) {

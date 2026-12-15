@@ -148,6 +148,15 @@ function init(seed: number, context?: StartContext): State {
   return s;
 }
 
+function choose(s: State, seat: number, bits: number) {
+  const flag = 1 << seat;
+  const choice = PICKS.findIndex((value) => value === bits);
+  if (choice === -1 || s.locked & flag) return;
+  s.players[seat].captain = choice;
+  s.locked |= flag;
+  if (s.locked === LOCKED && s.pickTime) s.pickTime = 30;
+}
+
 function select(s: State) {
   s.pickTime--;
   const revealing = s.locked === LOCKED;
@@ -449,6 +458,9 @@ const sim = {
   },
   applyInput(s, seat, bits) {
     s.players[seat].input = bits;
+  },
+  select(s, seat, bits) {
+    choose(s, seat, bits);
   },
   clone(s) {
     return { ...s, ball: { ...s.ball }, players: [{ ...s.players[0] }, { ...s.players[1] }] };

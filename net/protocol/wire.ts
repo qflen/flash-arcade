@@ -2,7 +2,7 @@ export const Op = {
   Room: 1, Ticket: 2, StillSearching: 3, Start: 4, Snapshot: 5, Input: 6,
   Ack: 7, Relay: 8, Hash: 9, Confirm: 10, Sync: 11, Forfeit: 12,
   Vote: 13, Result: 14, Paused: 15, Left: 16, Leave: 17,
-  Timing: 18, InputAck: 19, Presence: 20, Drain: 21, Restarted: 22,
+  Timing: 18, InputAck: 19, Presence: 20, Drain: 21, Restarted: 22, Select: 23,
 } as const;
 
 const encoder = new TextEncoder();
