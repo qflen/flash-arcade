@@ -57,17 +57,17 @@ type Group = Awaited<ReturnType<typeof group>>;
 
 function arrange(wall: HTMLElement, groups: Group[]) {
   const pairs = Math.ceil(groups.length / 2);
-  const cols = Math.max(3, Math.round(wall.clientWidth / 128));
-  const pitch = wall.clientWidth / (cols * 2);
-  const visibleBands = Math.min(pairs, 2);
+  const viewport = document.documentElement.clientWidth;
+  const cols = Math.min(8, Math.max(3, Math.floor(viewport / 128)));
+  const large = viewport >= 2400 && innerHeight >= 1100;
+  const cell = large ? 80 : Math.min(64, viewport / (2 * cols));
   const compact = cols < 6;
-  const side = compact ? 5 : Math.max(4, Math.round(innerHeight / (visibleBands * pitch)));
+  const width = Math.min(5, cols - 1);
+  const height = Math.min(4, width);
+  const outer = cols - width - 1;
   const maxLinks = Math.max(...groups.map(group => group.links.length));
-  const outer = !compact && maxLinks > 2 ? 1 : 0;
   const reserve = pairs === 1 ? 3 : 1;
-  const rows = compact ? Math.max(side, Math.ceil((maxLinks + reserve + (cols - 1) ** 2) / cols))
-    : Math.max(side, Math.ceil((maxLinks + reserve) / cols) + 2);
-  const cell = Math.max(compact ? pitch : innerHeight / visibleBands / rows, 61);
+  const rows = Math.max(pairs === 1 ? 6 : 5, Math.ceil((maxLinks + reserve + width * height) / cols));
   wall.style.setProperty('--cols', String(cols));
   wall.style.setProperty('--rows', String(rows));
   wall.style.setProperty('--cell', `${cell}px`);
@@ -80,10 +80,7 @@ function arrange(wall: HTMLElement, groups: Group[]) {
       const row = bottom ? rows - y - h : y;
       tile.style.gridArea = `${row + 1}/${column + 1}/span ${h}/span ${w}`;
     }
-    const width = cols - outer - 1;
-    const available = Math.floor((rows * cols - links.length - reserve) / width);
-    const height = Math.min(available, compact ? width : rows - Number(links.length > 0));
-    const top = compact && pairs === 1 ? Math.floor((rows - height) / 2) : rows - height;
+    const top = pairs === 1 ? Math.floor((rows - height) / 2) : rows - height;
     place(key, outer, top, width, height);
     const cells: { x: number; y: number; rank: number }[] = [];
     const centre = pairs === 1 ? (rows - 1) / 2 : rows - 1;
@@ -92,15 +89,17 @@ function arrange(wall: HTMLElement, groups: Group[]) {
         if (x >= outer && x < cols - 1 && y >= top && y < top + height) continue;
         const distance = Math.abs(y - centre);
         if (x === cols - 1 && distance < reserve / 2) continue;
-        let rank = (cols - 2 - x) * 2 + (top - 1 - y) * cols;
-        if (x === cols - 1) rank = distance;
-        if (x < outer) rank = y % 2 ? 2 + y : rows * cols + y;
-        if (compact) rank = distance;
+        const edge = Math.min(Math.abs(top - 1 - y), Math.abs(top + height - y));
+        let rank = (cols - 2 - x) * 2 + edge * cols;
+        if (x === cols - 1) rank = distance - 1;
+        if (x < outer) rank = (outer - x) / 5 + Math.abs(y - top - 1) * 3;
+        if (compact) rank = distance + (cols - 1 - x) / cols;
         cells.push({ x, y, rank });
       }
     }
-    cells.sort((a, b) => a.rank - b.rank);
-    links.forEach((link, n) => place(link, cells[n].x, cells[n].y));
+    const chosen = cells.sort((a, b) => a.rank - b.rank).slice(0, links.length);
+    chosen.sort((a, b) => (bottom ? b.y - a.y : a.y - b.y) || (right ? b.x - a.x : a.x - b.x));
+    links.forEach((link, n) => place(link, chosen[n].x, chosen[n].y));
   });
 }
 

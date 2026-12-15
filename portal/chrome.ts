@@ -20,10 +20,17 @@ export function mark() {
 
 export function art(module: GameTiles, id: string) {
   const canvas = element('canvas', 'art');
-  const size = id === 'main' ? 896 : 128;
-  canvas.width = canvas.height = size;
   canvas.ariaHidden = 'true';
-  module.drawTile(canvas.getContext('2d')!, id, size);
+  const observer = new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    const size = Math.ceil(Math.max(width, height) * devicePixelRatio);
+    if (!size || (canvas.width === size && canvas.height === size)) return;
+    canvas.width = canvas.height = size;
+    module.drawTile(canvas.getContext('2d')!, id, size);
+  });
+  observer.observe(canvas, {
+    box: 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype ? 'device-pixel-content-box' : 'content-box',
+  });
   return canvas;
 }
 
