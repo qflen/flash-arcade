@@ -26,8 +26,8 @@ const BAR = 300 * UNIT;
 const TOP = 104 * UNIT;
 const FLOOR = 442 * UNIT;
 const STAND = 394 * UNIT;
-const REGULATION = 60 * 60;
-const EXTRA_TIME = 20 * 60;
+export const REGULATION = 60 * 60;
+export const EXTRA_TIME = 20 * 60;
 
 interface Motion {
   x: number;
