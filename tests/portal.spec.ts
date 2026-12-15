@@ -104,7 +104,20 @@ test('the production intro times out, skips by click or key and remembers only t
 
 test('keyboard users can reach the tiles, dismiss help and leave the game for the rail', async ({ page }) => {
   await page.goto('./');
-  const tiles = page.locator('.tile');
+  await expect.poll(() => page.locator('a.tile[hidden]').count()).toBeGreaterThan(0);
+  const tiles = page.locator('.tile:not([hidden])');
+  const parked = page.locator('a.tile[hidden]');
+  await tiles.first().focus();
+  await page.keyboard.press('End');
+  await expect(tiles.last()).toBeFocused();
+  await expect(parked.last()).not.toBeFocused();
+  const tail = page.locator('a.tile').last();
+  await tail.evaluate(node => { (node as HTMLElement).hidden = true; });
+  await tiles.first().focus();
+  await page.keyboard.press('End');
+  await expect(tail).not.toBeFocused();
+  await expect(tiles.last()).toBeFocused();
+  await tail.evaluate(node => { (node as HTMLElement).hidden = false; });
   await tiles.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(tiles.first()).not.toBeFocused();

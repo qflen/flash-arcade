@@ -69,7 +69,7 @@ function navigate(event: KeyboardEvent) {
   const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
   if (!keys.includes(event.key)) return;
   event.preventDefault();
-  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile');
+  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile:not([hidden])');
   if (event.key === 'Home' || event.key === 'End') {
     tiles[event.key === 'Home' ? 0 : tiles.length - 1].focus();
     return;
