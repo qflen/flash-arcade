@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "flash-arcade-v2",
+  "workers_dev": true,
   "main": "index.ts",
   "compatibility_date": "2026-12-01",
   "durable_objects": {

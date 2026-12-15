@@ -20,3 +20,25 @@ Playwright picks up `tests/**/*.spec.ts`.
 See [multiplayer](net/README.md) for the session API and two-browser harness.
 The Worker is same-origin in staging. On Pages, build with
 `VITE_WORKER_ORIGIN` set to the public HTTPS Worker origin (no secret).
+
+## Cloudflare staging
+
+Pushes to `v2` deploy `flash-arcade-v2-staging` with the production games
+and client at `/` on the same workers.dev origin. The staging Vite mode
+sets the public Worker origin to `location.origin`. Portal files and game
+entry points are served as static assets; unmatched paths including
+`/presence`, `/party/…`, `/quickplay/…` and `/match/…` go to the Worker.
+Pages builds still use `/flash-arcade/`. Test fixtures are not deployed.
+
+Configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as Actions
+repository secrets. Only the deploy step receives them. Enable workers.dev
+on the target account and grant the token Worker deployment rights for
+that account. Without both secrets the workflow posts a notice and skips
+the deploy. Once configured, rerun the latest `v2` push workflow or push a
+new commit. Manual dispatch requires the workflow on the default branch.
+The job checks the portal HTML and `/presence`, then links to the site in
+the run summary. `npm run build:staging` followed by
+`npm run deploy:staging -- --dry-run` validates packaging without publishing.
+
+Staging updates can interrupt active games. See the
+[launch drain plan](server/drain.md) before enabling production rollouts.
