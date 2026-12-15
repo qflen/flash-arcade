@@ -100,11 +100,14 @@ export function tutorial(a: Art) {
       a.moss(96, 70, 0.22);
     }],
     ['SWITCHES BRIDGE GAPS', () => {
-      a.catwalk(4, 62, 54, true);
-      a.catwalk(112, 62, 56, false);
-      a.at(42, 84, 0.2);
-      a.moss(0, 0, 0.9);
-      a.end();
+      a.B(2, 74, 178, 30, a.V(74, 30, ['#241b28', '#0d0b12']));
+      a.catwalk(0, 58, 42, true);
+      a.catwalk(42, 58, 54, true);
+      a.B(92, 53, 14, 26, a.V(53, 26, ['#fffce0', '#ffd267']), a.ink, 2);
+      a.catwalk(110, 58, 66, false);
+      a.knife(20, 36, true);
+      a.lampEye(20, 17, 3, 0.55);
+      a.moss(66, 58, 0.26);
     }],
     ['BOTH DOORS TO FINISH', () => {
       a.door(48, 84, true);
@@ -194,14 +197,26 @@ export function invite(a: Art, link: string, copied: boolean) {
   }
 }
 
-export function ranks(a: Art, state: State, y: number) {
+export function ranks(a: Art, state: State, y: number, age = 900) {
   const value = score(state);
   const grade = marks(state.level, value);
   a.B(334, y - 21, 292, 42, '#17171c', a.ink, 2, 4);
   a.segment(clock(value.time), 390, y, 20);
-  a.stamp(grade.time, 452, y, 22, '#ffcc4a');
   a.gem(489, y, true, 0.67, false);
   a.gem(505, y, false, 0.67, false);
   a.type(`${value.gems} / ${grade.total}`, 549, y, 18);
-  a.stamp(grade.gems, 601, y, 22, '#ffcc4a');
+  rivet(a, 452, y, grade.time, (age - 260) / 220);
+  rivet(a, 601, y, grade.gems, (age - 520) / 220);
+}
+
+function rivet(a: Art, x: number, y: number, letter: string, progress: number) {
+  if (progress <= 0) return;
+  const t = Math.min(1, progress);
+  const pop = 1 + 0.45 * Math.sin(Math.PI * t) * (1 - t) * 3.2;
+  const r = 13 * (0.35 + 0.65 * t) * pop;
+  a.dot(x + 1.5, y + 2, r, '#0d0a07aa');
+  a.dot(x, y, r, '#8a5f22');
+  a.dot(x, y, r * 0.8, '#d8a544');
+  a.dot(x - r * 0.28, y - r * 0.3, r * 0.3, '#ffe1a0');
+  if (t > 0.55) a.stamp(letter, x, y, 16 * (0.6 + 0.4 * t), '#3b2408', 0, 0.5);
 }
