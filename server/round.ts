@@ -70,6 +70,11 @@ export class Round<S> {
     this.broadcast(this.resultPacket());
   }
 
+  private acknowledge(seat: Seat, frame: number) {
+    if (this.sim.mode !== 'authoritative' || frame > this.frame) throw new Error('Invalid ack');
+    if (this.history.has(frame)) this.ack[seat] = frame;
+  }
+
   receive(seat: Seat, packet: Reader) {
     const n = packet.uint();
     if (n < this.number) return;
@@ -93,13 +98,16 @@ export class Round<S> {
         packet.end();
         this.resync(seat);
         return;
+      case Op.InputAck:
       case Op.Input: {
         const frame = packet.uint();
         const bits = packet.uint();
+        const ack = packet.op === Op.InputAck ? packet.uint() : undefined;
         packet.end();
         if (bits > 65535 || !this.sim.validInput(bits) || frame > this.head + this.simHz ||
             frame + this.simHz * 2 < this.head) throw new Error('Invalid input');
         if (frame <= this.lastInput[seat]) return;
+        if (ack !== undefined) this.acknowledge(seat, ack);
         if (this.sim.mode === 'rollback') {
           if (frame <= this.frame) {
             this.resync(seat);
@@ -118,8 +126,7 @@ export class Round<S> {
       case Op.Ack: {
         const frame = packet.uint();
         packet.end();
-        if (this.sim.mode !== 'authoritative' || frame > this.frame) throw new Error('Invalid ack');
-        if (this.history.has(frame)) this.ack[seat] = frame;
+        this.acknowledge(seat, frame);
         return;
       }
       case Op.Hash: {

@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-e2e/
 dist-staging/
+dist-cutover/
 screenshots/
 test-results/
 playwright-report/
@@ -12,3 +13,5 @@ playwright-report/
 .dev.vars*
 .env*
 server/catalog.generated.ts
+playwright-report-cutover/
+server/.wrangler/

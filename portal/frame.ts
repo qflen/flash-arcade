@@ -35,6 +35,30 @@ function modeLinks(game: Game) {
   return nav;
 }
 
+function restartNotice(stage: HTMLElement, game: Game) {
+  const notice = element('div', 'restart');
+  const label = element('strong');
+  const lobby = element('a', '', 'Back to game menu');
+  lobby.href = `${base}games/${game.slug}/`;
+  notice.append(label, lobby);
+  let timer: number | undefined;
+  window.addEventListener('arcade-restart', event => {
+    clearInterval(timer);
+    const deadline = (event as CustomEvent<number>).detail;
+    if (!deadline) return notice.remove();
+    stage.append(notice);
+    function render() {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      label.textContent = left > 0
+        ? `Server restarting in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+        : 'Server restarted';
+      if (left <= 0) clearInterval(timer);
+    }
+    timer = window.setInterval(render, 1000);
+    render();
+  });
+}
+
 function present(stage: HTMLElement) {
   const screen = element('button', 'present');
   screen.setAttribute('aria-label', 'Flash Arcade presents. Skip introduction');
@@ -98,6 +122,7 @@ export async function showGame(root: HTMLElement, game: Game) {
     });
     const focused = stage.contains(document.activeElement);
     stage.replaceChildren(canvas);
+    restartNotice(stage, game);
     mount(canvas, game, launch);
     if (focused) canvas.focus({ preventScroll: true });
     if (publicGame) lastGame(game.slug);

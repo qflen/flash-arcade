@@ -15,6 +15,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["portal", "games", "net", "tools", "tests", "vite.config.ts", "playwright.config.ts"],
+  "include": ["portal", "games", "net", "tools", "tests", "vite.config.ts", "playwright*.ts"],
   "exclude": ["tests/worker.ts"]
 }

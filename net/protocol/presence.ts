@@ -1,11 +1,11 @@
-import { Reader, Writer } from './wire.ts';
+import { Op, Reader, Writer } from './wire.ts';
 
 export interface Counts {
   total: number;
   games: Record<string, number>;
 }
 
-const snapshot = 20;
+const snapshot = Op.Presence;
 export const replaced = 4001;
 export const presenceId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

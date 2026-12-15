@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { encodePresence, presenceId, replaced, sameCounts, type Counts } from '../net/protocol/presence.ts';
 import { games } from './catalog.generated.ts';
 import type { Env } from './env.ts';
+import type { Color } from '../net/protocol/game.ts';
+import { drainSeconds, type Deployment } from './rollout.ts';
 
 const interval = 10_000;
 const reportLifetime = 3 * interval;
@@ -49,19 +51,36 @@ interface Report extends Counts {
 }
 
 export class PresenceHub extends DurableObject<Env> {
+  deployment(): Deployment {
+    return this.ctx.storage.kv.get<Deployment>('deployment') ?? { active: 'blue', deadline: 0 };
+  }
+
+  promote(active: Color): Deployment | null {
+    const current = this.deployment();
+    if (current.active === active) return current;
+    const now = Date.now();
+    if (now < current.deadline + reportLifetime) return null;
+    const seconds = this.env.DEV === 'true' && this.env.TEST_DRAIN_SECONDS
+      ? Number(this.env.TEST_DRAIN_SECONDS) : drainSeconds;
+    const next = { active, deadline: now + seconds * 1000 };
+    this.ctx.storage.kv.put('deployment', next);
+    return next;
+  }
+
   private record(key: string, counts: Counts) {
     const { kv } = this.ctx.storage;
     if (counts.total === 0) kv.delete(key);
     else kv.put<Report>(key, { ...counts, expires: Date.now() + reportLifetime });
   }
 
-  async reportMatch(id: string, counts: Record<string, number>): Promise<void> {
+  async reportMatch(id: string, counts: Record<string, number>): Promise<Deployment> {
     let total = 0;
     for (const [slug, count] of Object.entries(counts)) {
       if (!games.has(slug) || !Number.isSafeInteger(count) || count < 0) throw new Error('Invalid match counts');
       total += count;
     }
     this.record(`match:${id}`, { total, games: counts });
+    return this.deployment();
   }
 
   async reportShard(id: string, counts: Counts): Promise<Counts> {
@@ -74,6 +93,7 @@ export class PresenceHub extends DurableObject<Env> {
     const counts = emptyCounts();
     const now = Date.now();
     for (const [key, report] of kv.list<Report>()) {
+      if (key === 'deployment') continue;
       if (report.expires <= now) {
         kv.delete(key);
         continue;
