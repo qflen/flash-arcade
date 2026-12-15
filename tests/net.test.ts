@@ -139,3 +139,19 @@ test('game-specific bounds, timing and round numbers are checked before inputs e
   assert.throws(() => round.receive(1, new Reader(new Writer(Op.Input).uint(2).uint(1).uint(1).finish())));
   assert.equal(round.log.length, 0);
 });
+
+test('maximum-rate rollback retains only unconfirmed inputs and ends at the round limit', () => {
+  const { round, command, step } = fixture({ ...rally, result: () => null });
+  for (let i = 0; i < 600; i++) {
+    command(Op.Input, i + 60, i % 2);
+    round.receive(1, new Reader(new Writer(Op.Input).uint(1).uint(i + 60).uint(i % 2).finish()));
+    assert.ok(round.log.length <= 160);
+    step(1);
+  }
+  step(80);
+  assert.equal(round.log.length, 0);
+  step(30 * 60 * 60 + 20 - 680 - 1);
+  assert.equal(round.outcome, undefined);
+  step(1);
+  assert.deepEqual(round.outcome, { result: 'draw' });
+});

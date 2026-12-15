@@ -3,12 +3,13 @@ import { advance, copy, other, rates, remember, seats, type Change, type Pair } 
 import { Op, Reader, Writer } from '../net/protocol/wire.ts';
 
 const confirmDelay = 20;
+const roundLimitSeconds = 30 * 60;
 type Outcome = { result: Result | 'forfeit'; forfeitedBy?: Seat };
 type Send = (seat: Seat, packet: Uint8Array) => void;
 
 export class Round<S> {
   readonly seed = crypto.getRandomValues(new Uint32Array(1))[0];
-  readonly log: Change[] = [];
+  log: Change[] = [];
   readonly sim: Sim<S>;
   readonly simHz: number;
   readonly netHz: number;
@@ -20,7 +21,6 @@ export class Round<S> {
   private ack: Pair<number> = [0, 0];
   private history = new Map<number, S>();
   private hashes = new Map<number, number>();
-  private pending: Change[] = [];
   private lastSync: Pair<number> = [-Infinity, -Infinity];
   private lastHash: Pair<number> = [0, 0];
   private votes = 0;
@@ -58,8 +58,8 @@ export class Round<S> {
 
   sync(seat: Seat) {
     const packet = new Writer(Op.Start).uint(this.number).uint(seat).uint(this.head).uint(this.frame)
-      .uint(this.controls[0]).uint(this.controls[1]).uint(this.pending.length);
-    for (const { frame, seat, bits } of this.pending) packet.uint(frame).uint(seat).uint(bits);
+      .uint(this.controls[0]).uint(this.controls[1]).uint(this.log.length);
+    for (const { frame, seat, bits } of this.log) packet.uint(frame).uint(seat).uint(bits);
     this.ack[seat] = 0;
     this.send(seat, packet.bytes(this.snapshot()).finish());
     if (this.outcome) this.send(seat, this.resultPacket().finish());
@@ -107,7 +107,6 @@ export class Round<S> {
           }
           const event = { frame, seat, bits };
           this.log.push(event);
-          this.pending.push(event);
           this.send(other(seat), new Writer(Op.Relay).uint(frame).uint(seat).uint(bits).finish());
         } else {
           this.controls[seat] = bits;
@@ -148,8 +147,8 @@ export class Round<S> {
     this.head++;
     if (this.sim.mode === 'rollback' && this.head <= confirmDelay) return;
     this.frame++;
-    if (this.pending.length) {
-      this.pending = this.pending.filter(change => {
+    if (this.log.length) {
+      this.log = this.log.filter(change => {
         if (change.frame !== this.frame) return true;
         this.controls[change.seat] = change.bits;
         return false;
@@ -157,7 +156,7 @@ export class Round<S> {
     }
     advance(this.sim, this.state, this.controls);
     const result = this.sim.result(this.state);
-    if (result || this.frame >= 1800 * this.simHz) {
+    if (result || this.frame >= roundLimitSeconds * this.simHz) {
       this.finish({ result: result ?? 'draw' });
     } else if (this.sim.mode === 'rollback') {
       if (this.frame % 30 === 0) {

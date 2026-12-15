@@ -20,11 +20,12 @@ async function impair(page: Page) {
   await page.routeWebSocket(url => url.port === '8787' && /^\/(party|quickplay|match)\//.test(url.pathname), ws => {
     const server = ws.connectToServer();
     const match = new URL(ws.url()).pathname.startsWith('/match/');
-    let dropped = false;
+    const closed = new Set<WebSocketRoute>();
     if (match) {
       stats.connections++;
       disconnect = async () => {
-        dropped = true;
+        closed.add(ws);
+        closed.add(server);
         await Promise.all([ws.close({ code: 1000 }), server.close({ code: 1000 })]);
       };
     }
@@ -36,15 +37,16 @@ async function impair(page: Page) {
         queue = queue.then(async () => {
           const wait = deadline - performance.now();
           if (wait > 0) await delay(wait);
-          if (dropped) return;
+          if (closed.has(to)) return;
           to.send(data);
           if (match) stats[direction]++;
           if (lost) stats.retransmits++;
         });
       });
       from.onClose(async (code, reason) => {
+        closed.add(from);
         await queue;
-        if (!dropped) await to.close({ code, reason });
+        if (!closed.has(to)) await to.close({ code, reason });
       });
     }
     pipe(ws, server, 'upstream');
