@@ -114,7 +114,7 @@ export async function showGame(root: HTMLElement, game: Game) {
   const fitStage = () => {
     const gutter = innerWidth < 1100 ? 214 : 400;
     const roomWidth = Math.max(240, innerWidth - gutter);
-    const roomHeight = Math.max(200, innerHeight - 96);
+    const roomHeight = Math.max(200, innerHeight - 132);
     const room = Math.min(roomWidth / game.width, roomHeight / game.height);
     const scale = game.pixelArt ? (room >= 1 ? Math.floor(room) : room) : room;
     cabinet.style.setProperty('--stage-w', `${Math.round(game.width * scale)}px`);
