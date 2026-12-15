@@ -223,7 +223,8 @@ export class MatchShard extends DurableObject<Env> {
       for (const { slug, players } of this.matches.values()) {
         counts.set(slug, (counts.get(slug) ?? 0) + players.filter(p => p.ws).length);
       }
-      this.reportAt = now + 10_000;
+      const report = Number(this.env.MATCH_REPORT_MS);
+      this.reportAt = now + (Number.isFinite(report) && report >= 100 ? Math.min(report, 10_000) : 10_000);
       const hub = this.env.PRESENCE_HUB.getByName('site');
       const source = `${this.env.COLOR ?? 'blue'}:${this.shard}`;
       this.ctx.waitUntil(hub.reportMatch(source, Object.fromEntries(counts)).then(state => this.update(state)));
