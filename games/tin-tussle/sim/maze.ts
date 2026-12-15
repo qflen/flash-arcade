@@ -58,6 +58,7 @@ export function maze(seed: number): Maze {
     const old = sets[b];
     if (old !== sets[a]) for (let i = 0; i < count; i++) if (sets[i] === old) sets[i] = sets[a];
   }
+  dress(walls, links, seed);
   const near: Box[][] = Array.from({ length: count }, () => []);
   for (const [x, y, u, v] of walls) {
     const box = { left: left + x * pitch - 7, right: left + u * pitch + 7, top: top + y * pitch - 7, bottom: top + v * pitch + 7 };
@@ -66,6 +67,76 @@ export function maze(seed: number): Maze {
     }
   }
   return { walls, links, near };
+}
+
+/** Is every cell still reachable with these walls? */
+function joined(walls: Wall[], count: number) {
+  const blocked = new Set<number>();
+  for (const [x, y, u] of walls) {
+    if (x === u) {
+      if (x > 0 && x < cols && y < rows) blocked.add((y * cols + x - 1) * 2);
+    } else if (y > 0 && y < rows && x < cols) {
+      blocked.add(((y - 1) * cols + x) * 2 + 1);
+    }
+  }
+  const seen = new Set([0]);
+  const queue = [0];
+  while (queue.length) {
+    const at = queue.shift()!;
+    const x = at % cols;
+    const steps = [
+      [x < cols - 1 ? at + 1 : -1, at * 2],
+      [x > 0 ? at - 1 : -1, (at - 1) * 2],
+      [at + cols < count ? at + cols : -1, at * 2 + 1],
+      [at >= cols ? at - cols : -1, (at - cols) * 2 + 1],
+    ];
+    for (const [to, door] of steps) {
+      if (to < 0 || seen.has(to) || blocked.has(door)) continue;
+      seen.add(to);
+      queue.push(to);
+    }
+  }
+  return seen.size === count;
+}
+
+/**
+ * Two hand-set plans mixed into the procedural boards: an open hall where the
+ * corners matter less, and a tight board where the corridors double back. Both
+ * are applied as wall edits and kept only if the board stays one piece.
+ */
+function dress(walls: Wall[], links: number[][], seed: number) {
+  const plan = seed % 3;
+  if (!plan) return;
+  const loose = links.map((list) => list.length);
+  const spare = walls.filter(([x, y, u]) => {
+    if (!x || !y || u === cols) return false;
+    const a = y * cols + (x === u ? x - 1 : x);
+    const b = y * cols + (x === u ? x : x);
+    return loose[a] > 1 && loose[b] > 1;
+  });
+  if (plan === 1) {
+    for (let i = 0; i < Math.min(6, spare.length); i++) {
+      const drop = spare[(i * 7 + seed) % spare.length];
+      const at = walls.indexOf(drop);
+      if (at < 0 || walls.indexOf(drop) !== walls.lastIndexOf(drop)) continue;
+      walls.splice(at, 1);
+    }
+    return;
+  }
+  for (let i = 0; i < 2; i++) {
+    const x = 1 + ((seed >>> (i * 3)) % (cols - 2));
+    const y = 1 + ((seed >>> (i * 2 + 1)) % (rows - 2));
+    const wall: Wall = i % 2 ? [x, y, x, y + 1] : [x, y, x + 1, y];
+    if (walls.some(([a, b, c, d]) => a === wall[0] && b === wall[1] && c === wall[2] && d === wall[3])) continue;
+    const [one, two] = x === wall[2] ? [y * cols + x - 1, y * cols + x] : [(y - 1) * cols + x, y * cols + x];
+    walls.push(wall);
+    if (!joined(walls, cols * rows)) {
+      walls.pop();
+      continue;
+    }
+    links[one] = links[one].filter((cell) => cell !== two);
+    links[two] = links[two].filter((cell) => cell !== one);
+  }
 }
 
 /** Axis-separated move with a circle, optionally reflecting instead of stopping. */

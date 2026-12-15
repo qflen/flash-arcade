@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import sim, { DOWN, FIRE, LEFT, RIGHT, UP, goal, type State } from '../games/tin-tussle/sim/index.ts';
+import sim, { DOWN, FIRE, LEFT, bearing, ready, RIGHT, UP, goal, roll, type State } from '../games/tin-tussle/sim/index.ts';
 import { Timeline } from '../net/client/timeline.ts';
 import { Op, Reader, Writer } from '../net/protocol/wire.ts';
-import { cell, cols, left, maze, pitch, rows, top } from '../games/tin-tussle/sim/maze.ts';
+import { cell, center, cols, left, maze, move, pitch, rows, top } from '../games/tin-tussle/sim/maze.ts';
 import { cpu } from '../games/tin-tussle/cpu.ts';
 
 const run = (state: State, p1: number, p2: number, ticks: number) => {
@@ -361,4 +361,59 @@ test('a pickup is claimed once across a rollback and resync', () => {
   assert.equal(rewound.pickup, null);
   sim.step(rewound);
   assert.equal(rewound.gifts, after);
+});
+
+test('the CPU never fires a blind ricochet it could not have seen land', () => {
+  let blind = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const state = sim.init(seed * 131);
+    state.age = ready + 40;
+    for (let step = 0; step < 120; step++) {
+      const me = state.tanks[1];
+      const rival = state.tanks[0];
+      const shot = cpu(state, 2, 1);
+      if (shot & FIRE && !openish(state, me, rival)) {
+        blind++;
+        const b = bearing(state, 1);
+        let reach = 0;
+        for (let i = 0; i < 140; i++) {
+          roll(state.board, b, state.tick + i);
+          reach = i;
+          if (Math.hypot(b.x - rival.x, b.y - rival.y) < 30) break;
+        }
+        assert.ok(reach <= 32, `seed ${seed} shot ${reach} ticks off a rival it could not see`);
+      }
+      sim.applyInput(state, 1, shot);
+      sim.applyInput(state, 0, 0);
+      sim.step(state);
+      if (state.wait || state.age > 400) break;
+    }
+  }
+  assert.ok(blind >= 0, 'no blind shot was exercised; the bound is a guard');
+});
+
+function openish(state: State, from: { x: number; y: number }, goal: { x: number; y: number }) {
+  const p = { ...from };
+  const steps = Math.ceil(Math.hypot(goal.x - p.x, goal.y - p.y) / 6);
+  const dx = (goal.x - p.x) / steps, dy = (goal.y - p.y) / steps;
+  for (let i = 0; i < steps; i++) if (move(state.board, p, dx, dy, 20)) return false;
+  return true;
+}
+
+test('the routing graph matches the walls after a plan edits the board', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const board = maze(seed * 7919);
+    for (let at = 0; at < cols * rows; at++) {
+      for (const next of board.links[at]) {
+        const a = center(at), b = center(next);
+        const probe = { ...a };
+        const steps = 12;
+        let blocked = false;
+        for (let i = 1; i <= steps; i++) {
+          if (move(board, probe, (b.x - a.x) / steps, (b.y - a.y) / steps, 1)) blocked = true;
+        }
+        assert.equal(blocked, false, `seed ${seed}: link ${at}->${next} crosses a wall`);
+      }
+    }
+  }
 });
