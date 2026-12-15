@@ -8,8 +8,8 @@ import { pine, snow, sprout } from './art/garden';
 import { mailbird } from './art/post';
 
 // Twenty-four icons, each one idea on its own ground colour, filling its square edge to edge.
-// They are judged at 72 px on the wall, not at source size; the last five only appear on wider
-// layouts, so the scene crops sit early in the list where every layout shows them.
+// They are judged at 72 px on the wall, not at source size. The scene crops sit early in the
+// list, so they are never the ones a short wall hides.
 
 /** Grounds: one per place in the game, so two tiles never share a wash. */
 const grounds = {
