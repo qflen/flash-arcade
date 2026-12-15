@@ -6,6 +6,7 @@ import { marks, score, type Best } from './progress.ts';
 
 export interface Button {
   label: string;
+  level?: number;
   x: number;
   y: number;
   w: number;
@@ -59,26 +60,33 @@ export function tutorial(a: Art) {
 
 export function breakers(a: Art, best: (Best | null)[], limit: number, select: (id: number) => void, buttons: Button[]) {
   cabinet(a, 'BREAKERS');
-  a.stamp('SWITCHYARD', 480, 182, 22, '#ffd875');
+  const chapters = ['SWITCHYARD', 'TURBINE HALL', 'GREENHOUSE', 'WINDING ROOM'];
+  for (const [i, chapter] of chapters.entries()) {
+    const y = 180 + i * 73;
+    const paint = ['#9b4c33','#486380','#3e7544','#913f22'][i];
+    a.B(157, y - 24, 167, 48, a.V(y - 24, 48, [paint, '#1f252d']), a.ink, 2, 3);
+    a.stamp(chapter, 241, y, 16, '#ffe4a5', 131);
+    for (const x of [167, 315]) a.screw(x, y, 0.64);
+    a.wire(`M324 ${y}H790`, 5);
+  }
   levels.forEach((level, i) => {
-    const x = 232 + (i % 5) * 124, y = 289;
+    const x = 384 + (i % 5) * 93, y = 180 + Math.floor(i / 5) * 73;
     const record = best[i], locked = i > limit;
-    a.B(x - 49, y - 71, 98, 142, a.V(y - 70, 140, a.steel), a.ink, 3, 4);
-    a.B(x - 37, y - 59, 74, 118, '#162028', a.ink, 3);
-    a.segment(pad(i + 1), x - 7, y - 39, 20, locked ? '#88715a' : '#ffc04b');
-    a.lampEye(x + 24, y - 39, record ? 1 : locked ? 0 : 3, 0.68);
-    const top = y + (record ? -20 : 3);
-    a.B(x - 30, top, 60, 32, a.V(top, 32, locked ? a.steel : a.brass), a.ink, 3, 3);
-    for (let n = 1; n <= 3; n++) a.L([x - 17, top + n * 8, x + 17, top + n * 8], a.ink, 2);
+    a.B(x - 38, y - 29, 76, 58, a.V(y - 29, 58, a.steel), a.ink, 3, 4);
+    a.B(x - 32, y - 23, 64, 46, '#162028', a.ink, 2);
+    a.segment(pad(i + 1), x - 14, y - 10, 14, locked ? '#ad9576' : '#ffc04b');
+    a.lampEye(x + 15, y - 10, record ? 1 : locked ? 0 : 3, 0.61);
+    const top = y + (record ? 1 : 6);
+    a.B(x - 26, top, 52, 16, a.V(top, 16, locked ? a.steel : a.brass), a.ink, 2, 2);
     if (record) {
       const grade = marks(i, record);
-      a.stamp(`${grade.time} ${grade.gems}`, x, y + 38, 17, '#fece59');
+      a.stamp(`${grade.time} ${grade.gems}`, x, top + 8, 12, a.cream, 26, 0.8);
     } else if (locked) {
-      a.E(x, y + 3, 9, 11, null, a.cream, 3);
-      a.B(x - 11, y + 2, 22, 18, a.cream, a.ink, 2);
-      a.dot(x, y + 10, 3, a.ink);
-    }
-    if (!locked) buttons.push({ label: level.name, x, y, w: 102, h: 146, run: () => select(i) });
+      a.E(x, y + 9, 6, 7, null, '#b4ada4', 2);
+      a.B(x - 8, y + 8, 16, 13, '#b4ada4', a.ink, 1.5, 2);
+      a.dot(x, y + 14, 2, a.ink);
+    } else for (const v of [5, 10]) a.L([x - 15, top + v, x + 15, top + v], a.ink, 2);
+    if (!locked) buttons.push({ label: level.name, level: i, x, y, w: 81, h: 63, run: () => select(i) });
   });
 }
 

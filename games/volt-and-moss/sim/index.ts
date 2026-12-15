@@ -1,4 +1,5 @@
 import type { Sim, Seat, StartContext } from '../../../net/protocol/game.ts';
+import { Reader, Writer } from '../../../net/protocol/wire.ts';
 import { levels, type Pair, type Point, type Level } from './levels.ts';
 
 export const left = 1, right = 2, jump = 4, use = 8;
@@ -69,10 +70,19 @@ function setup(s: State) {
   }
 }
 
+function riding(h: Hero, s: State) {
+  const lift = levels[s.level].lift;
+  return lift && h.grounded && h.y === s.lift && Math.abs(h.x - lift[0]) < 68;
+}
+
 function hoist(s: State, def: Level) {
   if (!def.lift) return;
-  const [x, base, top, bit] = def.lift;
+  const [, base, top, bit] = def.lift;
   const active = (s.power & bit) === bit;
+  if (!active) {
+    s.returning = 0;
+    s.dwell = 0;
+  }
   if (def.shuttle && active && s.dwell) {
     s.dwell--;
     return;
@@ -80,7 +90,7 @@ function hoist(s: State, def: Level) {
   const target = active && !s.returning ? top : base;
   const dy = Math.max(-2.5, Math.min(2.5, target - s.lift));
   for (const h of s.heroes) {
-    if (h.grounded && h.y === s.lift && Math.abs(h.x - x) < 68) h.y += dy;
+    if (riding(h, s)) h.y += dy;
   }
   s.lift += dy;
   if (def.shuttle && active && dy && s.lift === target) {
@@ -100,7 +110,9 @@ function move(s: State, def: Level, seat: Seat) {
   if (pressed & jump) h.buffer = 8;
   if (h.grounded) h.grace = 6;
   if (h.buffer && h.grace) {
-    h.vy = -11;
+    const launch = h.grounded && def.springs?.some(([x, y, feed]) =>
+      y === h.y && Math.abs(x - h.x) <= 36 && (s.power & feed) === feed);
+    h.vy = launch ? -15.5 : -11;
     h.grace = h.buffer = 0;
   }
   if (h.buffer) h.buffer--;
@@ -131,6 +143,9 @@ function move(s: State, def: Level, seat: Seat) {
     let floor = Infinity;
     for (const [a, b, w] of def.decks) {
       if (h.y <= b && x > a - 9 && x < a + w + 9) floor = Math.min(floor, b);
+    }
+    if (def.bridges) for (const [a, b, w, feed] of def.bridges) {
+      if ((s.power & feed) === feed && h.y <= b && x > a - 9 && x < a + w + 9) floor = Math.min(floor, b);
     }
     if (def.lift && Math.abs(x - def.lift[0]) < 68 && h.y <= s.lift) floor = Math.min(floor, s.lift);
     if (def.crate && Math.abs(x - s.box) < 31 && h.y <= def.crate[1] - 44) floor = Math.min(floor, def.crate[1] - 44);
@@ -206,55 +221,40 @@ function step(s: State) {
   }
 }
 
-const header = ['host', 'level', 'round', 'latch', 'power', 'lift', 'box', 'returning', 'dwell', 'death', 'hold'] as const;
+const header = ['round', 'latch', 'power', 'returning', 'dwell', 'death', 'hold'] as const;
 const pairs = ['reached', 'inputs', 'prev', 'votes'] as const;
-const fields = ['x', 'y', 'vx', 'vy', 'grounded', 'face', 'grace', 'buffer', 'gems'] as const;
-const size = 5 + 2 * (header.length + 2 * (pairs.length + fields.length));
+const motion = ['x', 'y', 'vx', 'vy'] as const;
+const fields = ['grounded', 'face', 'grace', 'buffer', 'gems'] as const;
 
 function encodeSnapshot(s: State) {
-  const view = new DataView(new ArrayBuffer(size));
-  view.setUint8(0, phases.indexOf(s.phase));
-  view.setUint32(1, s.ticks);
-  let at = 5;
-  for (const key of header) {
-    view.setUint16(at, key === 'host' ? s.host + 1 : key === 'lift' || key === 'box' ? s[key] * 4 : s[key]);
-    at += 2;
-  }
+  const w = new Writer(phases.indexOf(s.phase)).uint(s.level).uint(s.ticks).uint(s.host + 1)
+    .u16(s.lift * 4).u16(s.box * 4);
+  for (const key of header) w.uint(s[key]);
   for (const i of seats) {
-    for (const key of pairs) {
-      view.setInt16(at, s[key][i]);
-      at += 2;
-    }
-    for (const key of fields) {
-      view.setInt16(at, s.heroes[i][key] * 4);
-      at += 2;
-    }
+    for (const key of pairs) w.uint(s[key][i] + 1);
+    for (const key of motion) w.u16((s.heroes[i][key] * 4) & 0xffff);
+    for (const key of fields) w.uint(s.heroes[i][key] + 1);
   }
-  return new Uint8Array(view.buffer);
+  return w.finish();
 }
 
 function decodeSnapshot(bytes: Uint8Array) {
-  if (bytes.length !== size) throw new Error('Invalid relay snapshot');
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const s = start();
-  s.phase = phases[view.getUint8(0)];
-  s.ticks = view.getUint32(1);
-  let at = 5;
-  for (const key of header) {
-    const n = view.getUint16(at);
-    s[key] = key === 'host' ? n - 1 : key === 'lift' || key === 'box' ? n / 4 : n;
-    at += 2;
-  }
+  const r = new Reader(bytes);
+  const level = r.uint();
+  if (!phases[r.op] || !levels[level]) throw new Error('Invalid relay snapshot');
+  const s = start(level);
+  s.phase = phases[r.op];
+  s.ticks = r.uint();
+  s.host = r.uint() - 1;
+  s.lift = r.u16() / 4;
+  s.box = r.u16() / 4;
+  for (const key of header) s[key] = r.uint();
   for (const i of seats) {
-    for (const key of pairs) {
-      s[key][i] = view.getInt16(at);
-      at += 2;
-    }
-    for (const key of fields) {
-      s.heroes[i][key] = view.getInt16(at) / 4;
-      at += 2;
-    }
+    for (const key of pairs) s[key][i] = r.uint() - 1;
+    for (const key of motion) s.heroes[i][key] = ((r.u16() << 16) >> 16) / 4;
+    for (const key of fields) s.heroes[i][key] = r.uint() - 1;
   }
+  r.end();
   return s;
 }
 
@@ -276,10 +276,14 @@ const sim: Sim<State> = {
     if (from.phase !== 'play' || to.phase !== 'play' || from.round !== to.round) return to;
     const remote = local === 0 ? 1 : 0;
     const a = from.heroes[remote], b = to.heroes[remote];
+    const lift = from.lift + (to.lift - from.lift) * alpha;
     const heroes: Pair<Hero> = [...to.heroes];
     heroes[remote] = { ...b, x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha };
-    if (predicted.phase === 'play' && predicted.round === to.round) heroes[local] = predicted.heroes[local];
-    return { ...to, heroes };
+    if (predicted.phase === 'play' && predicted.round === to.round) {
+      const h = predicted.heroes[local];
+      heroes[local] = riding(h, predicted) ? { ...h, y: lift } : h;
+    }
+    return { ...to, heroes, lift };
   },
 };
 
