@@ -1,6 +1,6 @@
 import type { Status } from '../../net/client/types';
-import { at, blue, box, c, FH, G, golden, H, ink, layer, mint, oval, red, SCALE, text, TOP, W, white } from './art/pen';
-import { captain, leaf } from './art/captains';
+import { at, blue, box, c, FH, FW, G, golden, H, ink, layer, mint, PITCH, red, text, TOP, W, white } from './art/pen';
+import { leaf } from './art/captains';
 import { split } from './art/board';
 import { garden, grass } from './art/stadium';
 import { bar, bigPlay, clock, keyRow, plate, sponsor, tvButton } from './art/broadcast';
@@ -225,22 +225,16 @@ export class Screens {
   private field?: HTMLCanvasElement;
 
   private backdrop(menu: boolean) {
-    this.field ??= layer(W, FH * SCALE, () => {
-      at(0, 0, SCALE, () => {
+    // Menus sit on the same framing as the match, so the stand line and the ad
+    // boards do not jump between the title and a round.
+    this.field ??= layer(FW * PITCH, FH * PITCH, () => {
+      at(0, 0, PITCH, () => {
         garden(menu);
         grass();
       });
     });
-    c.drawImage(this.field, 0, TOP, W, FH * SCALE);
-    if (menu) {
-      at(W / 2, 300, SCALE, () => {
-        oval(150, 470, 46, 8, '#3f7a3666');
-        oval(452, 462, 40, 7, '#3f7a3655');
-        captain(0, 176, 470, 1.05, 'kick', -0.16);
-        captain(1, 486, 458, 1, 'jump', 0.2);
-        at(330, 474, 1, () => puffball(0, 0, 34, -0.2));
-      });
-    }
+    c.drawImage(this.field, -36, TOP - 40.5);
+
   }
 
   paint(panel: Panel) {
@@ -358,14 +352,14 @@ export class Screens {
       frame(300, 212, 480, 232);
       this.club.cup(records, skipper);
       if (records.leg === legs.length) {
-        add('newCup', 'NEW CUP', 200, 348, 160, 30, true);
-        add('trophies', 'TROPHIES', 300, 348, 150, 30);
-        add('home', 'MAIN MENU', 410, 348, 160, 30);
+        add('newCup', 'NEW CUP', 140, 348, 130, 30, true);
+        add('trophies', 'TROPHIES', 300, 348, 130, 30);
+        add('home', 'MAIN MENU', 460, 348, 140, 30);
       } else {
-        add('startLeg', records.leg ? 'CONTINUE' : 'PLAY CUP', 300, 314, 190, 30, true);
-        if (!records.leg) add('cycleLeft', `You: ${names[0]} >`, 138, 314, 148, 24);
-        else text(`You: ${captains[skipper].name}`, 138, 314, 12, white, 150, ink, 2);
-        add('home', 'MAIN MENU', 462, 314, 140, 24);
+        add('startLeg', records.leg ? 'CONTINUE' : 'PLAY CUP', 300, 314, 170, 30, true);
+        if (!records.leg) add('cycleLeft', `You: ${names[0]} >`, 132, 314, 120, 24);
+        else text(`You: ${captains[skipper].name}`, 132, 314, 12, white, 140, ink, 2);
+        add('home', 'MAIN MENU', 470, 314, 130, 24);
         text(
           panel.saved
             ? 'Win to advance. Retry any loss without losing your place.'
@@ -508,7 +502,7 @@ export class Screens {
     box(0, 397.5, W, 1, '#12301f');
     if (keys) {
       keyRow(8, 406, practice ? seat : 0, two, two ? 'P1' : 'YOU');
-      if (two) keyRow(208, 406, 1, true, 'P2');
+      if (two) keyRow(214, 406, 1, true, 'P2');
     }
     if (hint) text(hint, 300, 410, 10, white, 360, blue, 1.4, 0.04);
     sponsor(150, 432);

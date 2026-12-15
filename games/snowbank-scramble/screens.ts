@@ -35,6 +35,7 @@ export interface View {
 }
 
 const STUDIO = 'THIMBLEPOST';
+// The invitation sheet's inner print area, so footers and stamps stay inside the paper.
 
 /** The preloader: the ritual before anything else. The bar shows real asset and sound work. */
 function preloader(v: View) {
@@ -123,8 +124,8 @@ function sheet(kind: string) {
     const x = left ? rng(58) : 492 + rng(44), y = 60 + rng(300);
     line([P, Y, C][i % 3], 2, x, y, x + rng(6) - 2, y + 3);
   }
-  const foot = 'NIGHT POST  ·  WINTER 2010';
-  text(foot, 340, 300, 1, '#b08860', 0, 1);
+  const foot = 'NIGHT POST · WINTER 2010';
+  text(foot, Math.round(275 - measure(foot, 1, 2) / 2), 302, 1, '#b08860', 0, 1);
 }
 
 export class Screens {
@@ -245,9 +246,9 @@ export class Screens {
         const blurb = worlds[plots[spot].world].blurb.toUpperCase();
         text(blurb, 14, 356, 1, open ? J : U, 0, 1);
         if (!open) {
-          lock(452, 352);
-          text('CLEAR THE PLOT BEFORE', 468, 350, 1, U, 0, 1);
-          text('TO OPEN THIS ONE.', 468, 360, 1, U, 0, 1);
+          lock(392, 356);
+          text('CLEAR THE PLOT', 410, 346, 1, '#c39a9f', 0, 1);
+          text('BEFORE THIS ONE.', 410, 356, 1, '#8d6b74', 0, 1);
         } else {
           text(`PAR ${time(plots[spot].par)}`, 494, 334, 1, C, 1, 1);
           const stars = v.best[spot];
