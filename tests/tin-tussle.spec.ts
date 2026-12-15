@@ -184,6 +184,23 @@ test('a CPU warmup hands off to the queued Quickplay match', async ({ browser, p
       await expect.poll(async () => (await read(player))?.status.phase).toBe('playing');
       expect((await read(player)).mode).toBe('online');
     }
+
+    const seats = await Promise.all([read(page), read(guest)]);
+    const warm = seats[0].status.seat === 0 ? page : guest;
+    const rival = warm === page ? guest : page;
+    const tickBefore = (await read(warm)).state!.tick;
+    await warm.keyboard.down('w');
+    try {
+      await expect
+        .poll(async () => (await read(rival)).state!.tanks[0].input, { timeout: 5000 })
+        .toBe(UP);
+      await expect.poll(async () => (await read(warm)).state!.tanks[0].input, { timeout: 5000 }).toBe(UP);
+      await expect.poll(async () => (await read(warm)).state!.tick, { timeout: 5000 }).toBeGreaterThan(tickBefore + 10);
+    } finally {
+      await warm.keyboard.up('w');
+    }
+    await expect.poll(async () => (await read(rival)).state!.tanks[0].input, { timeout: 5000 }).toBe(0);
+
     await click(page, 'pause');
     await click(page, 'home');
     await expect.poll(async () => (await read(guest)).status.phase).toBe('opponent-left');

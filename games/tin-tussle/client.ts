@@ -109,6 +109,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
         if (import.meta.env.MODE === 'e2e') phases.push(update.phase);
         if (update.phase === 'playing') {
           if (previous !== 'playing' || practice) {
+            practice = false;
             state = connection.sample();
             begin();
           }
