@@ -1,10 +1,19 @@
 import { defineConfig } from '@playwright/test';
 
 const baseURL = 'http://127.0.0.1:4173/flash-arcade/';
+const perf = /@perf\b/;
 
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
+  // Tag FPS tests with { tag: '@perf' } so each runs alone after the parallel functional suite.
+  projects: [
+    { name: 'functional', grepInvert: perf },
+    {
+      name: 'perf', grep: perf, dependencies: ['functional'], workers: 1,
+      use: { trace: 'off', video: 'off' },
+    },
+  ],
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
