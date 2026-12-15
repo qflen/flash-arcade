@@ -65,7 +65,10 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
   }
 
   for (const mode of ['party', 'quickplay'] as const) {
-    const tag = mode === 'party' ? '@perf' : [];
+    // Both modes run in the serial project: two quickplay clients for one game
+    // pair in the shared matchmaker, which would otherwise break the queued
+    // warm-up tests the game suites run in the parallel phase.
+    const tag = mode === 'party' ? '@perf' : '@alone';
     test(`${slug}: ${mode} under jitter and loss`, { tag }, async ({ browser, baseURL }, info) => {
       test.setTimeout(roundTimeout + 30_000);
       const pages = await Promise.all([browser.newPage({ baseURL }), browser.newPage({ baseURL })]);
@@ -140,9 +143,12 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
         }
         await info.attach('traffic', { body: JSON.stringify(links.map(link => link.stats)), contentType: 'application/json' });
       } finally {
-        await Promise.all(pages.map(page => page.close()));
-        expect(errors).toEqual([]);
+        // Best effort: a page whose context Playwright already disposed during
+        // teardown throws Target.disposeBrowserContext, and that error would
+        // replace the real failure in the report.
+        await Promise.allSettled(pages.map(page => page.close().catch(() => undefined)));
       }
+      expect(errors).toEqual([]);
     });
   }
 }

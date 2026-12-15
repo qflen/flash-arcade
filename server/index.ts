@@ -1,20 +1,11 @@
 import { games } from './catalog.generated';
 import type { Env } from './env.ts';
+import { loadTest } from './loadtest.ts';
 import { handlePresence } from './presence.ts';
 import { handleLobby } from './lobby.ts';
 import { allowed, regionOf } from './region.ts';
 import { parseTicket } from './tickets.ts';
 import { control, namespace } from './rollout.ts';
-
-async function loadTest(request: Request, env: Env) {
-  const key = env.LOADTEST_KEY;
-  const given = request.headers.get('x-loadtest-key') ?? '';
-  if (!key || key.length < 16 || given.length !== key.length) return false;
-  const digest = async (value: string) =>
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  const [a, b] = await Promise.all([digest(key), digest(given)]);
-  return a.every((byte, i) => byte === b[i]);
-}
 import { missingPage } from '../portal/missing.ts';
 
 export { PresenceHub, PresenceShard } from './presence.ts';
@@ -34,13 +25,7 @@ export default {
     if (origin) headers.set('Access-Control-Allow-Origin', origin);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'GET') return new Response(null, { status: 405, headers });
-    if (url.pathname === '/presence') {
-      const response = await handlePresence(request, env, ctx);
-      if (response.webSocket) return response;
-      const result = new Response(response.body, response);
-      headers.forEach((value, key) => result.headers.set(key, value));
-      return result;
-    }
+    if (url.pathname === '/presence') return handlePresence(request, env, ctx, headers);
     if (!ws) {
       if (!request.headers.get('Accept')?.includes('text/html')) return new Response(null, { status: 404, headers });
       headers.set('Content-Type', 'text/html; charset=utf-8');
