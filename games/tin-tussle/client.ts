@@ -44,7 +44,8 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let searchStart = 0;
   let last = performance.now();
   let shells = 0;
-  let tap = 0;
+  let taps: [number, number] = [0, 0];
+  let sent = -1;
   let practice = false;
   let scored: [number, number] = [0, 0];
   const started = last;
@@ -59,6 +60,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
 
   function clear() {
     held.clear();
+    sent = 0;
     session?.input(0);
   }
   function show(next: Screen) {
@@ -73,6 +75,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   function close() {
     const old = session;
     session = undefined;
+    practice = false;
     old?.close();
     status = neutral;
     state = null;
@@ -82,7 +85,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   function begin() {
     scored = [0, 0];
     shells = 0;
-    practice = false;
+    sent = -1;
     show('match');
     sound.wind();
   }
@@ -105,7 +108,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
         status = update;
         if (import.meta.env.MODE === 'e2e') phases.push(update.phase);
         if (update.phase === 'playing') {
-          if (previous !== 'playing') {
+          if (previous !== 'playing' || practice) {
             state = connection.sample();
             begin();
           }
@@ -119,7 +122,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
           show('lobby');
         } else {
           if (update.phase === 'searching') searchStart = performance.now();
-          show('lobby');
+          if (!practice) show('lobby');
           if (update.phase === 'hosting') sound.wind();
         }
       },
@@ -191,14 +194,19 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
         show('match');
         break;
       case 'restart':
-        if (mode === 'online') show('match');
+        if (mode === 'online' && !practice) show('match');
         else if (state) fresh(state.seed);
         break;
       case 'forfeit':
-        session?.forfeit();
+        if (!practice) session?.forfeit();
+        else {
+          practice = false;
+          state = null;
+          show('lobby');
+        }
         break;
       case 'rematch':
-        if (mode === 'online') session?.rematch();
+        if (mode === 'online' && !practice) session?.rematch();
         else fresh();
         break;
       case 'back':
@@ -211,7 +219,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     }
   }
 
-  function mask(rightSide: boolean) {
+  function mask(rightSide: boolean, now = performance.now()) {
     let bits = 0;
     for (const code of held) {
       if (mode === 'two' && rightSide !== second(code)) continue;
@@ -219,11 +227,8 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     }
     if ((bits & (UP | DOWN)) === (UP | DOWN)) bits &= ~(UP | DOWN);
     if ((bits & (LEFT | RIGHT)) === (LEFT | RIGHT)) bits &= ~(LEFT | RIGHT);
-    if (!rightSide && performance.now() < tap) bits |= FIRE;
+    if (now < taps[rightSide ? 1 : 0]) bits |= FIRE;
     return bits;
-  }
-  function changed() {
-    if (mode === 'online' && screen === 'match') session?.input(mask(false));
   }
   function keyboard(e: KeyboardEvent) {
     if (e.type === 'keydown' && (e.altKey || e.ctrlKey || e.metaKey)) return;
@@ -235,11 +240,9 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       if (e.type === 'keydown') {
         sound.unlock();
         held.add(code);
-        if (keys[code] & FIRE) tap = performance.now() + 90;
-        changed();
+        if (keys[code] & FIRE) taps[mode === 'two' && second(code) ? 1 : 0] = performance.now() + 90;
       } else {
         held.delete(code);
-        changed();
       }
       return;
     }
@@ -357,12 +360,18 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
         dirty = true;
       }
     }
-    if (mode === 'online' && practice && screen === 'match') tickLocal(now);
-    else if (mode === 'online' && (screen === 'match' || screen === 'pause')) {
+    if (mode === 'online' && !practice && (screen === 'match' || screen === 'pause')) {
       const next = session?.sample() ?? null;
       if (next && next !== state) dirty = true;
       state = next;
     } else if (screen === 'match') tickLocal(now);
+    if (mode === 'online' && !practice && screen === 'match') {
+      const bits = mask(false);
+      if (bits !== sent) {
+        sent = bits;
+        session?.input(bits);
+      }
+    }
 
     const playing = screen === 'match';
     if (playing || dirty) {
@@ -390,7 +399,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
             local: status.seat ?? 0,
             hot: highlighted,
             difficulty,
-            mode,
+            mode: practice ? 'solo' : mode,
           });
           const spot = targets.find((t) => t.action === highlighted);
           if (spot) {

@@ -67,7 +67,9 @@ export class Timeline<S> {
       for (const change of this.changes) {
         if (change.frame === this.frame) this.controls[change.seat] = change.bits;
       }
-      if (!this.sim.result(this.state)) advance(this.sim, this.state, this.controls);
+      if (!this.sim.result(this.state)) {
+        advance(this.sim, this.state, this.controls, this.sim.mode === 'authoritative' ? this.seat : undefined);
+      }
       if (this.sim.mode === 'rollback' && this.frame % 30 === 0) {
         remember(this.hashes, this.frame, this.sim.hash(this.state), 8);
       }

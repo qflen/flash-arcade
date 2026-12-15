@@ -56,6 +56,17 @@ export function roll(board: Maze, b: Ball, tick: number) {
   if (hit) b.bounce = tick;
 }
 
+/** Replays the same rolls step() runs between two ticks, so a delta can reuse a shell. */
+function replay(base: State, b: Ball, tick: number): Ball {
+  const ball = { ...b };
+  if (base.wait) return ball;
+  const born = ball.id >>> 1;
+  for (let t = base.tick + 1; t <= tick; t++) {
+    if (t !== born) roll(base.board, ball, t);
+  }
+  return ball;
+}
+
 /** The shell as it leaves the muzzle, already clear of its own hull. */
 export function bearing(s: State, seat: Seat): Ball {
   const { x, y, dir } = s.tanks[seat];
@@ -147,9 +158,11 @@ function encode(s: State, base?: State) {
   }
   w.uint(s.balls.length);
   for (const b of s.balls) {
-    const slot = delta ? base.balls.findIndex((old) => old.id === b.id) : -1;
-    w.uint(slot + 1);
-    if (slot >= 0) continue;
+    const slot = delta && base ? base.balls.findIndex((old) => old.id === b.id) : -1;
+    const kept = slot >= 0 && base ? replay(base, base.balls[slot], s.tick) : null;
+    const same = !!kept && kept.x === b.x && kept.y === b.y && kept.vx === b.vx && kept.vy === b.vy && kept.bounce === b.bounce;
+    w.uint(same ? slot + 1 : 0);
+    if (same) continue;
     point(b);
     w.uint(b.id).u16(512 + b.vx * 64).u16(512 + b.vy * 64).uint(b.bounce);
   }
@@ -178,7 +191,7 @@ function decode(bytes: Uint8Array, base?: State): State {
   const balls: Ball[] = [];
   for (let n = r.uint(); n > 0; n--) {
     const slot = r.uint();
-    if (slot) balls.push({ ...base!.balls[slot - 1] });
+    if (slot) balls.push(replay(base!, base!.balls[slot - 1], tick));
     else balls.push({ ...point(), id: r.uint(), vx: (r.u16() - 512) / 64, vy: (r.u16() - 512) / 64, bounce: r.uint() });
   }
   r.end();
