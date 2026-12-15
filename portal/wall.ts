@@ -139,10 +139,11 @@ function arrange(wall: HTMLElement, groups: Group[]) {
       }
     }
     slots.sort((p, q) => p.gap - q.gap || p.y - q.y || p.x - q.x);
-    links.slice(0, slots.length).forEach((link, n) => {
-      link.style.gridArea = `${slots[n].y + 1}/${slots[n].x + 1}`;
+    links.forEach((link, n) => {
+      const slot = slots[n];
+      link.hidden = slot === undefined;
+      link.style.gridArea = slot ? `${slot.y + 1}/${slot.x + 1}` : '';
     });
-    for (const extra of links.slice(slots.length)) extra.remove();
   });
 }
 

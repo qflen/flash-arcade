@@ -62,6 +62,7 @@ a:hover, a:focus-visible { color: #ffed35; }
   text-align: center;
   contain: paint;
 }
+.tile[hidden] { display: none; }
 .key { transform: translateZ(0); }
 .tile:hover, .tile:focus-visible, .group:focus-within .key, .group:has(.tile:hover) .key {
   border-color: #ffed35;

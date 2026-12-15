@@ -200,7 +200,7 @@ test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipp
     const read = () => page.evaluate(() => {
       const wall = document.querySelector('.wall')!;
       const box = wall.getBoundingClientRect();
-      const tiles = Array.from(wall.querySelectorAll('.tile'), tile => tile.getBoundingClientRect());
+      const tiles = Array.from(wall.querySelectorAll('.tile:not([hidden])'), tile => tile.getBoundingClientRect());
       const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
       return {
         inner: innerWidth,
@@ -248,13 +248,36 @@ test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipp
   await expect(page.locator('[data-mode]')).toHaveCount(0);
 });
 
+test('shortcuts parked by a narrow wall come back when it grows', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto('./');
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  const parkedNarrow = await page.locator('a.tile[hidden]').count();
+  expect(parkedNarrow).toBeGreaterThan(0);
+  const parkedLabel = await page.locator('a.tile[hidden]').first().getAttribute('aria-label');
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator('a.tile[hidden]')).toHaveCount(1);
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  const restored = page.locator(`a.tile[aria-label="${parkedLabel}"]`);
+  await expect(restored).toBeVisible();
+  await restored.click();
+  await expect(page).toHaveURL(/games\//);
+
+  await page.goBack();
+  await expect(page.locator('a.tile')).toHaveCount(37);
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(page.locator('a.tile[hidden]')).toHaveCount(parkedNarrow);
+  await expect(page.locator(`a.tile[aria-label="${parkedLabel}"]`)).toBeHidden();
+});
+
 test.describe('high density art', () => {
   test.use({ deviceScaleFactor: 2 });
   test('draws each square at the physical size of its longest displayed edge', async ({ page }) => {
     await page.goto('./');
     for (const [width, height] of [[1280, 800], [2560, 1440], [390, 844]]) {
       await page.setViewportSize({ width, height });
-      await expect.poll(() => page.locator('canvas.art').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
+      await expect.poll(() => page.locator('.tile:not([hidden]) canvas.art').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
         const canvas = node as HTMLCanvasElement;
         const { width, height } = canvas.getBoundingClientRect();
         return canvas.width === canvas.height && canvas.width === Math.ceil(Math.max(width, height) * 2);
