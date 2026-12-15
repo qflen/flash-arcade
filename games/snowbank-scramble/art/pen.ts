@@ -35,6 +35,7 @@ export const S = '#ff765b'; // rosehip lit
 export const N = '#ffbb91'; // skin
 
 // Packed snow ramp: the floor is three values, never fifteen.
+export const SNOW_BED = '#7c95bd';
 export const SNOW_DEEP = '#8aa2c6';
 export const SNOW = '#bdd2ea';
 export const SNOW_LIT = '#d9e8f8';
