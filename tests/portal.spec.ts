@@ -117,15 +117,21 @@ test('party links wait for consent before mounting; invalid rooms cannot join', 
 test('wall packs the viewport without obscuring any links; small screens explain keyboard input', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.tile')).toHaveCount(37);
-  for (const [width, height] of [[1280, 800], [1920, 1080], [390, 844]]) {
+  for (const [width, height, pitch] of [[1280, 800, 64], [1920, 1080, 64], [2560, 1440, 80], [390, 844, 64]]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => page.evaluate(() => {
+    await expect.poll(() => page.evaluate(pitch => {
       const boxes = Array.from(document.querySelectorAll('.tile, .hub'), e => e.getBoundingClientRect());
-      return document.body.scrollWidth <= innerWidth && Math.min(...boxes.map(b => b.left)) < 8 &&
-        Math.max(...boxes.map(b => b.right)) > innerWidth - 8 && boxes.every((a, i) =>
+      const wall = document.querySelector('.wall')!.getBoundingClientRect();
+      const key = document.querySelector('.key')!.getBoundingClientRect();
+      const mobile = innerWidth < 640;
+      return document.body.scrollWidth <= innerWidth && wall.width === pitch * (mobile ? 6 : 16) &&
+        wall.left === (innerWidth - wall.width) / 2 && wall.top === 32 &&
+        key.width === pitch * (mobile ? 2 : 5) - 3 && key.height === pitch * (mobile ? 2 : 4) - 3 &&
+        Math.min(...boxes.map(b => b.left)) < wall.left + 8 && Math.max(...boxes.map(b => b.right)) > wall.right - 8 &&
+        boxes.every((a, i) =>
           a.width >= 44 && a.height >= 44 && boxes.slice(i + 1).every(b =>
             a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
-    })).toBe(true);
+    }, pitch)).toBe(true);
   }
   await page.getByRole('link', { name: 'Blue', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('This game needs a keyboard.');
@@ -133,7 +139,23 @@ test('wall packs the viewport without obscuring any links; small screens explain
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('games/amber/?room=K7X4BM');
   await expect(page.getByText('This game needs a keyboard.')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-watching', 'amber');
   await expect(page.locator('[data-mode]')).toHaveCount(0);
+});
+
+test.describe('high density art', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('draws each square at the physical size of its longest displayed edge', async ({ page }) => {
+    await page.goto('./');
+    for (const [width, height] of [[1280, 800], [2560, 1440], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.locator('canvas.art').evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
+        const canvas = node as HTMLCanvasElement;
+        const { width, height } = canvas.getBoundingClientRect();
+        return canvas.width === canvas.height && canvas.width === Math.ceil(Math.max(width, height) * 2);
+      }))).toBe(true);
+    }
+  });
 });
 
 test('hover animation at 4x CPU slowdown', { tag: '@perf' }, async ({ page }, info) => {

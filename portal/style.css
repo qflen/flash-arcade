@@ -33,7 +33,8 @@ a:hover, a:focus-visible { color: #ffed35; }
 .hub .counter { height: 22px; }
 .wall {
   overflow: clip;
-  width: 100%;
+  margin-block: 32px auto;
+  width: calc(2 * var(--cols) * var(--cell));
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -43,12 +44,12 @@ a:hover, a:focus-visible { color: #ffed35; }
   top: var(--hub);
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(118px, calc(100% / var(--cols) - 5px));
+  width: min(118px, calc(2 * var(--cell) - 5px));
 }
 .wall .mark { width: 100%; }
 .group:last-of-type:nth-child(odd) {
   grid-column: 1 / -1;
-  width: min(100%, calc(var(--cols) * 64px));
+  width: calc(var(--cols) * var(--cell));
   justify-self: center;
   margin-top: 64px;
 }
@@ -79,7 +80,7 @@ a:hover, a:focus-visible { color: #ffed35; }
 .tile:hover, .tile:focus-visible {
   z-index: 1;
   outline: 1px solid #ffed35;
-  transform: scale(1.09);
+  transform: translateY(-2px);
 }
 .key:hover, .key:focus-visible { transform: translateZ(0); }
 @media (prefers-reduced-motion: no-preference) {

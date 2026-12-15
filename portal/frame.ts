@@ -37,6 +37,7 @@ export async function showGame(root: HTMLElement, game: Game) {
   const back = element('a', 'back', 'All games');
   back.href = base;
   if (needsKeyboard()) {
+    if (published.includes(game)) trackPresence(game.slug);
     root.append(mark(), element('h1', '', game.title), element('p', '', 'This game needs a keyboard.'), back);
     return;
   }
