@@ -52,6 +52,7 @@ async function release(page: Page, seat: number) {
 }
 
 async function solve(pages: Page[], seats: number[], budget = 600, keep = 0) {
+  // keep leaves that many finds buried so the caller can sample frames mid-round
   for (let n = 0; n < budget; n++) {
     const states = await Promise.all(pages.map(async page => (await read(page)).state));
     if (states.every(s => !s || sim.result(s))) break;
@@ -103,13 +104,20 @@ multiplayer({
       if (chosen[i] === 'plots') await page.keyboard.press('Enter');
     }
     await Promise.all(pages.map(page => screen(page, 'play')));
-    await solve(pages, [0, 1], 460, 1);
-    expect(sim.result((await read(p1)).state!)).toBeNull();
+    await solve(pages, [0, 1], 460, 2);
+    await Promise.all(pages.map(page =>
+      page.waitForFunction(() => (window.snow.state?.left ?? 0) > 1, undefined, { timeout: 20_000 })));
+    for (const page of pages) await page.waitForTimeout(260);
+    const held = await Promise.all(pages.map(async page => (await read(page)).state!));
+    for (const state of held) {
+      expect(state.left).toBeGreaterThan(1);
+      expect(sim.result(state)).toBeNull();
+    }
     return 'won';
   },
   async finish(p1, p2) {
     await solve([p1, p2], [0, 1], 120);
-    await screen(p1, 'results');
+    await Promise.all([p1, p2].map(page => screen(page, 'results')));
   },
 });
 
