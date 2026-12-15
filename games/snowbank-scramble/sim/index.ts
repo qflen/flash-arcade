@@ -21,7 +21,8 @@ export interface Mole extends Actor {
   grace: number;
 }
 export interface Pest extends Actor {
-  kind: 'roller' | 'crab';
+  kind: 'roller' | 'crab' | 'digger';
+  under: number;
 }
 export interface State {
   chooser: number;
@@ -49,8 +50,11 @@ export function start(level: number, solo: boolean): State {
   for (let i = 0; i < size; i++) {
     const c = plot.cells[i];
     if (c === 's') ground[i] = SNOW;
-    if ('<>x'.includes(c)) {
-      pests.push({ ...point(i), kind: c === 'x' ? 'crab' : 'roller', dir: c === '<' ? LEFT : RIGHT, wait: 16 });
+    if ('<>xg'.includes(c)) {
+      pests.push({
+        ...point(i), kind: c === 'x' ? 'crab' : c === 'g' ? 'digger' : 'roller',
+        dir: c === '<' ? LEFT : RIGHT, wait: 16, under: c === 'g' ? 8 : 0,
+      });
     }
   }
   for (const i of plot.waves[0]) ground[i] = FIND;
@@ -109,10 +113,39 @@ function chase(s: State, crab: Pest) {
   return 0;
 }
 
+function burrow(s: State, digger: Pest) {
+  if (digger.under > 0) {
+    if (--digger.under) {
+      if (digger.wait > 0) digger.wait--;
+      else {
+        digger.wait = 4;
+        const mole = s.players
+          .map(p => ({ p, d: Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) }))
+          .sort((a, b) => a.d - b.d)[0];
+        if (mole && mole.d > 1) {
+          const x = digger.x + Math.sign(mole.p.x - digger.x), y = digger.y + Math.sign(mole.p.y - digger.y);
+          const i = x + y * cols;
+          if (!'#tcw'.includes(plots[s.level].cells[i]) && !s.players.some(a => cell(a) === i)) {
+            s.ground[i] &= ~SNOW;
+            Object.assign(digger, { x, y });
+          }
+        }
+      }
+      return;
+    }
+    digger.under = 22;
+  } else {
+    const near = s.players.some(p => Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) <= 1);
+    if (--digger.wait > 0 && !near) return;
+    digger.under = 22;
+    digger.wait = 12;
+  }
+}
+
 function patrol(s: State, enemy: Pest) {
   if (--enemy.wait > 0) return;
   const roller = enemy.kind === 'roller';
-  enemy.wait = roller ? 4 : 6;
+  enemy.wait = roller ? 5 : 7;
   if (!roller) {
     const dir = chase(s, enemy);
     if (!dir) return;
@@ -129,7 +162,7 @@ function patrol(s: State, enemy: Pest) {
 
 function hit(s: State) {
   for (const p of s.players) {
-    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p))) {
+    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p) && !(a.kind === 'digger' && a.under))) {
       s.hearts--;
       p.grace = 22;
     }
@@ -145,7 +178,7 @@ function step(s: State) {
   s.tick++;
   for (const p of s.players) walk(s, p);
   hit(s);
-  for (const a of s.pests) patrol(s, a);
+  for (const a of s.pests) if (a.kind === 'digger') burrow(s, a); else patrol(s, a);
   hit(s);
   for (const p of s.players) {
     const i = cell(p);
@@ -170,6 +203,7 @@ function encodeSnapshot(s: State, base?: State) {
   const out = new Writer(s.level).uint(s.chooser + 1).uint(s.tick).uint(s.wave).uint(s.left).uint(s.hearts);
   out.uint(s.players.length);
   for (const a of [...s.players, ...s.pests]) out.uint(cell(a)).uint(a.dir).uint(a.wait);
+  for (const a of s.pests) out.uint(a.under);
   for (const p of s.players) out.uint(p.input).uint(+p.held).uint(p.shovel).uint(p.grace);
   for (let i = 0; i < size; i++) {
     if (s.ground[i] !== (base?.ground[i] ?? 0)) out.uint(i).uint(s.ground[i]);
@@ -185,6 +219,7 @@ function decodeSnapshot(bytes: Uint8Array, base?: State) {
   for (const a of [...s.players, ...s.pests]) {
     Object.assign(a, point(input.uint()), { dir: input.uint(), wait: input.uint() });
   }
+  for (const a of s.pests) a.under = input.uint();
   for (const p of s.players) {
     p.input = input.uint();
     p.held = !!input.uint();
