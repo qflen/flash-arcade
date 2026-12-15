@@ -274,7 +274,7 @@ export const mount: Mount = (canvas, game, launch) => {
         session?.select(wantPick);
         session?.input(wantPick);
         pickTimer ||= window.setInterval(() => {
-          if (!wantPick || status.phase !== 'playing' || (state && state.tick > 0)) stopPick();
+          if (!wantPick || (state && state.tick > 0)) stopPick();
           else if (state && state.locked === 3) session?.select(wantPick);
           else {
             session?.select(wantPick);
