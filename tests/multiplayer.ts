@@ -61,7 +61,8 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
   }
 
   for (const mode of ['party', 'quickplay'] as const) {
-    test(`${slug}: ${mode} under jitter and loss`, async ({ browser, baseURL }, info) => {
+    const tag = mode === 'party' ? '@perf' : [];
+    test(`${slug}: ${mode} under jitter and loss`, { tag }, async ({ browser, baseURL }, info) => {
       test.setTimeout(roundTimeout + 30_000);
       const pages = await Promise.all([browser.newPage({ baseURL }), browser.newPage({ baseURL })]);
       const [host, guest] = pages;

@@ -136,7 +136,7 @@ test('wall packs the viewport without obscuring any links; small screens explain
   await expect(page.locator('[data-mode]')).toHaveCount(0);
 });
 
-test('hover animation at 4x CPU slowdown', async ({ page }, info) => {
+test('hover animation at 4x CPU slowdown', { tag: '@perf' }, async ({ page }, info) => {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.goto('./');
