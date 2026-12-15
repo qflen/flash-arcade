@@ -17,17 +17,19 @@ interface Observation {
 
 const slug = 'puffball-pitch';
 const url = `games/${slug}/`;
+const stage = '.stage > canvas, main > canvas';
 
 function read(page: Page) {
   return page.evaluate(
-    () => document.querySelector<HTMLCanvasElement & { pitch: Observation }>('canvas')?.pitch!,
+    (selector) => document.querySelector<HTMLCanvasElement & { pitch: Observation }>(selector)?.pitch!,
+    stage,
   );
 }
 
 async function click(page: Page, action: Action) {
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain(action);
   const t = (await read(page)).targets.find((t) => t.action === action)!;
-  const bounds = (await page.locator('canvas').boundingBox())!;
+  const bounds = (await page.locator(stage).boundingBox())!;
   const scale = Math.min(bounds.width / 960, bounds.height / 540);
   await page.mouse.click(
     bounds.x + bounds.width / 2 + (t.x - 480) * scale,
@@ -39,6 +41,12 @@ multiplayer({
   slug,
   read,
   roundTimeout: 90_000,
+  async acceptInvite(guest) {
+    await guest.locator('.rail, main > canvas').first().waitFor();
+    if (await guest.locator('.rail').count()) {
+      await guest.getByRole('button', { name: 'Join party' }).click();
+    }
+  },
   async action(page, action) {
     if (action !== 'rematch') await click(page, 'pause');
     await click(page, action);
