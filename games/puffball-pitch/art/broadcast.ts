@@ -5,7 +5,7 @@ export function bevel(
   y: number,
   w: number,
   h: number,
-  style: 'blue' | 'gold' | 'teal' | 'red' | 'steel',
+  style: 'blue' | 'gold' | 'teal' | 'red' | 'steel' | 'ice',
 ) {
   const colors = {
     blue: ['#95ceff', '#508aca', '#255ba5', '#113979', '#2666a6'],
@@ -13,6 +13,7 @@ export function bevel(
     teal: ['#a4fff2', '#34bfb4', '#068b88', '#075763', '#007579'],
     red: ['#ffaaa1', '#f56b44', '#c6371a', '#94242b', '#b91935'],
     steel: ['#fff', '#e5ecf1', '#d8dce2', '#adb7c4', '#e5edf5'],
+    ice: ['#f1fcff', '#d2edff', '#bedef8', '#87b2e0', '#d1edff'],
   }[style];
   const left = x - w / 2,
     top = y - h / 2;
@@ -45,7 +46,7 @@ export function button(
   primary: boolean,
   focus: boolean,
 ) {
-  bevel(x, y, w, h, focus ? 'gold' : primary ? 'blue' : 'steel');
+  bevel(x, y, w, h, focus ? 'gold' : primary ? 'blue' : 'ice');
   if (focus) {
     path(`M${x - w / 2 + 9} ${y - 7} l9 7 -9 7Z`, blue);
     path(`M${x + w / 2 - 9} ${y - 7} l-9 7 9 7Z`, blue);
