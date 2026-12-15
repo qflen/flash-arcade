@@ -23,7 +23,21 @@ const stage = '.stage > canvas';
 const keys = [['KeyW', 'ArrowUp'], ['KeyD', 'ArrowRight'], ['KeyS', 'ArrowDown'], ['KeyA', 'ArrowLeft']];
 
 const read = (page: Page) => page.evaluate(() => window.snow);
-const screen = (page: Page, name: string) => page.waitForFunction(n => window.snow?.screen === n, name);
+const where = (page: Page) => page.evaluate(() => ({
+  screen: window.snow?.screen ?? null,
+  phase: window.snow?.status.phase ?? null,
+  left: window.snow?.state?.left ?? null,
+  trail: window.snow?.trail?.slice(-8) ?? [],
+}));
+
+const screen = (page: Page, name: string) => page
+  .waitForFunction(n => window.snow?.screen === n, name, { timeout: 30_000 })
+  .catch(async error => {
+    const seen = await Promise.all((cast.length ? cast : [page]).map(witness));
+    throw new Error(`${String(error.message).split('\n')[0]} ${JSON.stringify(seen)}`);
+  });
+
+const witness = (page: Page) => where(page).catch(error => ({ error: String(error) }));
 
 function snapped(state: State) {
   const s = structuredClone(state);
@@ -109,11 +123,19 @@ multiplayer({
   async play(p1, p2) {
     const pages = [p1, p2];
     cast = pages;
-    const chosen = await Promise.all(pages.map(async page => (await read(page)).screen));
-    for (const [i, page] of pages.entries()) {
-      if (chosen[i] === 'map') await page.keyboard.press('Enter');
-    }
-    await Promise.all(pages.map(page => screen(page, 'play')));
+    // The chooser can still be on the lobby when the round context arrives, and a
+    // press that lands before the map is listening is lost, so keep asking until
+    // both seats are past the map instead of pressing once on an early sample.
+    await Promise.all(pages.map(async page => {
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        const name = await page.evaluate(() => window.snow?.screen ?? null);
+        if (name === 'play') return;
+        if (name === 'map') await page.keyboard.press('Enter');
+        await page.waitForTimeout(120);
+      }
+      throw new Error(`never left the map ${JSON.stringify(await witness(page))}`);
+    }));
     await solve(pages, [0, 1], 460, 3);
     await Promise.all(pages.map(page =>
       page
