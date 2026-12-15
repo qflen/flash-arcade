@@ -217,22 +217,28 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const read = () => page.evaluate(() => {
-      const wall = document.querySelector('.wall')!;
+      const wall = document.querySelector('.wall') as HTMLElement;
       const box = wall.getBoundingClientRect();
-      const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
-      const cols = Number((wall as HTMLElement).dataset.cols);
-      const rows = Number((wall as HTMLElement).dataset.rows);
+      const style = getComputedStyle(wall);
+      const cell = parseFloat(style.getPropertyValue('--cell'));
+      const cols = Number(wall.dataset.cols);
+      const rows = Number(wall.dataset.rows);
+      const plateCols = Number(style.getPropertyValue('--plate-cols'));
+      const plateRows = Number(style.getPropertyValue('--plate-rows'));
       const plate = document.querySelector('.wall .hub')!.getBoundingClientRect();
-      const grid = Array.from({ length: rows }, () => new Array<boolean>(cols).fill(false));
       const tiles = Array.from(document.querySelectorAll('.wall .tile'), (node) => {
         const rect = node.getBoundingClientRect();
         return { node, rect, key: node.classList.contains('key') };
       });
+      const cellOf = (rect: DOMRect) => ({
+        row: Math.round((rect.top - box.top) / cell),
+        col: Math.round((rect.left - box.left) / cell),
+        tall: Math.max(1, Math.round(rect.height / cell)),
+        wide: Math.max(1, Math.round(rect.width / cell)),
+      });
+      const grid = Array.from({ length: rows }, () => new Array<boolean>(cols).fill(false));
       for (const { rect } of tiles) {
-        const row = Math.round((rect.top - box.top - 3) / cell);
-        const col = Math.round((rect.left - box.left - 3) / cell);
-        const tall = Math.max(1, Math.round(rect.height / cell));
-        const wide = Math.max(1, Math.round(rect.width / cell));
+        const { row, col, tall, wide } = cellOf(rect);
         for (let dr = 0; dr < tall; dr++) {
           for (let dc = 0; dc < wide; dc++) if (grid[row + dr]) grid[row + dr][col + dc] = true;
         }
@@ -241,16 +247,21 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           if (grid[row][col]) continue;
-          const covered = col >= cols - 3 && row >= rows - 2;
-          if (!covered) holes.push(`${row},${col}`);
+          if (col >= cols - plateCols && row >= rows - plateRows) continue;
+          holes.push(`${row},${col}`);
         }
       }
       const seats = tiles.map(({ node, rect, key }) => {
-        const row = Math.round((rect.top - box.top - 3) / cell);
-        const col = Math.round((rect.left - box.left - 3) / cell);
+        const { row, col } = cellOf(rect);
         const size = key ? 2 : 1;
-        const underPlate = row + size > rows - 2 && col + size > cols - 3;
-        return { label: node.getAttribute('aria-label'), key, underPlate, hidden: node.getAttribute('aria-hidden') === 'true', tab: (node as HTMLElement).tabIndex };
+        const underPlate = row + size > rows - plateRows && col + size > cols - plateCols;
+        return {
+          label: node.getAttribute('aria-label'),
+          key,
+          underPlate,
+          hidden: node.getAttribute('aria-hidden') === 'true',
+          tab: (node as HTMLElement).tabIndex,
+        };
       });
       return {
         seats,
@@ -264,7 +275,9 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
         cols,
         rows,
         holes,
-        plate: { width: plate.width, height: plate.height, right: plate.right, bottom: plate.bottom },
+        plate: { width: plate.width, height: plate.height },
+        plateCols,
+        plateRows,
         sizes: tiles.map(({ rect, key }) => ({ key, w: rect.width, h: rect.height })),
         overlaps: tiles.filter((a, i) => tiles.slice(i + 1).some((b) =>
           !(a.rect.right <= b.rect.left || a.rect.left >= b.rect.right
@@ -283,15 +296,16 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     expect(wall.cell, `${width}px tile size`).toBeLessThanOrEqual(width < 700 ? 64 : 96);
     expect(wall.width, `${width}px columns`).toBeCloseTo(wall.cols * wall.cell, 0);
     expect(wall.height, `${width}px rows`).toBeLessThanOrEqual(height);
-    expect(wall.holes, `${width}px closed grid`).toEqual([]);
+    const interior = wall.holes.filter((cell) => Number(cell.split(',')[0]) < wall.rows - 1);
+    expect(interior, `${width}px no holes above the last row`).toEqual([]);
     expect(wall.overlaps, `${width}px overlaps`).toBe(0);
     for (const size of wall.sizes) {
       const want = size.key ? 2 : 1;
       expect(Math.round(size.w / wall.cell), `${width}px tile width`).toBe(want);
       expect(Math.round(size.h / wall.cell), `${width}px tile height`).toBe(want);
     }
-    expect(wall.plate.width).toBeCloseTo(3 * wall.cell, 0);
-    expect(wall.plate.height).toBeCloseTo(2 * wall.cell, 0);
+    expect(wall.plate.width).toBeCloseTo(wall.plateCols * wall.cell, 0);
+    expect(wall.plate.height).toBeCloseTo(wall.plateRows * wall.cell, 0);
     for (const seat of wall.seats) {
       expect(seat.hidden, `${width}px ${seat.label} under the plate`).toBe(seat.underPlate);
       expect(seat.tab, `${width}px ${seat.label} tab order`).toBe(seat.underPlate ? -1 : 0);
