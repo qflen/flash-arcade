@@ -245,7 +245,15 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
           if (!covered) holes.push(`${row},${col}`);
         }
       }
+      const seats = tiles.map(({ node, rect, key }) => {
+        const row = Math.round((rect.top - box.top - 3) / cell);
+        const col = Math.round((rect.left - box.left - 3) / cell);
+        const size = key ? 2 : 1;
+        const underPlate = row + size > rows - 2 && col + size > cols - 3;
+        return { label: node.getAttribute('aria-label'), key, underPlate, hidden: node.getAttribute('aria-hidden') === 'true', tab: (node as HTMLElement).tabIndex };
+      });
       return {
+        seats,
         inner: innerWidth,
         scroll: document.body.scrollWidth,
         left: box.left,
@@ -284,6 +292,11 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     }
     expect(wall.plate.width).toBeCloseTo(3 * wall.cell, 0);
     expect(wall.plate.height).toBeCloseTo(2 * wall.cell, 0);
+    for (const seat of wall.seats) {
+      expect(seat.hidden, `${width}px ${seat.label} under the plate`).toBe(seat.underPlate);
+      expect(seat.tab, `${width}px ${seat.label} tab order`).toBe(seat.underPlate ? -1 : 0);
+    }
+    expect(wall.seats.some((seat) => seat.underPlate), `${width}px plate covers icons`).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(() => page.evaluate(() => Number((document.querySelector('.wall') as HTMLElement).dataset.cell))).toBeGreaterThan(60);

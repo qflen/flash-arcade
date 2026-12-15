@@ -37,8 +37,8 @@ a:hover, a:focus-visible { color: #ffed35; }
 .wall .hub {
   position: absolute;
   z-index: 2;
-  right: 0;
-  bottom: 0;
+  right: 3px;
+  bottom: 3px;
   width: calc(var(--cell) * 3);
   height: calc(var(--cell) * 2);
   padding: 2px;
@@ -112,6 +112,7 @@ a:hover, a:focus-visible { color: #ffed35; }
 .key.recent::before {
   content: "";
   position: absolute;
+  z-index: 1;
   left: 4px;
   top: 0;
   width: calc(var(--cell) * .2);
@@ -159,12 +160,11 @@ footer button {
   --width: min(calc(100vw - 400px), calc((100dvh - 110px) * var(--ratio)));
   position: relative;
   margin: 44px auto;
-  min-height: 575px;
   display: grid;
   align-items: center;
 }
 .stage {
-  width: min(var(--width), var(--native));
+  width: min(var(--width), calc(var(--native) * 1.5));
   aspect-ratio: var(--ratio);
   position: relative;
   display: grid;

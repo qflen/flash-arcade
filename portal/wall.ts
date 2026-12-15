@@ -82,14 +82,19 @@ function pack(entries: Entry[], plan: WallPlan) {
       for (let dc = 0; dc < size; dc++) taken[(row + dr) * cols + col + dc] = 1;
     }
   };
-  const seats = entries.filter((entry) => entry.anchor).map((entry) => entry);
-  const seatAt = anchorSeats(total, Math.max(1, seats.length));
+  const plateTop = rows - 2;
+  const plateLeft = cols - 3;
+  /* Anchors never sit under the logo plate: the last-played ribbon and the counter must stay visible. */
+  const underPlate = (row: number, col: number, size: number) => row + size > plateTop && col + size > plateLeft;
+  const anchors = entries.filter((entry) => entry.anchor);
+  const seatAt = anchorSeats(total, Math.max(1, anchors.length));
   const placed = new Map<Entry, { row: number; col: number; size: number }>();
-  seats.forEach((entry, index) => {
+  anchors.forEach((entry, index) => {
     const from = seatAt[index] ?? 0;
     let seat = -1;
     for (let pass = 0; pass < 2 && seat < 0; pass++) {
       for (let cell = pass ? 0 : from; cell < total; cell++) {
+        if (underPlate(Math.floor(cell / cols), cell % cols, ANCHOR)) continue;
         if (free(Math.floor(cell / cols), cell % cols, ANCHOR)) {
           seat = cell;
           break;
@@ -191,6 +196,11 @@ export async function showWall(root: HTMLElement) {
   const tip = element('div', 'tip');
   tip.ariaHidden = 'true';
   wall.onkeydown = navigate;
+  const footer = element('footer');
+  const help = element('button', '', 'Keyboard help');
+  help.onclick = () => notice('Keyboard help',
+    'Use the arrow keys or Tab to move between games. Press Enter to open one. Home and End jump to the first and last.');
+  footer.append(help);
 
   for (const entry of entries) {
     entry.node.onclick = (event) => {
@@ -241,17 +251,21 @@ export async function showWall(root: HTMLElement) {
         + (seat.size > 1 ? ` / span ${seat.size} / span ${seat.size}` : '');
     }
     wall.append(hub);
-    const plate = hub.getBoundingClientRect();
+    /** The plate covers the last three columns of the last two rows; measure in cells, not pixels. */
+    const plateRow = plan.rows - 2;
+    const plateCol = plan.cols - 3;
     for (const entry of entries) {
-      const box = entry.node.getBoundingClientRect();
-      const covered = box.right > plate.left && box.bottom > plate.top
-        && box.left < plate.right && box.top < plate.bottom;
+      const seat = seats.get(entry);
+      const covered = seat !== undefined
+        && seat.row + seat.size > plateRow && seat.col + seat.size > plateCol;
       entry.node.tabIndex = covered ? -1 : 0;
       if (covered) entry.node.setAttribute('aria-hidden', 'true');
       else entry.node.removeAttribute('aria-hidden');
     }
     tip.classList.remove('visible');
   };
+  root.append(wall, tip, footer);
+
   layout();
   let frame = 0;
   window.addEventListener('resize', () => {
@@ -273,13 +287,6 @@ export async function showWall(root: HTMLElement) {
   window.addEventListener('pageshow', updateRecent);
   window.addEventListener('storage', updateRecent);
 
-  const footer = element('footer');
-  const help = element('button', '', 'Keyboard help');
-  help.onclick = () => notice('Keyboard help',
-    'Use the arrow keys or Tab to move between games. Press Enter to open one. Home and End jump to the first and last.');
-  footer.append(help);
-
-  root.append(wall, tip, footer);
   trackPresence(null);
 }
 
