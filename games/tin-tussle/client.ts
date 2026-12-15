@@ -1,0 +1,414 @@
+import type { Launch, Mount } from '../../net/client/game';
+import { connect, type Session, type Status } from '../../net/client/index';
+import sim, { DOWN, FIRE, LEFT, ready, RIGHT, UP, type State } from './sim/index';
+import { cpu } from './cpu';
+import { drawOn } from './art/pen';
+import { Field } from './renderer';
+import { Menus, type Action, type Screen, type Target } from './screens';
+import { Sound } from './sound';
+
+const keys: Record<string, number> = {
+  KeyW: UP,
+  KeyS: DOWN,
+  KeyA: LEFT,
+  KeyD: RIGHT,
+  Space: FIRE,
+  ArrowUp: UP,
+  ArrowDown: DOWN,
+  ArrowLeft: LEFT,
+  ArrowRight: RIGHT,
+  Enter: FIRE,
+  NumpadEnter: FIRE,
+};
+const second = (code: string) => code.startsWith('Arrow') || code === 'Enter' || code === 'NumpadEnter';
+const neutral: Status = { phase: 'closed' };
+
+export const mount: Mount = (canvas, game, launch: Launch) => {
+  const ctx = canvas.getContext('2d')!;
+  const menus = new Menus();
+  const sound = new Sound();
+  const field = new Field();
+  const held = new Set<string>();
+  let mode: 'solo' | 'two' | 'online' = 'solo';
+  let screen: Screen = 'splash';
+  let difficulty = 0;
+  let state: State | null = null;
+  let status: Status = neutral;
+  let session: Session<State> | undefined;
+  let targets: Target[] = [];
+  let highlighted: Action | null = null;
+  let dirty = true;
+  let frames = 0;
+  let copyUntil = 0;
+  let elapsed = 0;
+  let searchStart = 0;
+  let last = performance.now();
+  let shells = 0;
+  let tap = 0;
+  let practice = false;
+  let scored: [number, number] = [0, 0];
+  const started = last;
+  const phases: Status['phase'][] = [];
+  if (import.meta.env.MODE === 'e2e') {
+    Object.defineProperty(canvas, 'tint', {
+      get: () => ({ status, state, phases, frames, screen, mode, difficulty, targets }),
+    });
+  }
+  canvas.tabIndex = 0;
+  canvas.style.touchAction = 'manipulation';
+
+  function clear() {
+    held.clear();
+    session?.input(0);
+  }
+  function show(next: Screen) {
+    screen = next;
+    dirty = true;
+    highlighted = null;
+    targets = [];
+    canvas.style.cursor = 'default';
+    clear();
+    last = performance.now();
+  }
+  function close() {
+    const old = session;
+    session = undefined;
+    old?.close();
+    status = neutral;
+    state = null;
+    elapsed = 0;
+    copyUntil = 0;
+  }
+  function begin() {
+    scored = [0, 0];
+    shells = 0;
+    practice = false;
+    show('match');
+    sound.wind();
+  }
+  function fresh(seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+    state = sim.init(seed);
+    begin();
+  }
+  function online(request: Launch) {
+    close();
+    mode = 'online';
+    show('lobby');
+    status = { phase: 'connecting' };
+    const connection = connect({
+      slug: game.slug,
+      sim,
+      launch: request,
+      onStatus(update) {
+        if (connection !== session) return;
+        const previous = status.phase;
+        status = update;
+        if (import.meta.env.MODE === 'e2e') phases.push(update.phase);
+        if (update.phase === 'playing') {
+          if (previous !== 'playing') {
+            state = connection.sample();
+            begin();
+          }
+        } else if (update.phase === 'finished' || update.phase === 'opponent-left') {
+          state = connection.sample();
+          if (previous === 'playing') {
+            const mine = update.seat === 0 ? 'p1' : 'p2';
+            if (update.result === mine || update.forfeitedBy === (1 - (update.seat ?? 0))) sound.win();
+            else sound.lose();
+          }
+          show('lobby');
+        } else {
+          if (update.phase === 'searching') searchStart = performance.now();
+          show('lobby');
+          if (update.phase === 'hosting') sound.wind();
+        }
+      },
+    });
+    session = connection;
+  }
+  async function copyLink() {
+    const link = status.link;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      if (link === status.link) {
+        copyUntil = performance.now() + 1800;
+        dirty = true;
+      }
+    } catch {
+      if (link === status.link) window.prompt('Copy this party link:', link);
+    }
+  }
+
+  function activate(action: Action) {
+    sound.unlock();
+    if (action !== 'sound') sound.click();
+    switch (action) {
+      case 'sound':
+        sound.toggle();
+        dirty = true;
+        break;
+      case 'play':
+      case 'cpu':
+      case 'how':
+        show(action);
+        break;
+      case 'portal':
+        location.assign(import.meta.env.BASE_URL);
+        break;
+      case 'easy':
+      case 'normal':
+      case 'hard':
+        difficulty = action === 'easy' ? 0 : action === 'normal' ? 1 : 2;
+        close();
+        mode = 'solo';
+        fresh();
+        break;
+      case 'two':
+        close();
+        mode = 'two';
+        fresh();
+        break;
+      case 'party':
+      case 'quickplay':
+        online({ mode: action });
+        break;
+      case 'practice':
+        fresh();
+        practice = true;
+        break;
+      case 'copy':
+        void copyLink();
+        break;
+      case 'cancel':
+        close();
+        show('title');
+        break;
+      case 'pause':
+        show('pause');
+        break;
+      case 'resume':
+        show('match');
+        break;
+      case 'restart':
+        if (mode === 'online') show('match');
+        else if (state) fresh(state.seed);
+        break;
+      case 'forfeit':
+        session?.forfeit();
+        break;
+      case 'rematch':
+        if (mode === 'online') session?.rematch();
+        else fresh();
+        break;
+      case 'back':
+        show(screen === 'how' || screen === 'cpu' ? 'play' : 'title');
+        break;
+      case 'home':
+        close();
+        show('title');
+        break;
+    }
+  }
+
+  function mask(rightSide: boolean) {
+    let bits = 0;
+    for (const code of held) {
+      if (mode === 'two' && rightSide !== second(code)) continue;
+      bits |= keys[code];
+    }
+    if ((bits & (UP | DOWN)) === (UP | DOWN)) bits &= ~(UP | DOWN);
+    if ((bits & (LEFT | RIGHT)) === (LEFT | RIGHT)) bits &= ~(LEFT | RIGHT);
+    if (!rightSide && performance.now() < tap) bits |= FIRE;
+    return bits;
+  }
+  function changed() {
+    if (mode === 'online' && screen === 'match') session?.input(mask(false));
+  }
+  function keyboard(e: KeyboardEvent) {
+    if (e.type === 'keydown' && (e.altKey || e.ctrlKey || e.metaKey)) return;
+    if (e.target instanceof HTMLElement && e.target !== canvas && e.target !== document.body && e.type === 'keydown') return;
+    const code = e.code;
+    if ((screen === 'match' && keys[code]) || (e.type === 'keyup' && held.has(code))) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.type === 'keydown') {
+        sound.unlock();
+        held.add(code);
+        if (keys[code] & FIRE) tap = performance.now() + 90;
+        changed();
+      } else {
+        held.delete(code);
+        changed();
+      }
+      return;
+    }
+    if (e.type !== 'keydown' || e.repeat) return;
+    if (screen === 'splash') {
+      show('title');
+      return;
+    }
+    if (code === 'Escape' || code === 'KeyP') {
+      if (screen === 'match') show('pause');
+      else if (screen === 'pause') show('match');
+      else if (code === 'Escape') {
+        close();
+        show('title');
+      }
+      return;
+    }
+    if (code === 'KeyM') {
+      activate('sound');
+      return;
+    }
+    if (code.startsWith('Arrow') && targets.length) {
+      e.preventDefault();
+      const step = code === 'ArrowDown' || code === 'ArrowRight' ? 1 : -1;
+      const at = targets.findIndex((t) => t.action === highlighted);
+      const next = at < 0 ? (step > 0 ? 0 : targets.length - 1) : (at + step + targets.length) % targets.length;
+      highlighted = targets[next].action;
+      dirty = true;
+    }
+    if ((code === 'Enter' || code === 'Space') && screen !== 'match') {
+      e.preventDefault();
+      const choice = targets.find((t) => t.action === highlighted) ?? targets[0];
+      if (choice) activate(choice.action);
+    }
+  }
+  function locate(event: MouseEvent) {
+    const box = canvas.getBoundingClientRect();
+    const scale = Math.min(box.width / 960, box.height / 600);
+    const x = (event.clientX - box.left - box.width / 2) / scale + 480;
+    const y = (event.clientY - box.top - box.height / 2) / scale + 300;
+    return targets.find((t) => Math.abs(x - t.x) <= t.w / 2 && Math.abs(y - t.y) <= t.h / 2) ?? null;
+  }
+  canvas.addEventListener('pointermove', (event) => {
+    const hit = locate(event);
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+    if ((hit?.action ?? null) !== highlighted) {
+      highlighted = hit?.action ?? null;
+      dirty = true;
+    }
+  });
+  canvas.addEventListener('pointerleave', () => {
+    highlighted = null;
+    dirty = true;
+  });
+  canvas.addEventListener('click', (event) => {
+    canvas.focus({ preventScroll: true });
+    if (screen === 'splash') {
+      show('title');
+      return;
+    }
+    const hit = locate(event);
+    if (hit) activate(hit.action);
+  });
+  window.addEventListener('keydown', keyboard);
+  window.addEventListener('keyup', keyboard);
+  window.addEventListener('blur', () => {
+    clear();
+    if (screen === 'match') show('pause');
+  });
+  window.addEventListener('pagehide', () => {
+    close();
+    show('title');
+  });
+
+  function cues(s: State) {
+    if (s.balls.length > shells) sound.fire();
+    shells = s.balls.length;
+    for (const seat of [0, 1] as const) {
+      if (s.tanks[seat].score > scored[seat]) sound.clatter();
+    }
+    if (s.tanks[0].score !== scored[0] || s.tanks[1].score !== scored[1]) sound.clatter();
+    scored = [s.tanks[0].score, s.tanks[1].score];
+  }
+
+  function tickLocal(now: number) {
+    if (!state) return;
+    last = Math.max(now - 100, last);
+    while (now - last >= 1000 / 60) {
+      last += 1000 / 60;
+      sim.applyInput(state, 0, mask(false));
+      sim.applyInput(state, 1, mode === 'two' ? mask(true) : cpu(state, difficulty));
+      sim.step(state);
+      if (state.age > ready) cues(state);
+      const result = sim.result(state);
+      if (result) {
+        status = { phase: 'finished', result, seat: 0 };
+        show('results');
+        if (result === 'p1') sound.win();
+        else sound.lose();
+        return;
+      }
+    }
+  }
+
+  function frame(now: number) {
+    if (screen === 'splash' && now - started > 900) show('title');
+    if (copyUntil && now >= copyUntil) {
+      copyUntil = 0;
+      dirty = true;
+    }
+    if (screen === 'lobby' && (status.phase === 'searching' || status.phase === 'still-searching')) {
+      const age = Math.floor((now - searchStart) / 1000);
+      if (age !== elapsed) {
+        elapsed = age;
+        dirty = true;
+      }
+    }
+    if (mode === 'online' && practice && screen === 'match') tickLocal(now);
+    else if (mode === 'online' && (screen === 'match' || screen === 'pause')) {
+      const next = session?.sample() ?? null;
+      if (next && next !== state) dirty = true;
+      state = next;
+    } else if (screen === 'match') tickLocal(now);
+
+    const playing = screen === 'match';
+    if (playing || dirty) {
+      drawOn(ctx, () => {
+        if ((playing || screen === 'pause') && state) {
+          const hud = field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), sound.muted);
+          if (playing) {
+            frames++;
+            if (mode === 'online') cues(state);
+          }
+          if (mode === 'online' || playing) {
+            targets = [
+              { ...hud.pause, action: 'pause', label: 'Pause' },
+              { ...hud.sound, action: 'sound', label: 'Sound' },
+            ];
+          }
+        }
+        if (screen !== 'match') {
+          targets = menus.paint(screen, {
+            status,
+            elapsed,
+            muted: sound.muted,
+            copied: !!copyUntil,
+            scores: state ? [state.tanks[0].score, state.tanks[1].score] : [0, 0],
+            local: status.seat ?? 0,
+            hot: highlighted,
+            difficulty,
+            mode,
+          });
+          const spot = targets.find((t) => t.action === highlighted);
+          if (spot) {
+            ctx.save();
+            ctx.strokeStyle = '#ffe9a8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(spot.x - spot.w / 2 - 3, spot.y - spot.h / 2 - 3, spot.w + 6, spot.h + 6);
+            ctx.restore();
+          }
+          canvas.setAttribute('aria-label', `${game.title}: ${screen}. ${targets.map((t) => t.label).join(', ')}`);
+        }
+        dirty = false;
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+
+  if (launch.mode === 'solo') show('cpu');
+  else if (launch.mode !== 'title') online(launch);
+  requestAnimationFrame(frame);
+};
