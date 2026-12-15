@@ -1,4 +1,4 @@
-import { at, box, c, dot, drawOn, G, ink, oval, path, resetSeed, text, white } from './art/pen';
+import { at, box, c, dot, drawOn, G, ink, oval, path, resetSeed, star, text, white } from './art/pen';
 import { portrait } from './art/captains';
 import { boost, can, medal } from './art/prizes';
 import { captains, grounds } from './content';
@@ -128,25 +128,33 @@ function cupTile(size: number) {
     box(size * 0.08, y - size * 0.05, size * 0.56, size * 0.1, ['#3f86d8', '#2f6bb0', '#1f4d86'][i], ink, size * 0.008, size * 0.02);
     text(String(i + 1), size * 0.14, y - size * 0.04, size * 0.09, white, size * 0.18);
   }
-  at(size * 0.7, size * 0.52, size / 120, () => can(0, 0, 1.6));
+  at(size * 0.7, size * 0.52, size / 120, () => can(0, 0, 1.6, false));
+  box(size * 0.56, size * 0.4, size * 0.06, size * 0.26, '#fff3b0cc', null, 0, size * 0.01);
 }
 
 function cabinetTile(size: number) {
   box(0, 0, size, size, '#8a5a30');
   box(size * 0.08, size * 0.08, size * 0.84, size * 0.84, '#2a1a12', ink, size * 0.012);
   box(size * 0.08, size * 0.48, size * 0.84, size * 0.04, '#c98b4b');
-  at(size * 0.33, size * 0.34, size / 110, () => medal(0, true), -0.08);
-  at(size * 0.68, size * 0.32, size / 120, () => medal(3, true), 0.1);
-  at(size * 0.5, size * 0.7, size / 130, () => medal(5, true), 0.04);
+  at(size * 0.33, size * 0.34, size / 110, () => medal(0, true, false), -0.08);
+  at(size * 0.68, size * 0.32, size / 120, () => medal(3, true, false), 0.1);
+  at(size * 0.5, size * 0.7, size / 130, () => medal(5, true, false), 0.04);
+  box(size * 0.1, size * 0.1, size * 0.05, size * 0.8, '#ffffff22');
 }
 
 function coachTile(size: number) {
   box(0, 0, size, size, G(0, size, '#2c3d5e', '#141d31'));
   (['A', 'W', 'S'] as const).forEach((key, i) => {
-    box(size * (0.14 + i * 0.24), size * 0.42, size * 0.18, size * 0.18, white, ink, size * 0.014, size * 0.03);
-    text(key, size * (0.23 + i * 0.24), size * 0.4, size * 0.12, '#11264a', size * 0.16);
+    const x = size * (0.08 + i * 0.3),
+      y = size * 0.3,
+      w = size * 0.24,
+      h = size * 0.26;
+    box(x, y, w, h, '#0b1226', ink, size * 0.02, size * 0.04);
+    box(x + size * 0.012, y + size * 0.012, w - size * 0.024, h - size * 0.05, white, ink, size * 0.012, size * 0.03);
+    text(key, x + w / 2, y + size * 0.03, size * 0.19, '#11264a', w - size * 0.03);
   });
-  box(size * 0.12, size * 0.74, size * 0.76, size * 0.06, '#ffce24');
+  box(size * 0.08, size * 0.7, size * 0.84, size * 0.08, '#ffce24');
+  box(size * 0.08, size * 0.7, size * 0.84, size * 0.02, '#fff3b0');
 }
 
 // One pairing, one scene. Twelve pairings take twelve different subjects with
@@ -234,14 +242,34 @@ function pairingTile(captainId: string, arena: string, size: number, seedId: str
       path(`M${size * 0.16} ${size} L${size * 0.16} ${size * 0.42}`, null, '#fffef2', size * 0.04);
       path(`M${size * 0.16} ${size * 0.42} L${size * 0.42} ${size * 0.5} L${size * 0.16} ${size * 0.58}Z`, '#ffce24', ink, size * 0.014);
       break;
-    case 9: // the cup on grass
+    case 9: // a boot and the ball
       box(0, 0, size, size, G(0, size, '#4f9b32', '#3f7a28'));
-      at(size * 0.5, size * 0.52, size / 120, () => can(0, 0, 1.7));
+      for (let i = 0; i < 4; i++) box(size * (i * 0.26 - 0.06), 0, size * 0.13, size, '#3f7a28');
+      path(
+        `M${size * 0.12} ${size * 0.66} L${size * 0.12} ${size * 0.4} Q${size * 0.24} ${size * 0.34} ${size * 0.4} ${size * 0.42} L${size * 0.72} ${size * 0.58} Q${size * 0.86} ${size * 0.62} ${size * 0.84} ${size * 0.74} L${size * 0.1} ${size * 0.76}Z`,
+        white,
+        ink,
+        size * 0.018,
+      );
+      path(`M${size * 0.12} ${size * 0.52} L${size * 0.38} ${size * 0.48} L${size * 0.38} ${size * 0.42}`, null, base, size * 0.03);
+      at(size * 0.74, size * 0.28, size / 150, () => puffball(0, 0, 34, 0.3));
       break;
-    case 10: // a medal, close up
-      box(0, 0, size, size, '#8a133a');
-      for (let i = 0; i < 2; i++) box(size * (0.28 + i * 0.3), 0, size * 0.14, size * 0.34, ['#2f6bb0', '#c93a4a'][i]);
-      at(size * 0.5, size * 0.62, size / 62, () => medal(0, true), -0.06);
+    case 10: // the kit on its hanger
+      box(0, 0, size, size, '#24406b');
+      path(
+        `M${size * 0.5} ${size * 0.1} L${size * 0.5} ${size * 0.2} M${size * 0.5} ${size * 0.2} L${size * 0.3} ${size * 0.32} M${size * 0.5} ${size * 0.2} L${size * 0.7} ${size * 0.32}`,
+        null,
+        '#c9d3e0',
+        size * 0.026,
+      );
+      path(
+        `M${size * 0.24} ${size * 0.36} L${size * 0.4} ${size * 0.32} L${size * 0.6} ${size * 0.32} L${size * 0.76} ${size * 0.36} L${size * 0.82} ${size * 0.56} L${size * 0.68} ${size * 0.6} L${size * 0.68} ${size * 0.92} L${size * 0.32} ${size * 0.92} L${size * 0.32} ${size * 0.6} L${size * 0.18} ${size * 0.56}Z`,
+        base,
+        ink,
+        size * 0.018,
+      );
+      box(size * 0.34, size * 0.34, size * 0.32, size * 0.07, lit);
+      star(size * 0.5, size * 0.66, size * 0.11, 5, 0.5, lit, ink, size * 0.012);
       break;
     default: // the captain himself, on his kit colour
       box(0, 0, size, size, G(0, size, lit, base));
