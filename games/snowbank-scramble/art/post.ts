@@ -1,5 +1,5 @@
 import { A, B, C, D, F, H, I, L, O, P, S, U, V, W, Y, at, box, d, e, line, p, r, ring, rng } from './pen';
-import { word } from './letters';
+import { measure, word } from './letters';
 
 /** The night-post bird: navy cap, red breast, one wing raised when it signals. */
 export function mailbird(x: number, y: number, mode: string) {
@@ -63,15 +63,17 @@ export function star(x: number, y: number, won = true) {
 }
 
 /** Pressed-ink grade stamp. */
+/** Pressed-ink grade stamp, sized from its own lettering so nothing is ever clipped. */
 export function stamp(grade: number, x: number, y: number) {
   const ink = ['#9a2346', '#a8562a', '#145469'][3 - grade] ?? '#6d4b63';
-  box(x - 32, y - 18, 64, 36, ink, 1);
-  box(x - 30, y - 16, 60, 32, ink, 1);
-  r(x - 28, y - 14, 56, 28, ink);
-  r(x - 27, y - 13, 54, 26, '#fff8e4');
-  for (let i = 0; i < 22; i++) r(x - 26 + rng(52), y - 12 + rng(24), 1, 1, ink);
-  if (grade) word(`GRADE ${['C', 'B', 'A'][grade - 1]}`, x, y - 9, 1, ink, 0, 1);
-  else word('UNRANKED', x, y - 9, 1, ink, 0, 1);
-  word('SNOWBANK', x, y + 2, 1, ink, 0, 1);
+  const top = grade ? `GRADE ${['C', 'B', 'A'][grade - 1]}` : 'UNRANKED';
+  const w = Math.max(measure(top, 1, 1), measure('SNOWBANK', 1, 1)) + 18;
+  box(x - Math.round(w / 2), y - 18, w, 36, ink, 1);
+  box(x - Math.round(w / 2) + 2, y - 16, w - 4, 32, ink, 1);
+  r(x - Math.round(w / 2) + 4, y - 14, w - 8, 28, ink);
+  r(x - Math.round(w / 2) + 5, y - 13, w - 10, 26, '#fff8e4');
+  for (let i = 0; i < 20; i++) r(x - Math.round(w / 2) + 6 + rng(w - 12), y - 12 + rng(24), 1, 1, ink);
+  word(top, x, y - 9, 1, ink, 0, 0, 1);
+  word('SNOWBANK', x, y + 2, 1, ink, 0, 0, 1);
   r(x - 18, y + 7, 36, 1, ink);
 }

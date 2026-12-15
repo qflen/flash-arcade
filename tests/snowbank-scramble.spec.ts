@@ -12,6 +12,7 @@ declare global {
       quality: string; width: number; height: number;
       view: { ox: number; oy: number; scale: number };
       canvas: { w: number; h: number };
+      beats: number;
     };
   }
 }
@@ -195,6 +196,11 @@ test('quality, sound and music are remembered between visits', async ({ page }) 
   await expect.poll(async () => (await read(page)).quality).toBe('medium');
   await click(page, 'SOUND ON');
   await click(page, 'MUSIC ON');
+  const beat0 = (await read(page)).beats;
+  await page.waitForTimeout(600);
+  const beat1 = (await read(page)).beats;
+  // The music clock keeps scheduling while it is muted, so unmuting never needs a reload.
+  expect(beat1).toBeGreaterThan(beat0);
   const saved = await page.evaluate(() => ({ ...localStorage }));
   expect(saved['snowbank-quality']).toBe('medium');
   expect(saved['snowbank-mute']).toBe('1');
