@@ -130,12 +130,15 @@ function arrange(wall: HTMLElement, groups: Group[]) {
       for (let x = x0; x < x0 + half; x++) {
         if (x >= ax && x < ax + size && y >= ay && y < ay + size) continue;
         if (x >= hubX && x < hubX + 2 && y >= hubY && y < hubY + 2) continue;
-        const gap = Math.max(0, ax - x, x - ax - size + 1) + Math.max(0, ay - y, y - ay - size + 1);
-        slots.push({ x, y, gap });
+        const dx = Math.max(0, ax - x, x - ax - size + 1);
+        const dy = Math.max(0, ay - y, y - ay - size + 1);
+        const cx = ax + (size - 1) / 2;
+        const cy = ay + (size - 1) / 2;
+        const turn = (Math.atan2(y - cy, x - cx) + Math.PI * 2.5) % (Math.PI * 2);
+        slots.push({ x, y, gap: Math.max(dx, dy) * 10 + turn });
       }
     }
-    slots.sort((p, q) => p.gap - q.gap ||
-      (bottom ? q.y - p.y : p.y - q.y) || (right ? q.x - p.x : p.x - q.x));
+    slots.sort((p, q) => p.gap - q.gap || p.y - q.y || p.x - q.x);
     links.slice(0, slots.length).forEach((link, n) => {
       link.style.gridArea = `${slots[n].y + 1}/${slots[n].x + 1}`;
     });
