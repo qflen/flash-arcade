@@ -17,7 +17,9 @@ test('local Durable Object knows every published game', async ({ request }) => {
   const response = await request.get('http://127.0.0.1:8787/presence');
   expect(response.ok()).toBe(true);
   const counts = await response.json();
-  expect(Object.keys(counts.games).sort()).toEqual(slugs());
+  expect(Object.keys(counts.games).sort()).toEqual([...slugs(), 'test-grid', 'test-rally'].sort());
+  expect(existsSync('dist/games/test-grid')).toBe(false);
+  expect(existsSync('dist/games/test-rally')).toBe(false);
   for (const slug of slugs()) {
     expect(existsSync(`dist/games/${slug}/index.html`)).toBe(true);
   }

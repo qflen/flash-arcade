@@ -1,14 +1,5 @@
+import { watchPresence } from '../net/client/index';
 import { element } from './chrome';
-
-interface Counts {
-  total: number;
-  games: Record<string, number>;
-}
-
-type Watch = (slug: string | null, callback: (counts: Counts) => void) => () => void;
-const [watchPresence] = Object.values(import.meta.glob<Watch>('../net/client/index.ts', {
-  eager: true, import: 'watchPresence',
-}));
 
 const digits = [
   '0e11111111110e', '040c040404040e', '0e11010204081f', '1e01010e01011e', '02060a121f0202',
@@ -25,6 +16,7 @@ export function counter(slug?: string) {
 }
 
 function paint(canvas: HTMLCanvasElement, count?: number) {
+  if (count !== undefined && (!Number.isSafeInteger(count) || count < 0)) return;
   const places = canvas.dataset.slug ? 3 : 5;
   const value = count === undefined ? '-'.repeat(places) : String(count).padStart(places, '0');
   if (canvas.dataset.value === value) return;
@@ -56,14 +48,14 @@ function paint(canvas: HTMLCanvasElement, count?: number) {
 }
 
 export function trackPresence(slug: string | null) {
-  const start = () => watchPresence?.(slug, counts => {
+  const start = () => watchPresence(slug, counts => {
     for (const meter of document.querySelectorAll<HTMLCanvasElement>('canvas.counter')) {
       const game = meter.dataset.slug;
       paint(meter, game ? counts.games[game] : counts.total);
     }
   });
   let stop = start();
-  window.addEventListener('pagehide', () => stop?.());
+  window.addEventListener('pagehide', () => stop());
   window.addEventListener('pageshow', event => {
     if (event.persisted) stop = start();
   });

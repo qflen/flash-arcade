@@ -1,0 +1,148 @@
+import { DurableObject } from 'cloudflare:workers';
+import { encodePresence, presenceId, replaced, sameCounts, type Counts } from '../net/protocol/presence.ts';
+import { games } from './catalog.generated.ts';
+import type { Env } from './env.ts';
+
+const interval = 10_000;
+const reportLifetime = 3 * interval;
+const socketLifetime = 90_000;
+
+function hub(env: Env) {
+  return env.PRESENCE_HUB.getByName('site');
+}
+
+function emptyCounts(): Counts {
+  return { total: 0, games: Object.fromEntries(Array.from(games.keys(), slug => [slug, 0])) };
+}
+
+function shardName(id: string): string {
+  let hash = 2166136261;
+  for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return String(hash & 15);
+}
+
+export async function handlePresence(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const query = url.searchParams;
+  const upgrade = request.headers.get('Upgrade');
+  if (upgrade === null && !url.search) {
+    const cached = await caches.default.match(url);
+    if (cached) return cached;
+    const response = Response.json(await hub(env).counts(), {
+      headers: { 'Cache-Control': 'public, max-age=10' },
+    });
+    ctx.waitUntil(caches.default.put(url, response.clone()));
+    return response;
+  }
+
+  const id = query.get('id');
+  const game = query.get('game');
+  if (upgrade?.toLowerCase() !== 'websocket' || !id || !presenceId.test(id) ||
+    (game !== null && !games.has(game)) || query.size !== (game === null ? 1 : 2)) {
+    return new Response(null, { status: 400 });
+  }
+  return env.PRESENCE_SHARDS.getByName(shardName(id)).fetch(request);
+}
+
+interface Report extends Counts {
+  expires: number;
+}
+
+export class PresenceHub extends DurableObject<Env> {
+  private record(key: string, counts: Counts) {
+    const { kv } = this.ctx.storage;
+    if (counts.total === 0) kv.delete(key);
+    else kv.put<Report>(key, { ...counts, expires: Date.now() + reportLifetime });
+  }
+
+  async reportMatch(id: string, counts: Record<string, number>): Promise<void> {
+    let total = 0;
+    for (const [slug, count] of Object.entries(counts)) {
+      if (!games.has(slug) || !Number.isSafeInteger(count) || count < 0) throw new Error('Invalid match counts');
+      total += count;
+    }
+    this.record(`match:${id}`, { total, games: counts });
+  }
+
+  async reportShard(id: string, counts: Counts): Promise<Counts> {
+    this.record(`lobby:${id}`, counts);
+    return this.counts();
+  }
+
+  async counts(): Promise<Counts> {
+    const { kv } = this.ctx.storage;
+    const counts = emptyCounts();
+    const now = Date.now();
+    for (const [key, report] of kv.list<Report>()) {
+      if (report.expires <= now) {
+        kv.delete(key);
+        continue;
+      }
+      counts.total += report.total;
+      for (const [slug, count] of Object.entries(report.games)) {
+        if (games.has(slug)) counts.games[slug] += count;
+      }
+    }
+    return counts;
+  }
+}
+
+export class PresenceShard extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const query = new URL(request.url).searchParams;
+    const id = query.get('id')!;
+    for (const ws of this.ctx.getWebSockets(id)) ws.close(replaced, 'Replaced');
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [id]);
+    server.serializeAttachment({ game: query.get('game'), joined: Date.now() });
+    const { storage } = this.ctx;
+    const last = storage.kv.get<Counts>('last');
+    if (last) server.send(encodePresence(last));
+    if (await storage.getAlarm() === null) await storage.setAlarm(Date.now() + interval);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(ws: WebSocket) {
+    ws.close(1008, 'Unexpected message');
+  }
+
+  webSocketClose(ws: WebSocket) {
+    ws.close();
+  }
+
+  webSocketError(ws: WebSocket) {
+    ws.close(1011, 'Socket error');
+  }
+
+  async alarm() {
+    const local = emptyCounts();
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const { game, joined } = ws.deserializeAttachment();
+      const seen = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? joined;
+      if (now - seen >= socketLifetime) {
+        ws.close(4000, 'Timeout');
+        continue;
+      }
+      local.total++;
+      if (games.has(game)) local.games[game]++;
+    }
+
+    const { storage } = this.ctx;
+    if (local.total) await storage.setAlarm(now + interval);
+    else storage.kv.delete('last');
+    const counts = await hub(this.env).reportShard(this.ctx.id.toString(), local);
+    if (!local.total || sameCounts(storage.kv.get<Counts>('last'), counts)) return;
+    storage.kv.put('last', counts);
+    const frame = encodePresence(counts);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(frame);
+    }
+  }
+}

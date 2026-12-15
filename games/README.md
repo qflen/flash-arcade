@@ -36,6 +36,13 @@ value as untrusted. Use `import.meta.env.BASE_URL` for the portal link.
 The Worker catalog is generated locally by `npm run generate` and never
 committed. Do not edit a central registry or add game-specific HTML.
 
+For online play, default-export `sim: Sim<State>` from `sim/index.ts` and
+pass it to `connect({slug: game.slug, sim, launch, onStatus})`. Import `Sim`
+from `../../net/protocol/game.ts` and `connect` from `../../net/client/index.ts`.
+Call `session.input(bits)` on control changes, `session.sample()` to render
+and `session.close()` when leaving. See the [integration guide](../net/README.md)
+for simulation rules, lobbies and tests.
+
 ## Portal art and shortcuts
 
 Optionally add `games/<slug>/tiles.ts`. Vite loads this module separately
@@ -73,3 +80,5 @@ e.g. `level`, `arena` or `character`. Accept only supported values, enforce
 unlock rules, and ignore client choices that don't apply to an online
 match. `mode` and `room` belong to the portal, not `params`. A party URL
 shows an invitation before mounting with `mode: 'join'`.
+Use `acceptInvite: guest => guest.getByRole('button', { name: 'Join party' }).click()`
+in the two-browser driver to exercise that step.
