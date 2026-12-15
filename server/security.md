@@ -80,9 +80,13 @@ Verified by `tests/loadtest-gate.test.ts` (unit), the two CI scan steps, and
 ## Verification
 
 ```sh
-# rate limits actually refuse the 21st upgrade in a minute (local Worker)
-npm run worker &                                 # port 8787
-npm run ratelimit:check                          # -> {"attempts":24,"upgrades":20,"refused":4}
+# rate limits actually refuse the 21st upgrade in a minute, on a published game
+npm run worker &                                 # port 8787, real catalog
+npm run ratelimit:check                          # -> {"attempts":24,"upgrades":20,"limited":4,"others":[]}
+
+# against the test Worker (which also knows the fixture slugs)
+npm run loadtest:worker &                        # port 8790
+node tools/ratelimit-check.ts http://127.0.0.1:8790 test-grid
 
 # the production gateway never lists a load test secret
 npx wrangler secret list --name flash-arcade-gateway   # ROLLOUT_TOKEN only

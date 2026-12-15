@@ -29,7 +29,7 @@ export default defineConfig({
       url: baseURL,
     },
     {
-      command: 'npm run generate && npx wrangler dev tests/worker.ts --local --config server/wrangler.jsonc --ip 127.0.0.1 --port 8787 --var DEV:true --var PRESENCE_INTERVAL_MS:250 --var MATCH_REPORT_MS:250',
+      command: 'npm run generate && npx wrangler dev tests/worker.ts --local --config server/wrangler.e2e.jsonc --ip 127.0.0.1 --port 8787 --var DEV:true --var PRESENCE_INTERVAL_MS:250 --var MATCH_REPORT_MS:250',
       url: 'http://127.0.0.1:8787/presence',
     },
   ],
