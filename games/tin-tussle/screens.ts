@@ -352,7 +352,7 @@ export class Menus {
       const cut = full.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=');
       cut.split('\n').forEach((row, i) => c.fillText(row, AXIS - 60, 246 + i * 12));
       this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 480, 252, 118, 28, 10);
-      this.link('home', 'LEAVE PARTY', AXIS, 296, 8.4, '#6b6350');
+      this.link('home', 'LEAVE PARTY', AXIS, 296, 7.6, '#7a7260');
       return;
     }
     if (searching) {
