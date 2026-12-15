@@ -2,7 +2,7 @@ import { UNIT, type State } from './sim/index';
 import { at, blue, box, c, H, layer, oval, PITCH, text, TOP, W, white, FOOT } from './art/pen';
 import { captain as captainSprite } from './art/captains';
 import { puffball, seedTuft } from './art/puffball';
-import { ground, venue, weather } from './art/venues';
+import { ground, weather } from './art/venues';
 import { boost } from './art/prizes';
 import { boosts, captains, grounds } from './content';
 import { pop, streaks, turf } from './art/effects';
@@ -54,15 +54,22 @@ export class Pitch {
   private lastKeys = '';
   private impact = { tick: -1, x: 0, y: 0 };
   quality = 2;
+  private stages: (HTMLCanvasElement | undefined)[] = [];
 
   // Everything the first frame needs, split into one job per frame so the
   // preloader can report honest progress.
   prepare(): (() => void)[] {
-    const list: (() => void)[] = [0, 1, 2].map((arena) => () => ground(arena));
+    const list: (() => void)[] = [0, 1, 2].map((arena) => () => this.stage(arena));
     for (const captain of [0, 1, 2, 3])
       for (const pose of ['idle', 'run', 'jump', 'kick', 'win', 'sad'])
         list.push(() => this.poses(captain, pose));
     return list;
+  }
+
+  // The ground is baked once at the size the frame draws it, so a match blits
+  // one stage-sized image instead of rescaling a 960x540 arena every tick.
+  private stage(arena: number) {
+    return (this.stages[arena] ??= layer(W, H, () => at(-36, TOP - 40.5, PITCH, () => ground(arena))));
   }
 
   private poses(captain: number, pose: string) {
@@ -91,8 +98,8 @@ export class Pitch {
     // The pitch is drawn a little larger than the band it sits in: the outer
     // stands and the top of the sky are cropped so the heads and the ball read
     // at Sports-Heads size instead of floating in empty air.
+    c.drawImage(this.stage(state.arena), 0, 0);
     at(-36, TOP - 40.5, PITCH, () => {
-      venue(state.arena);
       weather(state.arena, quality ? tick : 0, state.wind);
       if (state.pickup && !freeze)
         at(
