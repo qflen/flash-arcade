@@ -110,11 +110,48 @@ function windingRoom(a: Art, id: number) {
   if (id === 19) a.glow(480, 125, 327, '#ffbe47', 0.36);
 }
 
+function spool(a: Art, x: number, y: number, s: number) {
+  a.at(x, y, s);
+  a.E(0, -30, 25, 25, '#2c3540', '#121a24', 4);
+  a.E(0, -30, 15, 15, '#6d4a2c', '#241a18', 3);
+  for (let i = 0; i < 5; i++) a.E(0, -30, 21 - i * 2, 21 - i * 2, null, '#a5612f', 2);
+  a.B(-24, -6, 48, 8, '#3a2a24', '#141019', 2, 2);
+  a.end();
+}
+
+function ladder(a: Art, x: number, y: number, s: number, lean: number) {
+  a.at(x, y, s, lean);
+  for (const u of [-13, 13]) a.B(u - 3, -150, 6, 152, '#6c4a2f', '#1b1319', 2);
+  for (let i = 0; i < 7; i++) a.B(-14, -142 + i * 21, 28, 4, '#8d6440', '#1b1319', 1.5);
+  a.end();
+}
+
+function drum(a: Art, x: number, y: number, s: number) {
+  a.at(x, y, s);
+  a.B(-26, -54, 52, 54, a.V(-54, 54, ['#5a6b6b', '#27363c', '#141d24']), '#121820', 3);
+  for (let i = 0; i < 3; i++) a.L([-24, -44 + i * 16, 24, -44 + i * 16], '#7b8a86', 2);
+  a.E(0, -54, 26, 5, '#465a5a', '#121820', 2);
+  a.stamp('OIL', 0, -26, 10, '#e0b463', 24);
+  a.end();
+}
+
 export function interior(a: Art, id: number) {
   if (id < 10) turbineHall(a, id);
   else if (id < 15) nursery(a, id);
   else windingRoom(a, id);
   for (const x of [291, 668]) a.lamp(x, 82, 0.73);
+  const side = id % 2 ? 1 : -1;
+  if (id >= 5 && id <= 9) {
+    spool(a, side > 0 ? 915 : 60, 468, 1.05);
+    if (id % 3 === 0) drum(a, side > 0 ? 60 : 905, 470, 1);
+    ladder(a, side > 0 ? 24 : 930, 300, 0.9, side * 0.16);
+  } else if (id >= 10 && id <= 14) {
+    spool(a, side > 0 ? 40 : 922, 300, 0.8);
+    ladder(a, side > 0 ? 928 : 30, 246, 0.8, -side * 0.2);
+  } else {
+    drum(a, side > 0 ? 26 : 934, 300, 0.92);
+    if (id % 2) spool(a, 38, 148, 0.7);
+  }
   a.grain(12);
 }
 

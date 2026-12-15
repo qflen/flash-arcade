@@ -4,11 +4,11 @@ import { allocate } from './allocate.ts';
 import type { Env } from './env.ts';
 import { frame, handoff, Queue, unavailable } from './queue.ts';
 
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const alphabet = 'ACEFHJLPUY23456789';
 const partyLifetime = 30 * 60_000;
 
 function newCode() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(6)), byte => alphabet[byte & 31]).join('');
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), byte => alphabet[byte % alphabet.length]).join('');
 }
 
 function matchmaker(env: Env, region: Region, slug: string) {

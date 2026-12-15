@@ -8,30 +8,46 @@ export const controls: GameTiles['controls'] = {
   move: 'Move',
 };
 
-const names = [
+const chapters = ['Switchyard', 'Turbine Hall', 'Greenhouse', 'Winding Room'];
+
+const levelNames = [
   'First Light', 'Cross Feed', 'Hold Tight', 'Dead Lift', 'Ballast',
   'Catwalks', 'Night Train', 'Switchback', 'Slip Ring', 'Turbine Lock',
   'Bud Break', 'Cuttings', 'Seed Vault', 'Double Graft', 'Canopy',
   'Coil Bank', 'Hot Swap', 'Updraft', 'Split Phase', 'Daybreak',
 ];
 
-export const tiles: GameTiles['tiles'] = names.map((name, i) => ({
-  id: `level-${i + 1}`, label: `Level ${i + 1}: ${name}`, params: { level: String(i + 1) },
-}));
+export const tiles: GameTiles['tiles'] = [
+  ...chapters.map((name, i) => ({ id: `chapter-${i + 1}`, label: `Chapter ${i + 1}: ${name}`, params: { chapter: String(i + 1) } })),
+  ...levelNames.map((name, i) => ({ id: `level-${i + 1}`, label: `Level ${i + 1}: ${name}`, params: { level: String(i + 1) } })),
+];
+
+
+const backgrounds = [
+  ['#243b50', '#468379', '#092333'], ['#20466e', '#8ca5ac', '#192839'],
+  ['#194636', '#dfd476', '#4e712b'], ['#44172b', '#cc6a27', '#48162b'],
+];
 
 export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
   ctx.save();
   const art = workshop(ctx);
-  const level = tiles.findIndex(tile => tile.id === id);
-  if (level < 0) art.icon(size);
+  const chapter = /^chapter-(\d)$/.exec(id);
+  const level = tiles.find(tile => tile.id === id)?.params.level;
+  if (chapter) {
+    ctx.scale(size / 128, size / 128);
+    art.B(0, 0, 128, 128, art.V(0, 128, backgrounds[Number(chapter[1]) - 1]));
+    if (Number(chapter[1]) === 1) art.volt(50, 70, 0.5, 0.16);
+    else if (Number(chapter[1]) === 2) art.coil(64, 34, 0.7);
+    else if (Number(chapter[1]) === 3) art.fern(64, 130, 0.95, 0.1);
+    else art.flash('M48 44L20 20L56 32L80 4L104 42');
+    art.iron(0, 112, 128, 16);
+    art.segment(`0${chapter[1]}`, 100, 108, 22);
+  } else if (!level) art.icon(size);
   else {
     ctx.scale(size / 128, size / 128);
-    const backgrounds = [
-      ['#243b50', '#468379', '#092333'], ['#20466e', '#8ca5ac', '#192839'],
-      ['#194636', '#dfd476', '#4e712b'], ['#44172b', '#cc6a27', '#48162b'],
-    ];
-    art.B(0, 0, 128, 128, art.V(0, 128, backgrounds[Math.floor(level / 5)]));
-    switch (level) {
+    const index = Number(level) - 1;
+    art.B(0, 0, 128, 128, art.V(0, 128, backgrounds[Math.floor(index / 5)]));
+    switch (index) {
       case 0: art.volt(52, 61, 0.46, 0.22); break;
       case 1: art.moss(71, 71, 0.44, -0.15); break;
       case 2: art.door(62, 114, false); break;
@@ -55,7 +71,7 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     }
     art.iron(0, 112, 128, 16);
     art.B(78, 91, 50, 37, art.ink);
-    art.segment(String(level + 1).padStart(2, '0'), 103, 108, 22);
+    art.segment(String(index + 1).padStart(2, '0'), 103, 108, 22);
   }
   ctx.restore();
 }

@@ -39,23 +39,107 @@ export function cabinet(a: Art, title: string) {
   panel(a, title);
 }
 
+function vignette(a: Art, x: number, y: number, title: string, draw: () => void) {
+  a.B(x - 88, y - 42, 176, 84, '#101820', a.ink, 2, 4);
+  a.B(x - 85, y - 39, 170, 78, a.V(y - 39, 78, ['#22303c', '#0f1820']), null, 0, 3);
+  a.at(x - 50, y - 28, 0.55);
+  draw();
+  a.end();
+  a.stamp(title, x, y + 48, 12, '#ffd875', 158);
+}
+
 export function tutorial(a: Art) {
   cabinet(a, 'HOW TO PLAY');
-  a.volt(242, 222, 0.49, 0.09);
-  a.moss(719, 222, 0.49, -0.08);
-  a.stamp('VOLT', 242, 305, 20, '#67efff');
-  a.stamp('MOSS', 719, 305, 20, '#ccff60');
-  a.type('A  W  D', 242, 343, 24);
-  a.type('←  ↑  →', 719, 343, 26);
-  a.trench(176, 381, 132, true);
-  a.trench(653, 381, 132, false);
-  a.type('Left    •    Jump    •    Right', 480, 177, 20);
-  a.type('S or ↓ flips a switch', 480, 219, 20);
-  a.type('Hold jump to go higher.', 480, 261, 20);
-  a.type('Stand in both doors to finish.', 480, 303, 20);
-  a.type('Solo: Space swaps heroes.', 480, 345, 20, '#ffcf5e');
-  a.type('Online: either set of keys.', 480, 386, 19);
-  a.type('Volt crosses wires. Moss crosses thorns. Both sink in tar.', 480, 443, 21);
+  a.type('Volt  W A S D', 372, 150, 18, '#8ff0ff');
+  a.type('Moss  ↑ ← ↓ →', 590, 150, 18, '#d5ff7c');
+  a.type('Solo: Space swaps heroes  •  online: either set of keys', 480, 176, 15, '#b9c3c9');
+  const cells: [string, () => void][] = [
+    ['VOLT CROSSES WIRES', () => {
+      a.trench(-6, 74, 76, true);
+      a.volt(40, 74, 0.3, 0.05);
+      a.trench(84, 74, 76, false);
+      a.moss(126, 46, 0.3);
+    }],
+    ['MOSS CROSSES THORNS', () => {
+      a.trench(84, 74, 76, false);
+      a.moss(126, 74, 0.3);
+      a.bridge(-4, 74, 76, 20);
+      a.volt(42, 74, 0.3);
+    }],
+    ['BOTH SINKS IN TAR', () => {
+      a.B(20, 66, 130, 18, a.V(66, 18, ['#745775', '#17101f']), a.ink, 2);
+      a.stamp('TAR', 85, 78, 11, a.cream, 30, 1);
+      a.bridge(-4, 62, 34, 18);
+      a.bridge(140, 62, 34, 18);
+      a.volt(46, 52, 0.24);
+      a.moss(118, 52, 0.24);
+    }],
+    ['PLATES HOLD A SIGNAL', () => {
+      a.bridge(4, 62, 78, 22);
+      a.plate(43, 62, true);
+      a.moss(18, 62, 0.28);
+      a.wire('M78 62H120V24', 4, '#e5931f', '#fff189');
+      a.lampEye(120, 22, 1, 0.62);
+    }],
+    ['SWITCHES LATCH', () => {
+      a.bridge(4, 62, 78, 22);
+      a.knife(38, 62, true);
+      a.lampEye(34, 30, 1, 0.7);
+      a.type('S or ↓', 92, 32, 12);
+    }],
+    ['BUDS LAUNCH HIGH', () => {
+      a.bridge(4, 62, 80, 22);
+      a.spring(44, 62, true);
+      a.at(112, 64, 0.55, -0.7, 0.7);
+      a.volt(0, 0, 0.42, 0.05, 'jump');
+      a.end();
+    }],
+    ['LIFTS RIDE THE CHAIN', () => {
+      a.lift(58, 58);
+      a.volt(47, 34, 0.24);
+      a.moss(96, 70, 0.22);
+    }],
+    ['SWITCHES BRIDGE GAPS', () => {
+      a.catwalk(4, 62, 54, true);
+      a.catwalk(112, 62, 56, false);
+      a.at(42, 84, 0.2);
+      a.moss(0, 0, 0.9);
+      a.end();
+    }],
+    ['BOTH DOORS TO FINISH', () => {
+      a.door(48, 84, true);
+      a.door(124, 84, false);
+      a.lampEye(48, 30, 1, 0.6);
+      a.lampEye(124, 30, 1, 0.6);
+    }],
+  ];
+  cells.forEach(([title, draw], i) => {
+    vignette(a, 258 + (i % 3) * 222, 234 + Math.floor(i / 3) * 100, title, draw);
+  });
+}
+
+export function attract(a: Art, now: number) {
+  const t = now / 1000;
+  const flicker = Math.sin(t * 17) > 0.55 || Math.sin(t * 3.1) > 0.9;
+  if (flicker) a.flash('M286 210L262 219L276 199L250 206');
+  for (let i = 0; i < 9; i++) {
+    const x = 120 + ((i * 97 + t * (7 + i)) % 720);
+    const y = 420 - ((t * (11 + i * 2) + i * 63) % 260);
+    a.wash(0.22 + 0.14 * Math.sin(t * 2 + i));
+    a.dot(x, y, 1.6 + (i % 3) * 0.4, i % 3 ? '#fff6a9' : '#d9ff7a');
+    a.end();
+  }
+  const hum = 0.5 + 0.5 * Math.sin(t * 2.4);
+  a.wash(0.13 + hum * 0.1);
+  a.dot(293, 204, 18, '#7cf6ff');
+  a.end();
+}
+
+export function code(a: Art, room: string, x: number, y: number) {
+  a.B(x - 92, y - 24, 184, 48, '#0b1117', a.ink, 3, 4);
+  a.B(x - 86, y - 18, 172, 36, '#101820', '#4d5a4e', 1.5, 3);
+  a.segment(room, x, y + 1, 26, '#ffc352');
+  for (const u of [-92, 92]) a.screw(u + (u < 0 ? 4 : -4), y, 0.7);
 }
 
 export function breakers(a: Art, best: (Best | null)[], limit: number, select: (id: number) => void, buttons: Button[]) {
@@ -101,9 +185,7 @@ export function instrument(a: Art, id: string, seat: number, heading: string, an
 }
 
 export function invite(a: Art, link: string, copied: boolean) {
-  a.B(358, 316, 244, 41, '#17171c', a.ink, 2, 4);
-  a.type(new URL(link).searchParams.get('room') ?? '', 480, 338, 35, '#ffcf60', 800, 'Courier New, monospace');
-  a.type(copied ? 'Link copied!' : 'Waiting for a friend…', 480, 385, 26);
+  a.type(copied ? 'Link copied!' : 'Waiting for a friend…', 480, 366, 26);
   a.B(156, 411, 481, 60, '#13191d', a.ink, 4, 4);
   a.L([159, 472, 634, 472], '#8c8e7f', 1.4);
   const split = link.lastIndexOf('games/');
