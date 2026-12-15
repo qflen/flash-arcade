@@ -117,6 +117,33 @@ test('Switchyard movement at 4x CPU slowdown', { tag: '@perf' }, async ({ page }
   expect(fps).toBeGreaterThan(55);
 });
 
+test('all four banks respect saved progress and launch the requested solo circuit', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('games/volt-and-moss/?level=20');
+  await screen(page, 'levels');
+  await page.evaluate(() => localStorage.setItem('volt-and-moss:breakers', JSON.stringify(
+    Array.from({ length: 19 }, () => ({ time: 1100, gems: 5 })),
+  )));
+  await page.reload();
+  await screen(page, 'play');
+  expect((await read(page)).state.level).toBe(19);
+  await page.keyboard.press('Escape');
+  await screen(page, 'menu');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await screen(page, 'levels');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await screen(page, 'play');
+  expect((await read(page)).state.level).toBe(10);
+  await page.goto('games/volt-and-moss/?mode=solo&level=6');
+  await screen(page, 'play');
+  expect((await read(page)).state.level).toBe(5);
+  expect(errors).toEqual([]);
+});
+
 multiplayer({
   slug: 'volt-and-moss',
   read: page => page.evaluate(() => {

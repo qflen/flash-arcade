@@ -136,7 +136,7 @@ function match(game: Game, mode: Mode, ticket: string, started: number) {
   function send(writer: Writer) {
     if (ws.readyState !== WebSocket.OPEN || stopping) return;
     const data = writer.finish();
-    if (data[0] === Op.Input) {
+    if (data[0] === Op.Input || data[0] === Op.InputAck) {
       const input = new Reader(data);
       const key = `${id}:${input.uint()}:${timeline!.seat}:${input.uint()}`;
       sent.set(key, performance.now());

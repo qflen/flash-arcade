@@ -104,7 +104,7 @@ function lobby(status: Status, elapsed: number, copied: boolean) {
   } else {
     const message =
       phase === 'error'
-        ? 'Could not join the match'
+        ? status.restarted ? 'Server restarted' : 'Could not join the match'
         : phase === 'reconnecting'
           ? 'Reconnecting…'
           : phase === 'opponent-disconnected'
@@ -144,8 +144,9 @@ function endDetails({ mode, status, scores, records, earned }: Panel, names: str
       ? `${names[forfeitedBy ?? 0]} forfeited`
       : 'Final score';
   const vote = mode === 'online' && opponentVoted && !voted;
-  const hint =
-    mode === 'cup'
+  const hint = status.restarted
+    ? 'Server restarted'
+    : mode === 'cup'
       ? winner === 0
         ? records.leg === legs.length
           ? 'The cup is yours!'
@@ -160,7 +161,7 @@ function endDetails({ mode, status, scores, records, earned }: Panel, names: str
             : 'Fancy another game?';
   const sub = earned.length
     ? `Trophy: ${earned.join(' + ')}`
-    : left
+    : left || status.restarted
       ? 'Find another player in Quickplay.'
       : mode === 'online'
         ? 'Swap sides for the next match.'
@@ -409,7 +410,7 @@ export class Screens {
         result.draw();
         if (mode === 'cup')
           add('cup', records.leg === legs.length ? 'LIFT THE CUP' : 'CUP TABLE', 476, 431, 265, 50, true);
-        else if (left) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
+        else if (left || status.restarted) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
         else if (!status.voted) add('rematch', 'REMATCH', 476, 431, 265, 50, true);
       } else if (screen === 'instructions') {
         tips();

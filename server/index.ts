@@ -4,6 +4,8 @@ import { handlePresence } from './presence.ts';
 import { handleLobby } from './lobby.ts';
 import { allowed, regionOf } from './region.ts';
 import { parseTicket } from './tickets.ts';
+import { control, namespace } from './rollout.ts';
+import { missingPage } from '../portal/missing.ts';
 
 export { PresenceHub, PresenceShard } from './presence.ts';
 export { Matchmaker, PartyRoom } from './lobby.ts';
@@ -12,6 +14,7 @@ export { MatchShard } from './match-shard.ts';
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/_rollout/')) return control(request, env);
     const origin = request.headers.get('Origin');
     const ws = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
     if (origin !== null ? !allowed(origin, url.origin, env.DEV === 'true') : ws) {
@@ -28,15 +31,19 @@ export default {
       headers.forEach((value, key) => result.headers.set(key, value));
       return result;
     }
-    if (!ws) return new Response(null, { status: 404, headers });
+    if (!ws) {
+      if (!request.headers.get('Accept')?.includes('text/html')) return new Response(null, { status: 404, headers });
+      headers.set('Content-Type', 'text/html; charset=utf-8');
+      return new Response(missingPage('/'), { status: 404, headers });
+    }
 
     const key = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (url.pathname.startsWith('/match/')) {
       const ticket = parseTicket(request.headers.get('Sec-WebSocket-Protocol'));
-      if (!ticket || url.pathname !== `/match/${ticket.region}/${ticket.index}`) {
+      if (!ticket || (ticket.color === 'green' && !env.GREEN) || url.pathname !== `/match/${ticket.region}/${ticket.index}`) {
         return new Response(null, { status: 403 });
       }
-      return env.MATCHES.getByName(`${ticket.region}:${ticket.index}`).fetch(request);
+      return namespace(env, ticket.color).getByName(`${ticket.region}:${ticket.index}`).fetch(request);
     }
     const parts = /^\/(party|quickplay)\/([a-z0-9-]+)(?:\/([^/]+))?$/.exec(url.pathname);
     if (!parts || !games.has(parts[2])) return new Response(null, { status: 404 });
