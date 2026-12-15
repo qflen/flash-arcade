@@ -1,13 +1,16 @@
 import type { Launch, Mount } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
 import sim, { DOWN, FIRE, LEFT, ready, RIGHT, UP, type State } from './sim/index';
+import { maze } from './sim/maze';
 import { cpu } from './cpu';
-import { drawOn } from './art/pen';
-import { Field } from './renderer';
+import { drawOn, layer, setGrade } from './art/pen';
+import { lettersWidth } from './art/letters';
+import { arena } from './art/field';
+import { Field, footer, type Quality } from './renderer';
 import { Menus, type Action, type Screen, type Target } from './screens';
 import { Sound } from './sound';
-import { load, owned, save, shelf, tally, type Profile } from './store';
-import { PAINTS, type Paint } from './art/toy';
+import { load, owned, quality as recalledQuality, save, setQuality, shelf, tally, type Profile } from './store';
+import { PAINTS, toyBounds } from './art/toy';
 
 const keys: Record<string, number> = {
   KeyW: UP,
@@ -31,8 +34,11 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   const sound = new Sound();
   const field = new Field();
   const held = new Set<string>();
+  const skip = new URLSearchParams(location.search).get('intro') === 'off';
   let mode: 'solo' | 'two' | 'online' = 'solo';
-  let screen: Screen = 'splash';
+  let screen: Screen = 'loading';
+  let grade: Quality = recalledQuality();
+  setGrade(grade);
   let difficulty = 0;
   let state: State | null = null;
   let status: Status = neutral;
@@ -41,6 +47,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let highlighted: Action | null = null;
   let dirty = true;
   let frames = 0;
+  let draws = 0;
   let copyUntil = 0;
   let elapsed = 0;
   let searchStart = 0;
@@ -53,6 +60,25 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let sent = -1;
   let practice = false;
   let profile: Profile = load();
+
+  /** Real start-up work: the bar moves when a piece of the game is actually ready. */
+  const boot: [string, () => void][] = [
+    ['TYPE', () => {
+      for (const t of ['TIN TUSSLE', 'PARTY WITH A FRIEND', 'FIND A RIVAL NOW', 'MORE GAMES', 'HOW TO PLAY', 'TOY SHOP'])
+        lettersWidth(t, 14, { track: 8 });
+    }],
+    ['PAINT', () => toyBounds(PAINTS.tiger)],
+    ['TOYS', () => {
+      toyBounds(PAINTS.shark, true);
+      toyBounds(PAINTS.brass);
+    }],
+    ['SOUND', () => sound.unlock()],
+    ['BOARD', () => arena(1, maze(1).walls)],
+    ['BOX', () => layer(640, 480, () => menus.paint('title', options()))],
+  ];
+  let step = 0;
+  let stepAt = performance.now();
+
   /** Only an official finish counts, once per match, keyed by the server's match number. */
   const record = (won: boolean, rounds: number) => {
     const id = `${mode}:${status.match ?? `solo-${bouts}`}:${status.round ?? rounds}`;
@@ -63,18 +89,36 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   };
   const seat = () => status.seat ?? 0;
   /** Your paint job on your toy, and the rival in the other paint on the shelf. */
-  const skins = (): [Paint, Paint] => {
+  const skins = (): [typeof PAINTS.tiger, typeof PAINTS.tiger] => {
     const mine = PAINTS[profile.skin] ?? PAINTS.tiger;
     const rival = PAINTS[profile.skin === 'shark' ? 'tiger' : 'shark'];
     const theirs = mode === 'two' ? rival : PAINTS.shark;
     return seat() === 0 ? [mine, theirs] : [theirs, mine];
   };
   let scored: [number, number] = [0, 0];
-  const started = last;
   const phases: Status['phase'][] = [];
+
+  function options() {
+    return {
+      status,
+      elapsed,
+      muted: sound.muted,
+      copied: !!copyUntil,
+      scores: state ? ([state.tanks[0].score, state.tanks[1].score] as [number, number]) : ([0, 0] as [number, number]),
+      local: seat() as 0 | 1,
+      hot: highlighted,
+      profile,
+      difficulty,
+      mode: (practice ? 'solo' : mode) as 'solo' | 'two' | 'online',
+      quality: grade,
+      music: sound.music,
+      loading: boot.length ? Math.min(1, step / boot.length) : 1,
+    };
+  }
+
   if (import.meta.env.MODE === 'e2e') {
     Object.defineProperty(canvas, 'tint', {
-      get: () => ({ status, state, phases, frames, screen, mode, difficulty, targets }),
+      get: () => ({ status, state, phases, frames, draws, screen, mode, difficulty, targets, quality: grade, music: sound.music, muted: sound.muted, loading: step / boot.length }),
     });
   }
   canvas.tabIndex = 0;
@@ -173,10 +217,21 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
 
   function activate(action: Action) {
     sound.unlock();
-    if (action !== 'sound') sound.click();
+    if (action !== 'sound' && action !== 'music' && action !== 'quality') sound.click();
     switch (action) {
       case 'sound':
         sound.toggle();
+        dirty = true;
+        break;
+      case 'music':
+        sound.toggleMusic();
+        dirty = true;
+        break;
+      case 'quality':
+        grade = (grade + 1) % 3 as Quality;
+        setGrade(grade);
+        setQuality(grade);
+        sound.plink();
         dirty = true;
         break;
       case 'play':
@@ -293,6 +348,11 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       return;
     }
     if (e.type !== 'keydown' || e.repeat) return;
+    if (screen === 'loading') {
+      step = boot.length;
+      show('splash');
+      return;
+    }
     if (screen === 'splash') {
       show('title');
       return;
@@ -313,8 +373,8 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     if (code.startsWith('Arrow') && targets.length) {
       e.preventDefault();
       const step = code === 'ArrowDown' || code === 'ArrowRight' ? 1 : -1;
-      const at = targets.findIndex((t) => t.action === highlighted);
-      const next = at < 0 ? (step > 0 ? 0 : targets.length - 1) : (at + step + targets.length) % targets.length;
+      const atIndex = targets.findIndex((t) => t.action === highlighted);
+      const next = atIndex < 0 ? (step > 0 ? 0 : targets.length - 1) : (atIndex + step + targets.length) % targets.length;
       highlighted = targets[next].action;
       dirty = true;
     }
@@ -326,9 +386,9 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   }
   function locate(event: MouseEvent) {
     const box = canvas.getBoundingClientRect();
-    const scale = Math.min(box.width / 960, box.height / 600);
-    const x = (event.clientX - box.left - box.width / 2) / scale + 480;
-    const y = (event.clientY - box.top - box.height / 2) / scale + 300;
+    const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+    const x = (event.clientX - box.left - box.width / 2) / scale + canvas.width / 2;
+    const y = (event.clientY - box.top - box.height / 2) / scale + canvas.height / 2;
     return targets.find((t) => Math.abs(x - t.x) <= t.w / 2 && Math.abs(y - t.y) <= t.h / 2) ?? null;
   }
   canvas.addEventListener('pointermove', (event) => {
@@ -345,6 +405,11 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   });
   canvas.addEventListener('click', (event) => {
     canvas.focus({ preventScroll: true });
+    if (screen === 'loading') {
+      step = boot.length;
+      show('splash');
+      return;
+    }
     if (screen === 'splash') {
       show('title');
       return;
@@ -359,6 +424,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     if (screen === 'match') show('pause');
   });
   window.addEventListener('pagehide', () => {
+    sound.stop();
     close();
     show('title');
   });
@@ -398,8 +464,23 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     }
   }
 
+  /** The preloader paints once per completed piece of real start-up work. */
+  function booting(now: number) {
+    if (step >= boot.length) {
+      show('splash');
+      return;
+    }
+    if (now - stepAt < 90) return;
+    drawOn(ctx, boot[step][1]);
+    step++;
+    stepAt = now;
+    dirty = true;
+    if (step >= boot.length) show('splash');
+  }
+
   function frame(now: number) {
-    if (screen === 'splash' && now - started > 900) show('title');
+    if (screen === 'loading') booting(now);
+    if (screen === 'splash' && now - last > 1500) show('title');
     if (copyUntil && now >= copyUntil) {
       copyUntil = 0;
       dirty = true;
@@ -416,19 +497,13 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       if (next && next !== state) dirty = true;
       state = next;
     } else if (screen === 'match') tickLocal(now);
-    if (mode === 'online' && !practice && screen === 'match') {
-      const bits = mask(false);
-      if (bits !== sent) {
-        sent = bits;
-        session?.input(bits);
-      }
-    }
 
     const playing = screen === 'match';
     if (playing || dirty) {
       drawOn(ctx, () => {
         if ((playing || screen === 'pause') && state) {
-          const hud = field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), sound.muted, skins());
+          field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), skins(), grade);
+          const hud = footer(mode === 'two', sound.muted, grade);
           if (playing) {
             frames++;
             if (state.tanks[mode === 'two' ? 0 : (status.seat ?? 0)].input & (UP | DOWN)) sound.tread();
@@ -438,22 +513,12 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
             targets = [
               { ...hud.pause, action: 'pause', label: 'Pause' },
               { ...hud.sound, action: 'sound', label: 'Sound' },
+              { ...hud.quality, action: 'quality', label: `Quality: ${['low', 'medium', 'high'][grade]}` },
             ];
           }
         }
         if (screen !== 'match') {
-          targets = menus.paint(screen, {
-            status,
-            elapsed,
-            muted: sound.muted,
-            copied: !!copyUntil,
-            scores: state ? [state.tanks[0].score, state.tanks[1].score] : [0, 0],
-            local: status.seat ?? 0,
-            hot: highlighted,
-            profile,
-            difficulty,
-            mode: practice ? 'solo' : mode,
-          });
+          targets = menus.paint(screen, options());
           const spot = targets.find((t) => t.action === highlighted);
           if (spot) {
             ctx.save();
@@ -465,12 +530,29 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
           canvas.setAttribute('aria-label', `${game.title}: ${screen}. ${targets.map((t) => t.label).join(', ')}`);
         }
         dirty = false;
+        draws++;
       });
+    }
+    if (mode === 'online' && !practice && screen === 'match') {
+      const bits = mask(false);
+      if (bits !== sent) {
+        sent = bits;
+        session?.input(bits);
+      }
     }
     requestAnimationFrame(frame);
   }
 
-  if (launch.mode === 'solo') show('cpu');
-  else if (launch.mode !== 'title') online(launch);
+  if (skip) {
+    step = boot.length;
+    show('title');
+  }
+  if (launch.mode === 'solo') {
+    step = boot.length;
+    show('cpu');
+  } else if (launch.mode !== 'title') {
+    step = boot.length;
+    online(launch);
+  }
   requestAnimationFrame(frame);
 };
