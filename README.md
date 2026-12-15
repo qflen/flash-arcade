@@ -33,8 +33,11 @@ Pages builds still use `/flash-arcade/`. Test fixtures are not deployed.
 Configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as Actions
 repository secrets. Only the deploy step receives them. Enable workers.dev
 on the target account and grant the token Worker deployment rights for
-that account. The job checks the portal HTML and `/presence`, then links
-to the site in the run summary. `npm run build:staging` followed by
+that account. Without both secrets the workflow posts a notice and skips
+the deploy. Once configured, rerun the latest `v2` push workflow or push a
+new commit. Manual dispatch requires the workflow on the default branch.
+The job checks the portal HTML and `/presence`, then links to the site in
+the run summary. `npm run build:staging` followed by
 `npm run deploy:staging -- --dry-run` validates packaging without publishing.
 
 Staging updates can interrupt active games. See the
