@@ -162,9 +162,11 @@ function step(s: State, predict?: Seat) {
   if (!s.pickup && s.tick >= s.pickupAt) s.pickup = lay(s);
   const gift = s.pickup;
   if (gift && predict === undefined) {
-    for (const i of seats) {
-      if (distance(s.tanks[i], gift) > (radius + 11) ** 2) continue;
-      const t = s.tanks[i];
+    const reach = (radius + 11) ** 2;
+    const near = seats.filter((i) => distance(s.tanks[i], gift) <= reach);
+    if (near.length) {
+      const winner = near.length > 1 && distance(s.tanks[1], gift) < distance(s.tanks[0], gift) ? 1 : near[0];
+      const t = s.tanks[winner];
       if (gift.gift === 'spring') t.boost = giftLife;
       else t.rapid = giftLife;
       s.pickup = null;

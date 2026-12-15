@@ -6,10 +6,11 @@ export type Profile = {
   losses: number;
   played: number;
   rounds: number;
+  seen: string[];
 };
 
 const key = 'tin-tussle:profile';
-const blank: Profile = { skin: 'tiger', wins: 0, losses: 0, played: 0, rounds: 0 };
+const blank: Profile = { skin: 'tiger', wins: 0, losses: 0, played: 0, rounds: 0, seen: [] };
 
 export function load(): Profile {
   try {
@@ -22,6 +23,7 @@ export function load(): Profile {
       losses: Math.max(0, Math.floor(Number(saved.losses) || 0)),
       played: Math.max(0, Math.floor(Number(saved.played) || 0)),
       rounds: Math.max(0, Math.floor(Number(saved.rounds) || 0)),
+      seen: Array.isArray(saved.seen) ? saved.seen.filter((k) => typeof k === 'string').slice(-40) : [],
     };
   } catch {
     return { ...blank };
@@ -36,11 +38,30 @@ export function save(profile: Profile) {
   }
 }
 
-/** The shelf label under each paint job. */
-export const shelf: { skin: Skin; name: string; note: string }[] = [
-  { skin: 'tiger', name: 'TIG', note: 'SUNSET ENAMEL' },
-  { skin: 'shark', name: 'FIN', note: 'HARBOUR BLUE' },
-  { skin: 'brass', name: 'BRASS', note: 'POLISHED BRASS' },
-  { skin: 'plum', name: 'PLUM', note: 'PLUM DULSE' },
-  { skin: 'moss', name: 'MOSS', note: 'GREENHOUSE' },
+export type Shelf = { skin: Skin; name: string; note: string; need: string; won: number; rounds: number };
+
+/** The shelf: two paints in the box, three earned behind a printed padlock. */
+export const shelf: Shelf[] = [
+  { skin: 'tiger', name: 'TIG', note: 'SUNSET ENAMEL', need: '', won: 0, rounds: 0 },
+  { skin: 'shark', name: 'FIN', note: 'HARBOUR BLUE', need: '', won: 0, rounds: 0 },
+  { skin: 'brass', name: 'BRASS', note: 'POLISHED BRASS', need: 'WIN 3 MATCHES', won: 3, rounds: 0 },
+  { skin: 'plum', name: 'PLUM', note: 'PLUM DULSE', need: 'PLAY 10 ROUNDS', won: 0, rounds: 10 },
+  { skin: 'moss', name: 'PICKLE', note: 'GARDEN GREEN', need: 'WIN 6 MATCHES', won: 6, rounds: 0 },
 ];
+
+/** Counts one match once, however many times the server replays its result. */
+export function tally(profile: Profile, id: string, won: boolean, rounds: number): Profile {
+  if (profile.seen.includes(id)) return profile;
+  return {
+    ...profile,
+    wins: profile.wins + (won ? 1 : 0),
+    losses: profile.losses + (won ? 0 : 1),
+    played: profile.played + 1,
+    rounds: profile.rounds + Math.max(0, rounds),
+    seen: [...profile.seen, id].slice(-40),
+  };
+}
+
+export function owned(profile: Profile, row: Shelf) {
+  return profile.wins >= row.won && profile.rounds >= row.rounds;
+}

@@ -1,9 +1,9 @@
-import { at, c, cream, deep, dot, ink, line, paper, path, red, rect, rnd, screen, star, wear } from './art/pen';
+import { at, c, cream, deep, dot, ink, line, paper, path, red, rect, rnd, screen, star, v, wear } from './art/pen';
 import { letters, lettersWidth } from './art/letters';
 import { backdrop, badge, cloud, crown, dial, drum, lidBox, logo, pressed, reels, sticker, toggle } from './art/lid';
 import { PAINTS, tankTop, tinToy } from './art/toy';
 import { pickup } from './art/field';
-import { shelf, type Profile } from './store';
+import { owned, shelf, type Profile } from './store';
 
 export type Action =
   | 'play' | 'party' | 'quickplay' | 'cpu' | 'two' | 'how' | 'portal' | 'sound' | 'shop'
@@ -355,11 +355,17 @@ export class Menus {
     for (const [i, row] of shelf.entries()) {
       const x = 168 + i * 156;
       const mine = row.skin === record.skin;
-      rect(x - 62, 200, 124, 130, mine ? '#e8d7ac' : '#efe3c2', 3, mine ? '#8f3325' : '#c2b48d', mine ? 2 : 1.2);
-      at(x - 56, 214, 0.34, 0, () => tinToy(PAINTS[row.skin], row.skin === 'shark' || row.skin === 'moss'));
+      const have = owned(record, row);
+      rect(x - 62, 200, 124, 130, mine ? '#e8d7ac' : have ? '#efe3c2' : '#e2dbc6', 3, mine ? '#8f3325' : '#c2b48d', mine ? 2 : 1.2);
+      at(x - 44, 226, 0.265, 0, () => tinToy(have ? PAINTS[row.skin] : PAINTS.tin, row.skin === 'shark' || row.skin === 'moss'));
+      if (!have) {
+        c.save();
+        c.globalAlpha = 0.5;
+        rect(x - 62, 200, 124, 130, '#8c8878', 3);
+        c.restore();
+      }
       rect(x - 62, 330, 124, 5, '#c2ab7c', 1);
-      const name = row.name;
-      letters(name, x - lettersWidth(name, 12, { track: 9 }) / 2, 340, 12, { col: '#3d3a30', key: null, track: 9, weight: 700 });
+      letters(row.name, x - lettersWidth(row.name, 12, { track: 9 }) / 2, 340, 12, { col: have ? '#3d3a30' : '#7d7767', key: null, track: 9, weight: 700 });
       const note = row.note;
       const noteSize = Math.min(7.4, (100 * 7.4) / Math.max(100, lettersWidth(note, 7.4, { track: 6 })));
       letters(note, x - lettersWidth(note, noteSize, { track: 6 }) / 2, 356, noteSize, { col: '#7a7260', key: null, track: 6, weight: 700 });
@@ -367,8 +373,24 @@ export class Menus {
         const tag = lettersWidth('MINE', 8, { track: 7 }) + 8;
         rect(x - tag / 2, 372, tag, 12, '#8f3325', 1.4);
         letters('MINE', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 7, weight: 700 });
+      } else if (have) {
+        const tag = lettersWidth('OWNED', 8, { track: 7 }) + 8;
+        rect(x - tag / 2, 372, tag, 12, '#2a4a3a', 1.4);
+        letters('OWNED', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 7, weight: 700 });
+      } else {
+        at(x + 42, 212, 0.9, 0, () => {
+          rect(-9, -2, 18, 14, v(-2, 12, '#f4e9c9', '#c9bf9d'), 2, ink, 1.6);
+          path('M-5.5 -2 V-6 A5.5 5.5 0 0 1 5.5 -6 V-2', null, ink, 2);
+          dot(0, 5, 1.8, ink);
+        });
+        const tag = lettersWidth('LOCKED', 8, { track: 6 }) + 8;
+        rect(x - tag / 2, 372, tag, 12, '#6f6a5b', 1.4);
+        letters('LOCKED', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 6, weight: 700 });
+        const need = row.need;
+        const size = Math.min(7, (110 * 7) / Math.max(110, lettersWidth(need, 7, { track: 5 })));
+        letters(need, x - lettersWidth(need, size, { track: 5 }) / 2, 390, size, { col: '#7d7767', key: null, track: 5, weight: 700 });
       }
-      target(this.targets, (['paint0', 'paint1', 'paint2', 'paint3', 'paint4'] as Action[])[i], x, 265, 124, 130, name);
+      target(this.targets, (['paint0', 'paint1', 'paint2', 'paint3', 'paint4'] as Action[])[i], x, 265, 124, 130, row.name);
     }
     line('M196 400 H764', '#b39a6d', 1.1);
     this.plate('back', 'BACK', 480, 438, 200, 38, 16);

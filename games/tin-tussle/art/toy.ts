@@ -23,6 +23,11 @@ export const PAINTS: Record<string, Paint> = {
     panel: ['#ffe3f2', '#f7aed4', '#cf6aa4'],
     hull: '#2c2028',
   },
+  tin: {
+    ink: ['#f2f0e7', '#cdcabf', '#a5a299', '#7c7972', '#565349'],
+    panel: ['#efece1', '#cbc7ba', '#a6a295'],
+    hull: '#3d3b34',
+  },
   moss: {
     ink: ['#eafbc8', '#b8dc70', '#79a83f', '#4a6f2e', '#27381c'],
     panel: ['#f2ffd8', '#c9e687', '#8fb552'],

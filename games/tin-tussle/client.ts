@@ -6,7 +6,7 @@ import { drawOn } from './art/pen';
 import { Field } from './renderer';
 import { Menus, type Action, type Screen, type Target } from './screens';
 import { Sound } from './sound';
-import { load, save, shelf, type Profile } from './store';
+import { load, owned, save, shelf, type Profile } from './store';
 import { PAINTS, type Paint } from './art/toy';
 
 const keys: Record<string, number> = {
@@ -217,11 +217,17 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       case 'paint1':
       case 'paint2':
       case 'paint3':
-      case 'paint4':
-        profile.skin = shelf[Number(action.slice(5))].skin;
+      case 'paint4': {
+        const row = shelf[Number(action.slice(5))];
+        if (!owned(profile, row)) {
+          sound.plink();
+          break;
+        }
+        profile.skin = row.skin;
         save(profile);
         dirty = true;
         break;
+      }
       case 'pause':
         show('pause');
         break;
