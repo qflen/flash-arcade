@@ -1,6 +1,6 @@
 import type { Game } from '../net/client/game';
 import { published, loadTiles } from './catalog';
-import { art, base, element, keyboardNotice, mark, needsKeyboard } from './chrome';
+import { art, base, element, lastGame, mark, needsKeyboard, notice } from './chrome';
 import { counter, trackPresence } from './presence';
 
 async function group(game: Game) {
@@ -25,10 +25,10 @@ async function group(game: Game) {
     anchor.onclick = event => {
       if (!needsKeyboard() || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
-      keyboardNotice(name);
+      notice(name, 'This game needs a keyboard.');
     };
     function show() {
-      title.textContent = name;
+      title.textContent = anchor.classList.contains('recent') ? `${name} · Last played` : name;
       const rect = anchor.getBoundingClientRect();
       const left = rect.left + (rect.width - tip.offsetWidth) / 2;
       const top = rect.bottom + tip.offsetHeight < innerHeight ? rect.bottom : rect.top - tip.offsetHeight;
@@ -42,7 +42,9 @@ async function group(game: Game) {
     anchor.onfocus = show;
     anchor.onblur = hide;
     anchor.onmouseenter = show;
-    anchor.onmouseleave = hide;
+    anchor.onmouseleave = () => {
+      if (!anchor.matches(':focus-visible')) hide();
+    };
     box.append(anchor);
     return anchor;
   }
@@ -50,10 +52,47 @@ async function group(game: Game) {
   key.append(meter);
   const links = (module?.tiles ?? []).map(tile => link(tile.id, `${game.title}: ${tile.label}`, tile.params));
   box.append(tip);
-  return { box, key, links };
+  return { box, key, links, slug: game.slug };
 }
 
 type Group = Awaited<ReturnType<typeof group>>;
+
+function navigate(event: KeyboardEvent) {
+  const current = event.target;
+  if (!(current instanceof HTMLAnchorElement) || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'Escape') {
+    current.closest('.group')?.querySelector('.visible')?.classList.remove('visible');
+    return;
+  }
+  const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+  if (!keys.includes(event.key)) return;
+  event.preventDefault();
+  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile');
+  if (event.key === 'Home' || event.key === 'End') {
+    tiles[event.key === 'Home' ? 0 : tiles.length - 1].focus();
+    return;
+  }
+  const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+  const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+  const from = current.getBoundingClientRect();
+  let next: HTMLAnchorElement | undefined;
+  let best = Infinity;
+  for (const tile of tiles) {
+    const to = tile.getBoundingClientRect();
+    const dx = forward ? to.left - from.right : from.left - to.right;
+    const dy = forward ? to.top - from.bottom : from.top - to.bottom;
+    const distance = horizontal ? dx : dy;
+    if (distance < 0) continue;
+    const offset = horizontal
+      ? Math.abs(from.top + from.height / 2 - to.top - to.height / 2)
+      : Math.abs(from.left + from.width / 2 - to.left - to.width / 2);
+    if (distance + offset < best) {
+      best = distance + offset;
+      next = tile;
+    }
+  }
+  next?.focus();
+}
 
 function arrange(wall: HTMLElement, groups: Group[]) {
   const pairs = Math.ceil(groups.length / 2);
@@ -112,8 +151,26 @@ export async function showWall(root: HTMLElement) {
   } else {
     const groups = await Promise.all(published.map(group));
     const wall = element('div', 'wall');
+    wall.onkeydown = navigate;
     wall.append(...groups.map(group => group.box), hub);
     root.append(wall);
+    const footer = element('footer');
+    const help = element('button', '', 'Keyboard help');
+    help.onclick = () => notice('Keyboard help',
+      'Use the arrow keys or Tab to move between tiles. Press Enter to open one. Home and End jump to the first and last tiles.');
+    footer.append(help);
+    root.append(footer);
+    const updateRecent = () => {
+      const recent = lastGame();
+      for (const { key, slug } of groups) {
+        key.classList.toggle('recent', slug === recent);
+        if (slug === recent) key.setAttribute('aria-description', 'Last played');
+        else key.removeAttribute('aria-description');
+      }
+    };
+    updateRecent();
+    window.addEventListener('pageshow', updateRecent);
+    window.addEventListener('storage', updateRecent);
     const layout = () => arrange(wall, groups);
     layout();
     window.addEventListener('resize', layout);

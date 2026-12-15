@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { slugs } from './tools/catalog.ts';
+import { missingPage } from './portal/missing.ts';
 
 export default defineConfig(({ mode }) => ({
   base: mode === 'staging' ? '/' : '/flash-arcade/',
@@ -7,9 +10,23 @@ export default defineConfig(({ mode }) => ({
   plugins: [{
     name: 'static-game-pages',
     enforce: 'post',
+    configurePreviewServer(server) {
+      const base = server.config.base;
+      const out = server.config.build.outDir;
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0];
+        if (!req.headers.accept?.includes('text/html') || !path?.startsWith(base)) return next();
+        const route = path.slice(base.length).replace(/(^|\/)index\.html$/, '').replace(/\/$/, '');
+        if (!route || route === '404.html') return next();
+        if (/^games\/[a-z0-9-]+$/.test(route) && existsSync(join(out, route, 'index.html'))) return next();
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(missingPage(base));
+      });
+    },
     generateBundle(_, bundle) {
       const index = bundle['index.html'];
       if (index?.type !== 'asset') this.error('Missing portal entry point');
+      this.emitFile({ type: 'asset', fileName: '404.html', source: missingPage(mode === 'staging' ? '/' : '/flash-arcade/') });
       const pages = slugs();
       if (mode === 'e2e') pages.push('test-grid', 'test-rally');
       for (const slug of pages) {
