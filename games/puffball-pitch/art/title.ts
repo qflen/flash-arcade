@@ -7,8 +7,8 @@ import { captain } from './captains';
 // captains in their kick-off poses either side, and a wonky hand-lettered strap.
 export function title() {
   at(322, 92, 1, () => {
-    at(-186, 44, 0.4, () => captain(0, 0, 40, 1, 'kick', -0.1, 0), 0, 1);
-    at(180, 40, 0.39, () => captain(1, 0, 40, 1, 'win', 0.09, 1), 0, 1);
+    at(-214, 30, 0.52, () => captain(0, 0, 40, 1, 'kick', -0.1, 0), 0, 1);
+    at(208, 24, 0.5, () => captain(1, 0, 40, 1, 'win', 0.09, 1), 0, 1);
     word('PUFFBALL', 0, -18, 46, 396, 'gold', null, 0, 0.17, 8);
     word('PITCH', -8, 26, 32, 208, 'ice', null, 0, 0.18, 10);
     at(170, 32, 0.44, () => puffball(0, 0, 26, 0.4));
