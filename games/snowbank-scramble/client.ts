@@ -3,9 +3,8 @@ import { connect, type Session, type Status } from '../../net/client/index';
 import sim, { DIG, DOWN, LEFT, READY, RIGHT, SELECT, UP, rank, start, type State } from './sim/index';
 import { plots } from './sim/plots';
 import { Screens, type Action, type Mode, type Screen, type Target } from './screens';
-import { C, I, L, STAGE_H, STAGE_W, U, layer, paint, r, setQuality, type Quality } from './art/pen';
-import { word } from './art/letters';
-import { Board } from './board';
+import { I, STAGE_H, STAGE_W, layer, paint, setQuality, type Quality } from './art/pen';
+import { Board, banner } from './board';
 import { Sound } from './sound';
 
 const keys: Record<string, number> = {
@@ -113,6 +112,7 @@ export const mount: Mount = (canvas, game, launch) => {
     show('results');
   }
   function begin(s: State) {
+    sound.setWorld(plots[s.level].world);
     state = s;
     played = s.level;
     walls = 0;
@@ -311,8 +311,8 @@ export const mount: Mount = (canvas, game, launch) => {
   });
   window.addEventListener('pagehide', () => { close(); show('title'); });
 
-  function teach(s: State) {
-    if (coach > 2 || mode !== 'solo' || s.level !== 0) return;
+  function teach(s: State): string[] | null {
+    if (coach > 2 || mode !== 'solo' || s.level !== 0) return null;
     let snow = 0;
     for (const v of s.ground) if (v & 1) snow++;
     if (coach === 0 && s.left < plots[0].waves[0].length) coach = 1;
@@ -323,10 +323,8 @@ export const mount: Mount = (canvas, game, launch) => {
     const lines = [['WALK ONTO A BULB TO DIG IT UP', ''],
       ['FACE OPEN GROUND, PRESS SPACE', 'TO RAISE A BANK IN A LINE'],
       ['PRESS SPACE AGAIN', 'TO SMASH THE WHOLE ROW']][Math.min(coach, 2)];
-    if (coach > 2) return;
-    r(74, 322, 302, 24, I); r(74, 322, 302, 1, U);
-    word(lines[0], 225, 327, 1, C, 0, 1);
-    if (lines[1]) word(lines[1], 225, 337, 1, L, 0, 1);
+    if (coach > 2) return null;
+    return lines;
   }
   function advance(now: number) {
     if (mode === 'online' && status.phase === 'playing') {
@@ -396,8 +394,9 @@ export const mount: Mount = (canvas, game, launch) => {
     if (alive || dirty) {
       paint(buffer.getContext('2d')!, () => {
         if (state && board && (moving || screen === 'pause' || screen === 'results')) {
-          board.draw(state, now, sound, status.seat ?? 0, mode === 'two', mode === 'practice');
-          if (screen === 'play') teach(state);
+          const coachLines = screen === 'play' ? teach(state) : null;
+          board.draw(state, now, sound, status.seat ?? 0, mode === 'two', mode === 'practice', !!coachLines);
+          if (coachLines) banner(coachLines, 318);
         }
         const fresh = dirty || screen === 'pause' || !moving;
         if (fresh) {

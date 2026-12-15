@@ -245,9 +245,9 @@ export class Screens {
         const blurb = worlds[plots[spot].world].blurb.toUpperCase();
         text(blurb, 14, 356, 1, open ? J : U, 0, 1);
         if (!open) {
-          lock(452, 352);
-          text('CLEAR THE PLOT BEFORE', 468, 350, 1, U, 0, 1);
-          text('TO OPEN THIS ONE.', 468, 360, 1, U, 0, 1);
+          lock(392, 356);
+          text('CLEAR THE PLOT', 410, 346, 1, '#c39a9f', 0, 1);
+          text('BEFORE THIS ONE.', 410, 356, 1, '#8d6b74', 0, 1);
         } else {
           text(`PAR ${time(plots[spot].par)}`, 494, 334, 1, C, 1, 1);
           const stars = v.best[spot];

@@ -1,4 +1,4 @@
-import { A, C, F, H, I, L, M, O, P, S, U, W, Y, box, d, e, fx, g, gleam, layer, line, r, ring } from './art/pen';
+import { A, C, F, H, I, K, L, M, O, P, S, U, W, Y, box, d, e, fx, g, gleam, layer, line, r, ring } from './art/pen';
 import { measure, text, word } from './art/letters';
 import { allotment, dibble, drift, find, X, Ypos } from './art/plot';
 import { BAR_BOTTOM, flurry, frame } from './art/frame';
@@ -6,6 +6,18 @@ import { crab, grub, walker } from './art/sprites';
 import { DOWN, FIND, LEFT, RIGHT, SNOW, UP, type Actor, type State } from './sim/index';
 import { plots } from './sim/plots';
 import type { Sound } from './sound';
+
+/** A one- or two-line notice on the field: ink box, one light rule, one 1 px shadow. */
+export function banner(lines: string[], y: number, colour = C) {
+  const rows = lines.filter(Boolean).slice(0, 2);
+  if (!rows.length) return;
+  const w = Math.max(...rows.map(row => measure(row))) + 18;
+  const x = Math.round(275 - w / 2), h = rows.length === 1 ? 13 : 24;
+  r(x + 2, y + h, w, 1, K);
+  r(x, y, w, h, I);
+  r(x, y, w, 1, U);
+  rows.forEach((row, i) => word(row, 275, y + 3 + i * 10, 1, i ? L : colour, 0, 1));
+}
 
 export const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 export const plotNumber = (level: number) => String(level + 1).padStart(2, '0');
@@ -146,7 +158,7 @@ export class Board {
     pos.y += (y - pos.y) * amount;
     return { x: Math.round(pos.x), y: Math.round(pos.y), moving: len > 1 };
   }
-  draw(s: State, now: number, sound: Sound, seat: number, two: boolean, practice: boolean) {
+  draw(s: State, now: number, sound: Sound, seat: number, two: boolean, practice: boolean, coached = false) {
     const dt = Math.max(1, Math.min(now - this.last, 60));
     this.last = now;
     this.update(s, now, sound);
@@ -192,14 +204,10 @@ export class Board {
       this.barKey = key;
     }
     g.drawImage(this.bar, 0, 0);
+    if (coached) return;
     const hint = this.waveStart && now - this.waveStart < 1500 ? 'DIG UP THE ACORNS!'
       : s.tick < 30 ? `${two ? 'FACE AND PRESS' : seat ? 'PRESS ENTER' : 'PRESS SPACE'} - SNOW`
       : practice && s.tick % 40 < 20 ? 'SEARCHING FOR A PARTNER...' : '';
-    if (hint) {
-      const width = measure(hint);
-      r(275 - width / 2 - 7, 336, width + 14, 13, I);
-      r(275 - width / 2 - 7, 336, width + 14, 1, U);
-      word(hint, 275, 339, 1, C, 0, 1);
-    }
+    if (hint) banner([hint], 336);
   }
 }

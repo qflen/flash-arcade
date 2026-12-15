@@ -1,19 +1,39 @@
 const saveKey = 'snowbank-mute';
 const musicKey = 'snowbank-music';
 
-const lead = [72, 76, 79, 76, 74, 72, 67, 72, 74, 79, 81, 79, 76, 74, 72, 67];
-const bass = [48, 48, 43, 43, 45, 45, 41, 48];
+// One two-voice loop per world: the beds, the glass, the wind.
+const tracks = [
+  {
+    lead: [72, 76, 79, 76, 74, 72, 67, 72, 74, 79, 81, 79, 76, 74, 72, 67],
+    bass: [48, 48, 43, 43, 45, 45, 41, 48], beat: 190, shape: 'square' as OscillatorType, level: 0.05,
+  },
+  {
+    lead: [79, 83, 84, 83, 79, 76, 72, 76, 79, 84, 86, 84, 83, 79, 76, 72],
+    bass: [52, 52, 55, 55, 48, 48, 50, 52], beat: 176, shape: 'triangle' as OscillatorType, level: 0.075,
+  },
+  {
+    lead: [67, 70, 72, 70, 67, 65, 63, 65, 67, 72, 75, 72, 70, 67, 63, 60],
+    bass: [43, 43, 41, 41, 39, 39, 40, 43], beat: 214, shape: 'square' as OscillatorType, level: 0.05,
+  },
+];
+let track = 0;
 
 export class Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private musicGain?: GainNode;
   private beat = 0;
-  private timer?: ReturnType<typeof setInterval>;
+  private timer?: ReturnType<typeof setTimeout>;
   muted = localStorage.getItem(saveKey) === '1';
   musicOn = localStorage.getItem(musicKey) !== '0';
 
   /** Build the audio graph: real work the preloader can honestly report. */
+  /** Follow the plot into its world: same loop family, different tune and tempo. */
+  setWorld(world: number) {
+    if (world === track) return;
+    track = world % tracks.length;
+    this.beat = 0;
+  }
   prepare() {
     if (this.ctx || !window.AudioContext) return;
     this.ctx = new AudioContext();
@@ -65,18 +85,21 @@ export class Sound {
   }
   private loop() {
     if (this.timer || !this.ctx) return;
-    this.timer = setInterval(() => {
+    const tick = () => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const song = tracks[track];
       const n = this.beat++;
-      const note = lead[n % lead.length];
+      const note = song.lead[n % song.lead.length];
       const hz = 440 * 2 ** ((note - 69) / 12);
-      this.note(hz, hz, 0.16, 0, 'square', this.musicGain, 0.05);
+      this.note(hz, hz, 0.16, 0, song.shape, this.musicGain, song.level);
       if (n % 4 === 0) {
-        const low = 440 * 2 ** ((bass[(n / 4) % bass.length] - 69) / 12);
+        const low = 440 * 2 ** ((song.bass[(n / 4) % song.bass.length] - 69) / 12);
         this.note(low, low, 0.36, 0, 'triangle', this.musicGain, 0.09);
       }
-      if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, 'square', this.musicGain, 0.03);
-    }, 190);
+      if (n % 8 === 6) this.note(hz * 2, hz * 2, 0.1, 0.08, song.shape, this.musicGain, 0.03);
+      this.timer = setTimeout(tick, tracks[track].beat);
+    };
+    tick();
   }
   click() { this.note(440, 660, 0.09); }
   deny() { this.note(180, 120, 0.16, 0, 'square'); }
