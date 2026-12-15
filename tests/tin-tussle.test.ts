@@ -417,3 +417,21 @@ test('the routing graph matches the walls after a plan edits the board', () => {
     }
   }
 });
+
+test('every open boundary is a link and every link is open', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const board = maze(seed * 7919);
+    const wall = new Set<string>();
+    for (const [x, y, u, v] of board.walls) wall.add(x === u ? `v${x}.${Math.min(y, v)}` : `h${Math.min(x, u)}.${y}`);
+    for (let at = 0; at < cols * rows; at++) {
+      const x = at % cols, y = Math.floor(at / cols);
+      for (const [to, key] of [
+        [x < cols - 1 ? at + 1 : -1, `v${x + 1}.${y}`],
+        [at + cols < cols * rows ? at + cols : -1, `h${x}.${y + 1}`],
+      ] as [number, string][]) {
+        if (to < 0) continue;
+        assert.equal(board.links[at].includes(to), !wall.has(key), `seed ${seed}: ${at}->${to} disagrees with its wall`);
+      }
+    }
+  }
+});

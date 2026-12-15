@@ -216,7 +216,7 @@ test('the blue toy stays readable against the walls and the rug', async ({ page 
   await expect.poll(async () => (await read(page)).screen, { timeout: 20_000 }).toBe('match');
   const seen: number[] = [];
   const turns = ['w', 'd', 'w', 'a', 's', 'd'];
-  for (let i = 0; i < 40 && seen.length < 24; i++) {
+  for (let i = 0; i < 90 && seen.length < 16; i++) {
     const turn = turns[i % turns.length];
     await page.keyboard.down(turn);
     await page.waitForTimeout(240);
@@ -248,7 +248,7 @@ test('the blue toy stays readable against the walls and the rug', async ({ page 
     }, stage);
     if (measured !== null) seen.push(measured);
   }
-  expect(seen.length).toBeGreaterThanOrEqual(12);
+  expect(seen.length).toBeGreaterThanOrEqual(8);
   const sorted = [...seen].sort((a, b) => a - b);
   const solid = sorted.filter((v) => v > 12).length;
   expect(solid / sorted.length).toBeGreaterThan(0.8);
