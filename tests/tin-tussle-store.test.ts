@@ -29,3 +29,13 @@ test('paints unlock on the record they name', () => {
   assert.equal(owned({ ...fresh(), rounds: 10 }, plum), true);
   assert.equal(owned({ ...fresh(), rounds: 9 }, plum), false);
 });
+
+test('two different matches that share a number both count', () => {
+  let profile = fresh();
+  profile = tally(profile, 'online:weur.3:3', true, 3);
+  profile = tally(profile, 'online:weur.4:1', true, 3);
+  assert.deepEqual([profile.wins, profile.played], [2, 2]);
+  const replay = tally(profile, 'online:weur.3:3', true, 3);
+  assert.equal(replay, profile);
+  assert.equal(replay.wins, 2);
+});

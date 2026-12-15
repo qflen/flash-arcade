@@ -86,7 +86,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
           const previous = timeline?.number;
           timeline = new Timeline(sim, packet, send, performance.now());
           if (previous !== timeline.number) bits = 0;
-          if (phase !== 'playing' || previous !== timeline.number) status({ phase: 'playing', match: timeline.number });
+          if (phase !== 'playing' || previous !== timeline.number) status({ phase: 'playing', match: ticket });
           break;
         }
         case Op.Paused:
@@ -112,7 +112,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
           status({
             phase: 'finished', result, forfeitedBy: loser < 2 ? loser as Seat : undefined,
             voted: !!(votes & (1 << seat)), opponentVoted: !!(votes & (1 << (1 - seat))),
-            match: timeline!.number,
+            match: ticket,
           });
           break;
         }

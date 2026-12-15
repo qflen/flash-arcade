@@ -55,7 +55,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let profile: Profile = load();
   /** Only an official finish counts, once per match, keyed by the server's match number. */
   const record = (won: boolean, rounds: number) => {
-    const id = `${mode}:${status.match ?? bouts}:${rounds}`;
+    const id = `${mode}:${status.match ?? `solo-${bouts}`}:${rounds}`;
     const next = tally(profile, id, won, rounds);
     if (next === profile) return;
     profile = next;

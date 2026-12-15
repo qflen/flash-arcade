@@ -1,7 +1,7 @@
 import { at, c, cream, deep, dot, ink, line, paper, path, red, rect, rnd, screen, star, v, wear } from './art/pen';
 import { letters, lettersWidth } from './art/letters';
 import { backdrop, badge, cloud, crown, dial, drum, lidBox, logo, pressed, reels, sticker, toggle } from './art/lid';
-import { PAINTS, tankTop, tinToy } from './art/toy';
+import { PAINTS, tankTop, tinToy, toyBounds } from './art/toy';
 import { pickup } from './art/field';
 import { owned, shelf, type Profile } from './store';
 
@@ -357,7 +357,11 @@ export class Menus {
       const mine = row.skin === record.skin;
       const have = owned(record, row);
       rect(x - 62, 200, 124, 130, mine ? '#e8d7ac' : have ? '#efe3c2' : '#e2dbc6', 3, mine ? '#8f3325' : '#c2b48d', mine ? 2 : 1.2);
-      at(x - 44, 226, 0.265, 0, () => tinToy(have ? PAINTS[row.skin] : PAINTS.tin, row.skin === 'shark' || row.skin === 'moss'));
+      const paint = have ? PAINTS[row.skin] : PAINTS.tin;
+      const flip = row.skin === 'shark' || row.skin === 'moss';
+      const box = toyBounds(paint, flip);
+      const fit = Math.min((124 - 24) / box.w, (130 - 24) / box.h);
+      at(x - (box.x + box.w / 2) * fit, 265 - (box.y + box.h / 2) * fit, fit, 0, () => tinToy(paint, flip));
       if (!have) {
         c.save();
         c.globalAlpha = 0.5;
