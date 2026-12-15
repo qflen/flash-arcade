@@ -786,6 +786,44 @@ export function workshop(c: CanvasRenderingContext2D) {
     for (let i = 0; i < 11; i++) leaf(r(26) - 13, 3, 0.08 + r(0.21), r(3) - 1.5, ['#274c28', '#67832f', '#c0b657'], '#1c211f');
     end();
   }
+  function catwalk(x: number, y: number, w: number, active: boolean) {
+    at(x, y);
+    if (active) {
+      B(0, 0, w, 16, V(0, 16, ['#fff2b6', '#ffcb55', '#976223']), ink, 2);
+      for (let u = 8; u < w - 18; u += 20) poly([u, 2, u + 9, 2, u + 20, 15, u + 11, 15], '#302835');
+      L([5, 1, w - 5, 1], cream, 2);
+      L([2, 16, w - 2, 16], ink, 3);
+    } else {
+      for (let u = 16; u < w - 8; u += 10) dot(u, 1, 1.7, '#d4a35699');
+    }
+    for (const u of [6, w - 6]) {
+      B(u - 6, 0, 12, 19, V(0, 19, steel), ink, 2, 2);
+      lampEye(u, 8, active ? 3 : 0, 0.43);
+    }
+    end();
+  }
+  function spring(x: number, y: number, active: boolean) {
+    at(x, y);
+    if (active) glow(0, -12, 53, '#e2f448', 0.53);
+    B(-35, 0, 70, 15, V(0, 15, copper), ink, 2.5, 3);
+    for (const side of [-1, 1]) {
+      at(0, 0, side, 0, 1);
+      leaf(4, 2, 0.63, active ? 1.23 : 1.6, active ? ['#3c782e', '#9dcd29', '#eeff9c'] : ['#304524','#586134','#906b42']);
+      leaf(19, 2, 0.43, 1.99);
+      screw(29, 8, 0.67);
+      end();
+    }
+    E(0, -1, active ? 24 : 13, active ? 7 : 5, active ? '#eaca2f' : '#63532b', ink, 2);
+    if (active) {
+      for (let j = 0; j < 2; j++) {
+        at(0, -12 - j * 10);
+        poly([-11, 2, 0, -7, 11, 2, 11, 7, 0, -1, -11, 7], j ? '#fff4ad' : '#e3ef55', ink, 1.5);
+        end();
+      }
+    }
+    lampEye(0, 8, active ? 1 : 0, 0.55);
+    end();
+  }
   function bridge(x: number, y: number, w: number, h = 31, kind = 'brick') {
     at(x, y);
     B(-1, 0, w + 2, h + 3, '#050b13b0', ink, 2);
@@ -1193,6 +1231,13 @@ export function workshop(c: CanvasRenderingContext2D) {
     steel,
     brass,
     toggle,
+    catwalk,
+    spring,
+    coil,
+    pot,
+    fungus,
+    X,
+    vine,
   };
 }
 export type Art = ReturnType<typeof workshop>;

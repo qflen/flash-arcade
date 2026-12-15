@@ -79,6 +79,10 @@ function hoist(s: State, def: Level) {
   if (!def.lift) return;
   const [, base, top, bit] = def.lift;
   const active = (s.power & bit) === bit;
+  if (!active) {
+    s.returning = 0;
+    s.dwell = 0;
+  }
   if (def.shuttle && active && s.dwell) {
     s.dwell--;
     return;
