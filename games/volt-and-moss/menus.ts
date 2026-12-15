@@ -206,13 +206,12 @@ export function invite(a: Art, link: string, copied: boolean) {
 export function ranks(a: Art, state: State, y: number, age = 900) {
   const value = score(state);
   const grade = marks(state.level, value);
-  a.B(334, y - 21, 292, 42, '#17171c', a.ink, 2, 4);
-  a.segment(clock(value.time), 390, y, 20);
-  a.gem(489, y, true, 0.67, false);
-  a.gem(505, y, false, 0.67, false);
-  a.type(`${value.gems} / ${grade.total}`, 549, y, 18);
-  rivet(a, 452, y, grade.time, (age - 260) / 220);
-  rivet(a, 601, y, grade.gems, (age - 520) / 220);
+  a.B(322, y - 21, 316, 42, '#17171c', a.ink, 2, 4);
+  a.segment(clock(value.time), 376, y, 20);
+  a.gem(432, y, true, 0.86, false);
+  a.type(`${value.gems} / ${grade.total}`, 466, y, 16);
+  rivet(a, 540, y, grade.time, (age - 260) / 220);
+  rivet(a, 604, y, grade.gems, (age - 520) / 220);
 }
 
 function rivet(a: Art, x: number, y: number, letter: string, progress: number) {

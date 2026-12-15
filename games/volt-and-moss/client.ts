@@ -431,7 +431,6 @@ export const mount: Mount = (canvas, game, launch) => {
     a.stamp('BENT PIN', 480, 322, 40, '#ffe6a6', 0, 1);
     a.stamp('AND BUD', 480, 372, 22, '#bbde57', 0, 0.8);
     a.type('presents', 480, 424, 17, '#94a09a', 400, 'Arial, sans-serif');
-    chrome.push({ label: 'Skip', x: STAGE_W / 2, y: STAGE_H / 2, w: STAGE_W, h: STAGE_H, run: () => show('title') });
   }
   function restart() {
     if (mode === 'online') vote(world.votes[active] === retry ? cancel : retry);
@@ -635,7 +634,7 @@ export const mount: Mount = (canvas, game, launch) => {
       booted = true;
       readyAt = now;
     } else if (now - readyAt > 420) {
-      if (launch.mode === 'title') show('splash');
+      if (launch.mode === 'title' && requested < 0) show('splash');
       else begin();
     }
   }
@@ -662,6 +661,7 @@ export const mount: Mount = (canvas, game, launch) => {
       sctx.setTransform(K, 0, 0, K, 0, TOP);
       sctx.drawImage(menu, 0, 0);
       sctx.setTransform(1, 0, 0, 1, 0, 0);
+      chrome.push({ label: 'Skip', x: STAGE_W / 2, y: STAGE_H / 2, w: STAGE_W, h: STAGE_H, run: () => show('title') });
       return;
     }
     bands();

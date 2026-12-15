@@ -2,7 +2,13 @@ export type Quality = 'low' | 'medium' | 'high';
 
 const store = 'volt-and-moss:view';
 
+let shared: ReturnType<typeof create> | undefined;
+
 export function view() {
+  return shared ??= create();
+}
+
+function create() {
   let quality: Quality = 'high';
   try {
     const saved = localStorage.getItem(store);
