@@ -275,7 +275,11 @@ export async function showWall(root: HTMLElement) {
     if (active) {
       const reachable = entries.some((entry) => entry.node === active && entry.node.tabIndex >= 0);
       const target = reachable ? active : entries.find((entry) => entry.node.tabIndex >= 0)?.node;
-      if (target) target.focus({ preventScroll: true });
+      if (target) {
+        target.focus({ preventScroll: true });
+        /* A pointer-focused icon comes back without its label; only keyboard focus keeps the tip. */
+        if (!target.matches(':focus-visible')) tip.classList.remove('visible');
+      }
     }
   };
   root.append(wall, tip, footer);
