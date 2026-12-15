@@ -17,27 +17,33 @@ test('the cached presence feed and hibernated socket work from the Pages origin'
     const socket = new WebSocket(`ws://127.0.0.1:8787/presence?id=${id}&game=test-grid`);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => socket.send('ping');
-    const packets = await new Promise<number[][]>((resolve, reject) => {
-      const updates: number[][] = [];
+    // Frames are collected raw and decoded in the test process; the page just
+    // watches until one arrives, so the assertion never depends on a broadcast
+    // that only fires when the whole site total happens to change.
+    const collected = await new Promise<{ pong: boolean; frames: number[][] }>(resolve => {
+      const frames: number[][] = [];
       let pong = false;
-      const timer = setTimeout(() => reject(new Error('Missing presence frame')), 15000);
-      socket.onerror = () => reject(new Error('Presence connection failed'));
+      const finish = () => {
+        clearTimeout(timer);
+        resolve({ pong, frames });
+      };
+      const timer = setTimeout(finish, 5000);
+      socket.onerror = finish;
       socket.onmessage = ({ data }) => {
         if (data === 'pong') pong = true;
-        else updates.push(Array.from(new Uint8Array(data)));
-        if (pong && updates.length) {
-          clearTimeout(timer);
-          resolve(updates);
-        }
+        else frames.push(Array.from(new Uint8Array(data as ArrayBuffer)));
+        if (pong && frames.length) finish();
       };
     });
     socket.close();
-    return { cache, packets };
+    return { cache, ...collected };
   });
   expect(data.cache).toContain('max-age=10');
-  const counts = decodePresence(Uint8Array.from(data.packets.at(-1)!));
-  expect(counts.games['test-grid']).toBeGreaterThan(0);
-  expect(counts.total).toBeGreaterThanOrEqual(counts.games['test-grid']);
+  expect(data.pong).toBe(true);
+  const packets = data.frames.map(bytes => decodePresence(Uint8Array.from(bytes)));
+  const own = packets.find(packet => (packet.games['test-grid'] ?? 0) > 0);
+  expect(own, JSON.stringify(packets)).toBeTruthy();
+  expect(own!.total).toBeGreaterThanOrEqual(own!.games['test-grid']);
 });
 
 test('an unreturned disconnect pauses play for the 15 second grace window', async ({ page }) => {

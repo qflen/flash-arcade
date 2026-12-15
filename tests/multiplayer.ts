@@ -59,6 +59,52 @@ async function impair(page: Page, pair: { ended: boolean }) {
   return { stats, disconnect: () => disconnect() };
 }
 
+
+declare global {
+  interface Window {
+    __fps?: { at: number[]; running: boolean };
+  }
+}
+
+const fpsWindow = 3000;
+const worstSlice = 250;
+
+// Frame cadence is sampled by the page itself: one call installs the collector and
+// one reads it back, so a slow evaluate cannot stretch or shorten the window.
+function startFrames(page: Page) {
+  return page.evaluate(() => {
+    const probe = { at: [] as number[], running: true };
+    window.__fps = probe;
+    const step = (now: number) => {
+      if (!probe.running) return;
+      probe.at.push(now);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+async function readFrames(page: Page) {
+  const sample = await page.evaluate(() => {
+    const probe = window.__fps;
+    if (probe) probe.running = false;
+    return probe?.at ?? [];
+  });
+  const span = sample.length > 1 ? sample.at(-1)! - sample[0] : 0;
+  let worst = Infinity;
+  for (let i = 0; i < sample.length; i++) {
+    let j = i;
+    while (j + 1 < sample.length && sample[j + 1] - sample[i] <= worstSlice) j++;
+    if (j > i && sample[j] - sample[i] > 0) worst = Math.min(worst, (j - i) * 1000 / (sample[j] - sample[i]));
+  }
+  return {
+    frames: sample.length,
+    span,
+    fps: span > 0 ? (sample.length - 1) * 1000 / span : 0,
+    worstFps: Number.isFinite(worst) ? worst : null,
+  };
+}
+
 export function multiplayer({ slug, read, play, action, acceptInvite, finish, roundTimeout = 20_000 }: Driver) {
   async function status(page: Page, expected: Status, timeout = 5000) {
     await expect.poll(async () => (await read(page))?.status, { timeout }).toMatchObject({ ...expected });
@@ -105,13 +151,13 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
 
         if (mode === 'party') {
           const result = await play(p1, p2);
-          const start = await Promise.all(pages.map(read));
-          const then = performance.now();
-          await delay(2000);
-          const end = await Promise.all(pages.map(read));
-          const elapsed = performance.now() - then;
-          const fps = end.map(({ frames }, i) => (frames - start[i].frames) * 1000 / elapsed);
-          await info.attach('fps-4x', { body: JSON.stringify(fps), contentType: 'application/json' });
+          await Promise.all(pages.map(startFrames));
+          await delay(fpsWindow);
+          const sample = await Promise.all(pages.map(readFrames));
+          const fps = sample.map(s => Math.round(s.fps * 10) / 10);
+          const worst = sample.map(s => s.worstFps && Math.round(s.worstFps * 10) / 10);
+          console.log(`fps ${slug} ${JSON.stringify({ fps, worst250: worst, frames: sample.map(s => s.frames) })}`);
+          await info.attach('fps-4x', { body: JSON.stringify(sample), contentType: 'application/json' });
           expect(Math.min(...fps)).toBeGreaterThan(55);
           await info.attach('gameplay', { body: await p1.screenshot(), contentType: 'image/png' });
           await finish?.(p1, p2);

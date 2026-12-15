@@ -130,8 +130,10 @@ export class PresenceShard extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [id]);
     server.serializeAttachment({ game: query.get('game'), joined: Date.now() });
     const { storage } = this.ctx;
-    const last = storage.kv.get<Counts>('last');
-    if (last) server.send(encodePresence(last));
+    // Report this connection and answer with the merged totals, so a client never
+    // starts from a snapshot that predates it (a cached frame can be a whole
+    // interval old, and it is what the join would otherwise be judged by).
+    server.send(encodePresence(await hub(this.env).reportShard(this.ctx.id.toString(), this.tally())));
     if (await storage.getAlarm() === null) await storage.setAlarm(Date.now() + cadence(this.env));
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -148,7 +150,7 @@ export class PresenceShard extends DurableObject<Env> {
     ws.close(1011, 'Socket error');
   }
 
-  async alarm() {
+  private tally(): Counts {
     const local = emptyCounts();
     const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
@@ -162,12 +164,27 @@ export class PresenceShard extends DurableObject<Env> {
       local.total++;
       if (games.has(game)) local.games[game]++;
     }
+    return local;
+  }
+
+  async alarm() {
+    const local = this.tally();
+    const now = Date.now();
 
     const { storage } = this.ctx;
     if (local.total) await storage.setAlarm(now + cadence(this.env));
-    else storage.kv.delete('last');
     const counts = await hub(this.env).reportShard(this.ctx.id.toString(), local);
-    if (!local.total || sameCounts(storage.kv.get<Counts>('last'), counts)) return;
+    // This shard's sockets need a frame whenever this shard's own count changes.
+    // Comparing the merged site totals instead hides a join here whenever another
+    // shard lost a player in the same tick, which leaves the new socket without a
+    // snapshot until something else moves.
+    const previous = storage.kv.get<Counts>('local');
+    storage.kv.put('local', local);
+    if (!local.total) {
+      storage.kv.delete('last');
+      return;
+    }
+    if (sameCounts(previous, local)) return;
     storage.kv.put('last', counts);
     const frame = encodePresence(counts);
     for (const ws of this.ctx.getWebSockets()) {
