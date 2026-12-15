@@ -42,9 +42,10 @@ export const mount: Mount = (canvas, game, launch) => {
   let collected = 0;
   const held = new Set<string>();
   const taps = new Set<string>();
-  // Taps stay held until a frame has sampled them, so a slow frame cannot eat
-  // a jump the way a wall-clock window did.
-  const latched = new Map<string, number>();
+  // Taps stay held until a simulation tick has sampled them, so neither a slow
+  // frame nor a fast one can eat a jump: a render callback count is not the
+  // same thing as the 60 Hz clock the input is read on.
+  const latched = new Map<string, { tick: number; at: number }>();
   let pitch: Pitch;
   let mode: Mode = 'solo';
   let screen: Screen = 'splash';
@@ -373,7 +374,7 @@ export const mount: Mount = (canvas, game, launch) => {
           latched.delete(code);
         }
         if (mode === 'online') session?.input(mask(false));
-      } else if (taps.has(code)) latched.set(code, 1);
+      } else if (taps.has(code)) latched.set(code, { tick: state?.tick ?? 0, at: performance.now() });
       else release(code);
       return;
     }
@@ -579,9 +580,8 @@ export const mount: Mount = (canvas, game, launch) => {
         drawTargets(targets, highlighted, sound.muted, sound.music);
         dirty = false;
       });
-    for (const [code, wait] of latched) {
-      if (wait > 0) latched.set(code, wait - 1);
-      else {
+    for (const [code, tap] of latched) {
+      if ((state?.tick ?? 0) > tap.tick || performance.now() - tap.at > 250) {
         latched.delete(code);
         release(code);
       }

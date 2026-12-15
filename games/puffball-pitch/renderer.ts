@@ -35,6 +35,10 @@ export interface View {
   music?: boolean;
 }
 
+// Period sports games drew the heads over the pitch rather than at its scale,
+// so a captain reads as the subject at play size.
+const HEAD = 1.24;
+
 export class Pitch {
   private players = new Map<number, Record<string, HTMLCanvasElement>>();
   private tokens = [1, 2, 3].map((id) => layer(50, 50, () => boost(25, 25, id)));
@@ -158,7 +162,7 @@ export class Pitch {
         at(
           px,
           py - bounce,
-          1,
+          HEAD,
           () => c.drawImage(poses[pose], -80, -103),
           p.kick ? (i ? 1 : -1) * 0.14 : running ? (p.vx / UNIT) * 0.014 : Math.sin(tick / 16 + i) * 0.026,
         );
@@ -181,7 +185,7 @@ export class Pitch {
           );
         }
       }
-      at(x, y, 1, () => c.drawImage(this.ball, -28, -28, 56, 56), x / 23 + y / 77);
+      at(x, y, HEAD * 0.86, () => c.drawImage(this.ball, -28, -28, 56, 56), x / 23 + y / 77);
     });
     c.imageSmoothingEnabled = true;
     const a = players[0].score,

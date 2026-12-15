@@ -1,5 +1,5 @@
 import { at, box, c, dot, G, ink, layer, path, rand, resetSeed, text, FW, FH } from './pen';
-import { garden, goal, grass, cloud } from './stadium';
+import { garden, goal, grass, cloud, vignette } from './stadium';
 
 const fields: HTMLCanvasElement[] = [];
 
@@ -26,26 +26,31 @@ export function drawGround(arena: number) {
   if (arena === 1) grass('#5f9a6d', '#4b8258');
   else if (arena === 2) grass('#9a9a3c', '#7c8330');
   else grass();
+  vignette(0, 396);
   goal(0);
   goal(1);
 }
 
-// Flat terraces in whatever tone the ground wears.
+// Flat terraces in whatever tone the ground wears. The stand band is tall: the
+// picture is mostly crowd from the roof line down to the ad boards.
 function terraces(tint: string) {
   const shirts = ['#c4564a', '#4d7f8f', '#d9a03f', '#7c6a9a', '#6d9a55', '#b96a85', '#3d5f7c', '#c9c0a0'];
   for (let t = 0; t < 3; t++) {
-    const y = 282 + t * 25.4;
-    box(0, y, FW, 25.4, tint);
+    const y = 110 + t * 82,
+      band = 82,
+      rows = 5;
+    box(0, y, FW, band, tint);
     box(0, y, FW, 2, ink + '55');
-    for (let row = 0; row < 3; row++)
-      for (let x = (t + row) % 2 ? 4 : 9; x < FW; x += 9) {
+    for (let row = 0; row < rows; row++)
+      for (let x = (t + row) % 2 ? 5 : 12; x < FW; x += 12) {
         const cx = x + rand(3),
-          cy = y + 8 + row * 5 + rand(3);
-        dot(cx, cy, 2.6, shirts[Math.floor(rand(shirts.length))]);
-        dot(cx, cy - 3.2, 2, rand() > 0.55 ? '#f0cfae' : '#e2b48f');
+          cy = y + 11 + row * ((band - 16) / rows) + rand(3);
+        const r = rand();
+        dot(cx, cy, 4.5, r > 0.45 ? shirts[Math.floor(rand(shirts.length))] : r > 0.2 ? '#c3ccd3' : '#d5dce1');
+        dot(cx, cy - 4.7, 3.3, r > 0.2 ? '#f0cfae' : '#e2e5e6');
       }
-    box(0, y + 18.4, FW, 7, '#39434d');
-    box(0, y + 18.4, FW, 1.6, '#8f9aa4');
+    box(0, y + band - 6, FW, 6, '#39434d');
+    box(0, y + band - 6, FW, 1.4, '#8f9aa4');
   }
 }
 
@@ -78,40 +83,37 @@ function glasshouse() {
     path(`M${x} 250 L${x + 40} -10 L${x + 118} -10 L${x + 74} 250Z`, '#cfe6ea44');
     box(x + 4, -10, 6, 262, '#5f7383');
   }
-  box(0, 236, FW, 14, '#5f7383');
-  box(0, 236, FW, 3, '#8fa4ae');
+  box(0, 96, FW, 14, '#5f7383');
+  box(0, 96, FW, 3, '#8fa4ae');
   for (let i = 0; i < 190; i++) {
     const x = rand(FW),
-      y = rand(300);
+      y = rand(108);
     path(`M${x} ${y} l-3 ${9 + rand(9)}`, null, '#ffffff70', 1.3);
   }
   for (const x of [120, 620]) {
-    path(`M${x} 60 l0 40`, null, '#3f4f5c', 2.4);
-    path(`M${x - 26} 100 Q${x} 88 ${x + 26} 100 L${x + 20} 124 Q${x} 136 ${x - 20} 124Z`, '#b5714c', ink, 2);
+    path(`M${x} 30 l0 34`, null, '#3f4f5c', 2.4);
+    path(`M${x - 24} 64 Q${x} 54 ${x + 24} 64 L${x + 18} 86 Q${x} 96 ${x - 18} 86Z`, '#b5714c', ink, 2);
     for (let i = 0; i < 5; i++)
-      dot(x - 18 + i * 9, 96 + rand(6), 5, ['#5f9a3d', '#7cb52c', '#3e7a3a'][i % 3]);
-    for (let i = 0; i < 3; i++) dot(x - 10 + i * 10, 110 + rand(5), 3.4, i === 1 ? '#ffce24' : '#ff7a3d');
+      dot(x - 16 + i * 8, 62 + rand(5), 4.6, ['#5f9a3d', '#7cb52c', '#3e7a3a'][i % 3]);
+    for (let i = 0; i < 3; i++) dot(x - 9 + i * 9, 74 + rand(4), 3.2, i === 1 ? '#ffce24' : '#ff7a3d');
   }
-  box(0, 250, FW, 108, '#8fa9b055');
+  box(0, 74, FW, 36, '#8fa9b055');
 }
 
 // Beanpole Common: amber evening, rows of bean poles, ribbons moving in gusts.
 function common() {
-  box(0, 0, FW, 358, G(0, 300, '#f2a24a', '#f8cd77', '#fbe6a8'));
-  cloud(180, 96, 0.7);
-  cloud(700, 70, 0.9);
-  box(0, 244, FW, 40, '#b08a58');
+  box(0, 0, FW, 150, G(0, 150, '#f2a24a', '#f8cd77', '#fbe6a8'));
+  cloud(180, 34, 0.52);
+  cloud(700, 26, 0.66);
   for (let x = -20; x < FW + 40; x += 34) {
-    at(x, 250 + rand(10), 0.94 + rand(0.4), () => {
-      path('M-2 96 L-2 -46 M-2 -46 L14 -70 M-2 -46 L-18 -70', null, '#8a6a44', 3);
-      path('M-16 40 Q0 34 16 40 M-16 70 Q0 64 16 70', null, '#9c7a4e', 2);
-      for (let i = 0; i < 4; i++) dot(-12 + rand(24), -8 + i * 16 + rand(8), 4.4, ['#6f9a3a', '#8ab63c'][i % 2]);
-      for (let i = 0; i < 3; i++) dot(-10 + rand(20), 20 + i * 18, 3.2, '#4e7d34');
+    at(x, 116 + rand(6), 0.5 + rand(0.9) * 0.4, () => {
+      path('M-2 0 L-2 -74 M-2 -74 L10 -92 M-2 -74 L-14 -92', null, '#8a6a44', 2.6);
+      for (let i = 0; i < 3; i++) dot(-10 + rand(20), -66 + i * 20 + rand(8), 3.8, ['#6f9a3a', '#8ab63c'][i % 2]);
     });
   }
-  box(0, 282, FW, 76, '#b98445');
+  box(0, 100, FW, 22, '#b08a58');
+  box(0, 100, FW, 3, '#c9a670');
 }
-
 
 const sheets: HTMLCanvasElement[] = [];
 

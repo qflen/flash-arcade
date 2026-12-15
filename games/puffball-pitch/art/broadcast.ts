@@ -110,12 +110,12 @@ export function keyRow(x: number, y: number, seat: number, two: boolean, label: 
         ['W', 'JUMP'],
         ['S', 'KICK'],
       ] as const);
-  text(label, x + 6, y - 4, 8.5, two ? (seat ? red[0] : mint[0]) : golden, 24, ink, 1.2, 0.07);
-  let dx = x + 18;
+  text(label, x + 4, y - 4, 8.2, two ? (seat ? red[0] : mint[0]) : golden, 20, ink, 1.2, 0.07);
+  let dx = x + 14;
   for (const [key, hint] of keys) {
-    const w = keycap(dx + 12, y, key, key.length > 1 ? 8 : 9);
-    text(hint, dx + 12 + w / 2 + 17, y - 3, 7.5, white, 32, blue, 1.2, 0.05);
-    dx += w + 38;
+    const w = keycap(dx + 11, y, key, key.length > 1 ? 8 : 9);
+    text(hint, dx + 11 + w / 2 + 15, y - 3, 7.2, white, 28, blue, 1.2, 0.05);
+    dx += w + 34;
   }
 }
 
@@ -124,7 +124,7 @@ export function footer(two: boolean, practice: boolean, seat: number, hint: stri
   box(0, 396, W, 1.5, '#9be08a');
   box(0, 397.5, W, 1, '#12301f');
   if (two || practice) keyRow(8, 406, practice ? seat : 0, two, two ? 'P1' : 'YOU');
-  if (two) keyRow(208, 406, 1, true, 'P2');
+  if (two) keyRow(214, 406, 1, true, 'P2');
   if (!two) text(hint, 176, 410, 10, white, 220, blue, 1.4, 0.04);
   sponsor(150, 432);
 }
