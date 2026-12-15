@@ -352,14 +352,14 @@ export class Screens {
       frame(300, 212, 480, 232);
       this.club.cup(records, skipper);
       if (records.leg === legs.length) {
-        add('newCup', 'NEW CUP', 200, 348, 160, 30, true);
-        add('trophies', 'TROPHIES', 300, 348, 150, 30);
-        add('home', 'MAIN MENU', 410, 348, 160, 30);
+        add('newCup', 'NEW CUP', 140, 348, 130, 30, true);
+        add('trophies', 'TROPHIES', 300, 348, 130, 30);
+        add('home', 'MAIN MENU', 460, 348, 140, 30);
       } else {
-        add('startLeg', records.leg ? 'CONTINUE' : 'PLAY CUP', 300, 314, 190, 30, true);
-        if (!records.leg) add('cycleLeft', `You: ${names[0]} >`, 138, 314, 148, 24);
-        else text(`You: ${captains[skipper].name}`, 138, 314, 12, white, 150, ink, 2);
-        add('home', 'MAIN MENU', 462, 314, 140, 24);
+        add('startLeg', records.leg ? 'CONTINUE' : 'PLAY CUP', 300, 314, 170, 30, true);
+        if (!records.leg) add('cycleLeft', `You: ${names[0]} >`, 132, 314, 120, 24);
+        else text(`You: ${captains[skipper].name}`, 132, 314, 12, white, 140, ink, 2);
+        add('home', 'MAIN MENU', 470, 314, 130, 24);
         text(
           panel.saved
             ? 'Win to advance. Retry any loss without losing your place.'
