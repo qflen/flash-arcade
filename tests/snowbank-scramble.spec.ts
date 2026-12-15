@@ -12,6 +12,7 @@ declare global {
       quality: string; width: number; height: number;
       view: { ox: number; oy: number; scale: number };
       canvas: { w: number; h: number };
+      beats: number;
     };
   }
 }
@@ -22,7 +23,21 @@ const stage = '.stage > canvas';
 const keys = [['KeyW', 'ArrowUp'], ['KeyD', 'ArrowRight'], ['KeyS', 'ArrowDown'], ['KeyA', 'ArrowLeft']];
 
 const read = (page: Page) => page.evaluate(() => window.snow);
-const screen = (page: Page, name: string) => page.waitForFunction(n => window.snow?.screen === n, name);
+const where = (page: Page) => page.evaluate(() => ({
+  screen: window.snow?.screen ?? null,
+  phase: window.snow?.status.phase ?? null,
+  left: window.snow?.state?.left ?? null,
+  trail: window.snow?.trail?.slice(-8) ?? [],
+}));
+
+const screen = (page: Page, name: string) => page
+  .waitForFunction(n => window.snow?.screen === n, name, { timeout: 30_000 })
+  .catch(async error => {
+    const seen = await Promise.all((cast.length ? cast : [page]).map(witness));
+    throw new Error(`${String(error.message).split('\n')[0]} ${JSON.stringify(seen)}`);
+  });
+
+const witness = (page: Page) => where(page).catch(error => ({ error: String(error) }));
 
 function snapped(state: State) {
   const s = structuredClone(state);
@@ -108,11 +123,19 @@ multiplayer({
   async play(p1, p2) {
     const pages = [p1, p2];
     cast = pages;
-    const chosen = await Promise.all(pages.map(async page => (await read(page)).screen));
-    for (const [i, page] of pages.entries()) {
-      if (chosen[i] === 'map') await page.keyboard.press('Enter');
-    }
-    await Promise.all(pages.map(page => screen(page, 'play')));
+    // The chooser can still be on the lobby when the round context arrives, and a
+    // press that lands before the map is listening is lost, so keep asking until
+    // both seats are past the map instead of pressing once on an early sample.
+    await Promise.all(pages.map(async page => {
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        const name = await page.evaluate(() => window.snow?.screen ?? null);
+        if (name === 'play') return;
+        if (name === 'map') await page.keyboard.press('Enter');
+        await page.waitForTimeout(120);
+      }
+      throw new Error(`never left the map ${JSON.stringify(await witness(page))}`);
+    }));
     await solve(pages, [0, 1], 460, 3);
     await Promise.all(pages.map(page =>
       page
@@ -195,6 +218,11 @@ test('quality, sound and music are remembered between visits', async ({ page }) 
   await expect.poll(async () => (await read(page)).quality).toBe('medium');
   await click(page, 'SOUND ON');
   await click(page, 'MUSIC ON');
+  const beat0 = (await read(page)).beats;
+  await page.waitForTimeout(600);
+  const beat1 = (await read(page)).beats;
+  // The music clock keeps scheduling while it is muted, so unmuting never needs a reload.
+  expect(beat1).toBeGreaterThan(beat0);
   const saved = await page.evaluate(() => ({ ...localStorage }));
   expect(saved['snowbank-quality']).toBe('medium');
   expect(saved['snowbank-mute']).toBe('1');

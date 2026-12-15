@@ -1,4 +1,4 @@
-import { A, B, C, D, F, H, I, L, O, SNOW, SNOW_DEEP, SNOW_HI, SNOW_LIT, U, W,
+import { A, B, C, D, F, H, I, L, O, SNOW, SNOW_BED, SNOW_DEEP, SNOW_HI, SNOW_LIT, U, W,
   FIELD_X, PITCH, at, d, e, line, r, ring, rng } from './pen';
 import { cloche, planter, barrow, beanPoles } from './sprites';
 import { cols, plots } from '../sim/plots';
@@ -10,19 +10,19 @@ export const Ypos = (i: number) => 42 + 16 + Math.floor(i / cols) * PITCH;
 
 /** Packed snow: three values, one trench and one broken soil furrow per cell. */
 export function allotment(level: number) {
-  r(FIELD_X, 42, cols * PITCH, 10 * PITCH, SNOW);
+  r(FIELD_X, 42, cols * PITCH, 10 * PITCH, SNOW_BED);
   for (let row = 0; row < 10; row++) {
     const y = 42 + row * PITCH;
     r(FIELD_X, y, cols * PITCH, 1, SNOW_HI);
     for (let i = 0; i < cols; i++) {
       const cx = X(i + row * cols);
-      // A packed block per cell: light top and left, shade under the foot, one furrow.
-      r(cx - 16, y, 32, 32, SNOW);
-      r(cx - 16, y, 32, 2, SNOW_HI);
-      r(cx - 16, y, 2, 32, SNOW_LIT);
-      r(cx - 16, y + 29, 32, 3, SNOW_DEEP);
-      r(cx + 14, y + 2, 2, 30, SNOW_LIT);
-      r(cx - 14, y + 5, 1, 24, SNOW_LIT);
+      // A packed slab per cell: one step below white, so finds, banks and powder carry the light.
+      r(cx - 15, y + 1, 30, 30, SNOW);
+      r(cx - 15, y + 1, 30, 2, SNOW_LIT);
+      r(cx - 15, y + 1, 2, 30, SNOW_LIT);
+      r(cx - 15, y + 28, 30, 3, SNOW_DEEP);
+      r(cx + 13, y + 3, 2, 28, SNOW_DEEP);
+      r(cx - 13, y + 5, 1, 23, SNOW_LIT);
       const w = 12 + rng(7);
       r(cx - w / 2, y + 11, w, 1, '#8d7b8a');
       r(cx - w / 2 + 1, y + 12, w - 2, 1, SNOW_HI);

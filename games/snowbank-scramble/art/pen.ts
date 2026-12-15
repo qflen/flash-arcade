@@ -35,10 +35,11 @@ export const S = '#ff765b'; // rosehip lit
 export const N = '#ffbb91'; // skin
 
 // Packed snow ramp: the floor is three values, never fifteen.
-export const SNOW_DEEP = '#a3b4cd';
-export const SNOW = '#c6d3e6';
-export const SNOW_LIT = '#dfe9f5';
-export const SNOW_HI = '#f2f8fd';
+export const SNOW_BED = '#7c95bd';
+export const SNOW_DEEP = '#8aa2c6';
+export const SNOW = '#bdd2ea';
+export const SNOW_LIT = '#d9e8f8';
+export const SNOW_HI = '#f5fbff';
 // Plank and iron for the frame furniture.
 export const WOOD = '#7a4b39';
 export const WOOD_DEEP = '#5a3328';
