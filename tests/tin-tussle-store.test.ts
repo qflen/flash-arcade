@@ -39,3 +39,11 @@ test('two different matches that share a number both count', () => {
   assert.equal(replay, profile);
   assert.equal(replay.wins, 2);
 });
+
+test('a rematch in the same match is a second entry', () => {
+  let profile = fresh();
+  profile = tally(profile, 'online:weur.2.9191.0:7', true, 3);
+  profile = tally(profile, 'online:weur.2.9191.0:9', false, 3);
+  assert.deepEqual([profile.wins, profile.losses, profile.played], [1, 1, 2]);
+  assert.equal(tally(profile, 'online:weur.2.9191.0:9', false, 3), profile);
+});

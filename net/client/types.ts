@@ -17,6 +17,7 @@ export interface Status {
   restartAt?: number;
   restarted?: boolean;
   match?: string;
+  round?: number;
 }
 
 export interface Options<S> {
