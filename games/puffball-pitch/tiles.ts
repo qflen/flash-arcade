@@ -151,7 +151,7 @@ function coachTile(size: number) {
       h = size * 0.26;
     box(x, y, w, h, '#0b1226', ink, size * 0.02, size * 0.04);
     box(x + size * 0.012, y + size * 0.012, w - size * 0.024, h - size * 0.05, white, ink, size * 0.012, size * 0.03);
-    text(key, x + w / 2, y + size * 0.03, size * 0.19, '#11264a', w - size * 0.03);
+    text(key, x + w / 2, y + h / 2 - size * 0.015, size * 0.18, '#11264a', w - size * 0.035);
   });
   box(size * 0.08, size * 0.7, size * 0.84, size * 0.08, '#ffce24');
   box(size * 0.08, size * 0.7, size * 0.84, size * 0.02, '#fff3b0');
