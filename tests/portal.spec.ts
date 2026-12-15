@@ -322,6 +322,8 @@ test('the wall is a closed grid of small equal icons with one 2x2 anchor per gam
     }
     expect(wall.plate.width).toBeCloseTo(wall.plateCols * wall.cell, 0);
     expect(wall.plate.height).toBeCloseTo(wall.plateRows * wall.cell, 0);
+    /* The plate is painted over the wall's corner, so that corner is reserved: no icon ships out of sight. */
+    expect(wall.seats.filter((seat) => seat.underPlate).map((seat) => seat.label), `${width}px icons under the plate`).toEqual([]);
     for (const seat of wall.seats) {
       expect(seat.hidden, `${width}px ${seat.label} under the plate`).toBe(seat.underPlate);
       expect(seat.tab, `${width}px ${seat.label} tab order`).toBe(seat.underPlate ? -1 : 0);
