@@ -61,6 +61,7 @@ export const mount: Mount = (canvas, game, launch) => {
     canvas.style.cursor='default';
   }
   function close(){
+    played=undefined;
     const old=session;
     session=undefined;
     old?.close();

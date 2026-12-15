@@ -44,10 +44,10 @@ test('shovelling raises a row and breaks it back down', () => {
   assert.equal(s.ground[ahead] & SNOW, 0);
 });
 
-test('a snowbank blocks walking and two moles cannot share a tile', () => {
+test('a snowbank blocks walking', () => {
   const s = start(0, false);
   s.ground.fill(0);
-  const [a, b] = s.players;
+  const [a] = s.players;
   sim.applyInput(s, 0, a.dir | 8);
   sim.step(s);
   const wall = cell(a) + 1;
@@ -55,7 +55,21 @@ test('a snowbank blocks walking and two moles cannot share a tile', () => {
   sim.applyInput(s, 0, a.dir);
   for (let i = 0; i < 20; i++) sim.step(s);
   assert.notEqual(cell(a), wall);
-  assert.notEqual(cell(a), cell(b));
+});
+
+test('two moles cannot walk onto the same tile, even head on', () => {
+  const s = start(0, false);
+  s.ground.fill(0);
+  const [a, b] = s.players;
+  Object.assign(a, { x: 4, y: 9, dir: 2 });
+  Object.assign(b, { x: 7, y: 9, dir: 4 });
+  for (let i = 0; i < 30; i++) {
+    sim.applyInput(s, 0, 2);
+    sim.applyInput(s, 1, 4);
+    sim.step(s);
+    assert.notEqual(cell(a), cell(b));
+  }
+  assert.equal(cell(b) - cell(a), 1);
 });
 
 test('snapshots round-trip as keyframes and as deltas', () => {

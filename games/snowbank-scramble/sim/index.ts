@@ -84,7 +84,7 @@ function walk(s: State, p: Mole) {
     p.shovel = 2;
   } else if (dir && !p.wait) {
     const i = adjacent(cell(p), dir);
-    if (!solid(s, i) && !(s.ground[i] & SNOW)) {
+    if (!solid(s, i) && !(s.ground[i] & SNOW) && !s.players.some(a => a !== p && cell(a) === i)) {
       Object.assign(p, point(i));
       p.wait = 2;
     }

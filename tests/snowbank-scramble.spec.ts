@@ -51,10 +51,11 @@ async function release(page: Page, seat: number) {
   held[seat] = null;
 }
 
-async function solve(pages: Page[], seats: number[], budget = 600) {
+async function solve(pages: Page[], seats: number[], budget = 600, keep = 0) {
   for (let n = 0; n < budget; n++) {
     const states = await Promise.all(pages.map(async page => (await read(page)).state));
     if (states.every(s => !s || sim.result(s))) break;
+    if (keep && states.every(s => !s || s.left <= keep)) break;
     for (const [i, page] of pages.entries()) {
       const s = states[i];
       if (!s || sim.result(s)) {
@@ -102,10 +103,13 @@ multiplayer({
       if (chosen[i] === 'plots') await page.keyboard.press('Enter');
     }
     await Promise.all(pages.map(page => screen(page, 'play')));
-    await solve(pages, [0, 1], 460);
-    const final = (await read(p1)).state!;
-    expect(sim.result(final)).toBe('won');
+    await solve(pages, [0, 1], 460, 1);
+    expect(sim.result((await read(p1)).state!)).toBeNull();
     return 'won';
+  },
+  async finish(p1, p2) {
+    await solve([p1, p2], [0, 1], 120);
+    await screen(p1, 'results');
   },
 });
 
