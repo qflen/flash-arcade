@@ -2,7 +2,7 @@ import type { GameManifest } from '../../net/protocol/manifest';
 
 export default {
   title: 'Tin Tussle',
-  width: 960,
-  height: 600,
+  width: 640,
+  height: 480,
   netcode: 'authoritative',
 } satisfies GameManifest;

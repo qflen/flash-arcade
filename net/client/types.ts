@@ -29,6 +29,7 @@ export interface Options<S> {
 
 export interface Session<S> {
   input(bits: number): void;
+  select(bits: number): void;
   sample(): S | null;
   forfeit(): void;
   rematch(): void;

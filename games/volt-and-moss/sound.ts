@@ -1,12 +1,17 @@
 const store = 'volt-and-moss:sound';
+const musicStore = 'volt-and-moss:music';
+const RATE = 44100;
 
 export function soundBox() {
   let audio: AudioContext | undefined;
   let enabled = true;
+  let music = true;
   let bed: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let bedChapter = -1;
+  const beds: Float32Array[] = [];
   try {
     enabled = localStorage.getItem(store) !== 'off';
+    music = localStorage.getItem(musicStore) !== 'off';
   } catch {}
 
   function note(start: number, end: number, duration: number, delay = 0, wave: OscillatorType = 'triangle', gain = 0.11) {
@@ -42,7 +47,32 @@ export function soundBox() {
     source.start(audio.currentTime + delay);
   }
 
+  /** Six seconds of looping room tone per chapter, synthesised once at startup. */
+  function bedsample(chapter: number) {
+    if (beds[chapter]) return beds[chapter];
+    const length = 6 * RATE;
+    const data = new Float32Array(length);
+    const hum = 47 + chapter * 6;
+    for (let i = 0; i < length; i++) {
+      const t = i / RATE;
+      let v = Math.sin(2 * Math.PI * hum * t) * 0.35 + Math.sin(2 * Math.PI * hum * 2 * t) * 0.14;
+      if (chapter === 1) v += Math.sin(2 * Math.PI * 71 * t) * 0.22 + (i % 9000 < 8 ? 0.6 : 0);
+      if (chapter === 2) v = Math.sin(2 * Math.PI * 33 * t) * 0.16 + (i % 26000 < 40 ? (Math.random() - 0.5) * 0.9 : 0);
+      if (chapter === 3) v = Math.sin(2 * Math.PI * 53 * t) * 0.4 + Math.sin(2 * Math.PI * 159 * t) * 0.1;
+      data[i] = v;
+    }
+    const fade = 0.9 * RATE;
+    for (let i = 0; i < fade; i++) {
+      data[i] *= i / fade;
+      data[length - 1 - i] *= i / fade;
+    }
+    return (beds[chapter] = data);
+  }
+
   return {
+    prepare() {
+      for (let chapter = 0; chapter < 4; chapter++) bedsample(chapter);
+    },
     unlock() {
       if (!window.AudioContext) return;
       audio ??= new AudioContext();
@@ -50,41 +80,35 @@ export function soundBox() {
     },
     toggle() {
       enabled = !enabled;
-      bedChapter = -1;
       if (enabled) note(280, 540, 0.15);
-      else bed?.gain.gain.setTargetAtTime(0, audio!.currentTime, 0.03);
       try {
         localStorage.setItem(store, enabled ? 'on' : 'off');
+      } catch {}
+    },
+    music() {
+      music = !music;
+      bedChapter = -1;
+      bed?.gain.gain.setTargetAtTime(music ? 0.024 : 0, audio?.currentTime ?? 0, 0.04);
+      try {
+        localStorage.setItem(musicStore, music ? 'on' : 'off');
       } catch {}
     },
     get enabled() {
       return enabled;
     },
+    get musicOn() {
+      return music;
+    },
     /** A quiet looping bed: mains hum for the yard and hall, air and drips in the house, a hot 50 Hz for the core. */
     bed(chapter: number) {
-      if (!audio || !enabled || chapter === bedChapter) return;
+      if (!audio || !music || chapter === bedChapter) return;
       bedChapter = chapter;
+      const data = bedsample(chapter);
       bed?.source.stop();
-      const seconds = 6;
-      const length = seconds * audio.sampleRate;
-      const buffer = audio.createBuffer(1, length, audio.sampleRate);
-      const data = buffer.getChannelData(0);
-      const hum = 47 + chapter * 6;
-      const tones: number[] = [];
-      for (let i = 0; i < length; i++) {
-        const t = i / audio.sampleRate;
-        let v = Math.sin(2 * Math.PI * hum * t) * 0.35 + Math.sin(2 * Math.PI * hum * 2 * t) * 0.14;
-        if (chapter === 1) v += Math.sin(2 * Math.PI * 71 * t) * 0.22 + (i % 9000 < 8 ? 0.6 : 0);
-        if (chapter === 2) v = Math.sin(2 * Math.PI * 33 * t) * 0.16 + (i % 26000 < 40 ? (Math.random() - 0.5) * 0.9 : 0);
-        if (chapter === 3) v = Math.sin(2 * Math.PI * 53 * t) * 0.4 + Math.sin(2 * Math.PI * 159 * t) * 0.1;
-        tones.push(v);
-      }
-      data.set(tones);
-      const fade = 0.9 * audio.sampleRate;
-      for (let i = 0; i < fade; i++) {
-        data[i] *= i / fade;
-        data[length - 1 - i] *= i / fade;
-      }
+      const buffer = audio.createBuffer(1, Math.floor((data.length * audio.sampleRate) / RATE), audio.sampleRate);
+      const out = buffer.getChannelData(0);
+      const stride = data.length / out.length;
+      for (let i = 0; i < out.length; i++) out[i] = data[Math.floor(i * stride)];
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       source.buffer = buffer;

@@ -1,5 +1,7 @@
 const MUTED_KEY = 'tin-tussle:muted';
+const MUSIC_KEY = 'tin-tussle:music';
 const VOLUME = 0.3;
+const TUNE = 0.16;
 
 let audio: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -15,6 +17,23 @@ function recalled() {
 function remember(muted: boolean) {
   try {
     localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
+  } catch {
+    return;
+  }
+}
+
+function recalledMusic() {
+  try {
+    const stored = localStorage.getItem(MUSIC_KEY);
+    return stored === null ? true : stored === '1';
+  } catch {
+    return true;
+  }
+}
+
+function rememberMusic(on: boolean) {
+  try {
+    localStorage.setItem(MUSIC_KEY, on ? '1' : '0');
   } catch {
     return;
   }
@@ -49,26 +68,88 @@ function retire(source: OscillatorNode | AudioBufferSourceNode, ...chain: AudioN
   };
 }
 
+/** A wind-up toy waltz: eight bars of triangle melody over a square bass, synthesised. */
+const MELODY: [number, number][] = [
+  [659, 1], [784, 1], [988, 2], [880, 1], [784, 1], [659, 2],
+  [587, 1], [698, 1], [880, 2], [784, 1], [698, 1], [587, 2],
+  [523, 1], [659, 1], [784, 2], [880, 1], [784, 1], [659, 2],
+  [587, 1], [659, 1], [523, 2], [494, 1], [587, 1], [659, 2],
+];
+const BASS = [131, 165, 196, 175, 147, 175, 196, 131, 165, 131, 175, 196];
+
 export class Sound {
   muted = false;
+  music = recalledMusic();
   private lastPlink = 0;
   private lastTread = 0;
   private lastBounce = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private beat = 0;
 
   constructor() {
     this.muted = recalled();
   }
 
+  /** True once the audio graph exists, so the preloader has real work to report. */
+  ready() {
+    return audio !== null;
+  }
+
   unlock() {
     const ctx = context();
     if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (this.music && !this.muted) this.run();
   }
 
   toggle() {
     this.muted = !this.muted;
     level(this.muted);
     remember(this.muted);
-    if (!this.muted) this.click();
+    if (this.muted) this.stop();
+    else {
+      this.click();
+      if (this.music) this.run();
+    }
+  }
+
+  toggleMusic() {
+    this.music = !this.music;
+    rememberMusic(this.music);
+    if (this.music && !this.muted) this.run();
+    else this.stop();
+  }
+
+  private run() {
+    if (this.timer || !context() || this.muted || !this.music) return;
+    const timer = setInterval(() => this.bar(), 1560);
+    // Node's test runner keeps the process alive for a stray timer; the browser ignores this.
+    (timer as unknown as { unref?: () => void }).unref?.();
+    this.timer = timer;
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** One bar: three melody notes and two bass notes at a quiet, even level. */
+  private bar() {
+    const io = this.out;
+    if (!io) return;
+    const step = this.beat++;
+    const { ctx } = io;
+    const start = ctx.currentTime + 0.04;
+    const len = 0.5;
+    for (let i = 0; i < 6; i++) {
+      const [note, beats] = MELODY[(step * 6 + i) % MELODY.length];
+      this.tone(note * 2, note * 2, len * 0.42, 'triangle', TUNE * 0.5, (i * len) / 2);
+      i += beats - 1;
+    }
+    for (let i = 0; i < 2; i++) {
+      const note = BASS[(step * 2 + i) % BASS.length];
+      this.tone(note, note, len * 0.5, 'square', TUNE * 0.32, i * len);
+    }
+    void start;
   }
 
   private get out(): { ctx: AudioContext; master: GainNode } | null {

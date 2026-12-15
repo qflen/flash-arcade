@@ -269,3 +269,23 @@ test('ricochet pitch varies between bounces', () => {
   clock.restore();
   assert.ok(new Set(pitches).size > 1, 'repeated bounces do not reuse one pitch');
 });
+
+test('the music box is remembered on its own key and starts on', () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+  };
+  const first = new Sound();
+  assert.equal(first.music, true, 'a first visit has the tune on');
+  first.toggleMusic();
+  assert.equal(first.music, false);
+  assert.equal(store.get('tin-tussle:music'), '0');
+  assert.equal(new Sound().music, false, 'a reload stays quiet');
+  const second = new Sound();
+  second.toggleMusic();
+  assert.equal(store.get('tin-tussle:music'), '1');
+  assert.equal(new Sound().music, true);
+  (globalThis as { localStorage?: unknown }).localStorage = undefined;
+  assert.equal(new Sound().music, true);
+});

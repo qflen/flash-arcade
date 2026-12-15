@@ -6,11 +6,40 @@ import { daisy, garden, grass } from './art/stadium';
 import { bevel, button, clock, tvButton } from './art/broadcast';
 import { title } from './art/title';
 import { puffball } from './art/puffball';
+import { Clubhouse, tips } from './art/clubhouse';
+import { captains, grounds, legs, type Lineup } from './content';
+import type { Records } from './records';
 
 export type Screen =
-  'splash' | 'title' | 'online' | 'difficulty' | 'instructions' | 'lobby' | 'match' | 'pause' | 'results';
-export type Mode = 'two' | 'solo' | 'practice' | 'online';
+  | 'pick'
+  | 'splash'
+  | 'title'
+  | 'online'
+  | 'difficulty'
+  | 'instructions'
+  | 'lobby'
+  | 'match'
+  | 'pause'
+  | 'results'
+  | 'coach'
+  | 'team'
+  | 'cup'
+  | 'trophies';
+export type Mode = 'two' | 'solo' | 'practice' | 'online' | 'cup';
 export type Action =
+  | 'pick0'
+  | 'pick1'
+  | 'pick2'
+  | 'pick3'
+  | 'coach'
+  | 'team'
+  | 'cycleLeft'
+  | 'cycleRight'
+  | 'arena'
+  | 'trophies'
+  | 'cup'
+  | 'startLeg'
+  | 'newCup'
   | 'online'
   | 'difficulty'
   | 'two'
@@ -47,9 +76,13 @@ export interface Panel {
   elapsed: number;
   muted: boolean;
   copied: boolean;
+  lineup: Lineup;
+  records: Records;
+  earned: string[];
+  saved: boolean;
+  locked: number;
+  pickSeconds: number;
 }
-
-const names = ['Clod', 'Pip'];
 
 function lobby(status: Status, elapsed: number, copied: boolean) {
   const { phase, link, reason } = status;
@@ -85,7 +118,7 @@ function lobby(status: Status, elapsed: number, copied: boolean) {
   }
 }
 
-function endDetails({ mode, status, scores }: Panel) {
+function endDetails({ mode, status, scores, records, earned }: Panel, names: string[]) {
   const { result, forfeitedBy, seat = 0, phase, voted, opponentVoted } = status;
   const left = phase === 'opponent-left';
   const winner =
@@ -105,20 +138,34 @@ function endDetails({ mode, status, scores }: Panel) {
         : winner === seat
           ? 'YOU WIN!'
           : 'YOU LOSE!';
-  const caption = left ? 'Match ended' : result === 'forfeit' ? 'Won by forfeit' : 'Final score';
+  const caption = left
+    ? 'Match ended'
+    : result === 'forfeit'
+      ? `${names[forfeitedBy ?? 0]} forfeited`
+      : 'Final score';
   const vote = mode === 'online' && opponentVoted && !voted;
-  const hint = status.restarted ? 'Server restarted' : left
-    ? 'Your opponent is off the pitch.'
-    : voted
-      ? 'Waiting for the other player…'
-      : vote
-        ? `${names[1 - seat]} wants a rematch!`
-        : 'Fancy another game?';
-  const sub = left || status.restarted
-    ? 'Find another player in Quickplay.'
-    : mode === 'online'
-      ? 'Swap sides for the next match.'
-      : 'First to 3 goals or most at full time.';
+  const hint = status.restarted
+    ? 'Server restarted'
+    : mode === 'cup'
+      ? winner === 0
+        ? records.leg === legs.length
+          ? 'The cup is yours!'
+          : 'Through to the next round!'
+        : 'Try this round again!'
+      : left
+        ? 'Your opponent is off the pitch.'
+        : voted
+          ? 'Waiting for the other player…'
+          : vote
+            ? `${names[1 - seat]} wants a rematch!`
+            : 'Fancy another game?';
+  const sub = earned.length
+    ? `Trophy: ${earned.join(' + ')}`
+    : left || status.restarted
+      ? 'Find another player in Quickplay.'
+      : mode === 'online'
+        ? 'Swap sides for the next match.'
+        : 'First to 3 goals or most at full time.';
   return {
     headline,
     winner,
@@ -145,26 +192,17 @@ function ident() {
   text('G A M E S', 480, 343, 18, golden);
 }
 
-function instructions() {
-  const lines = [
-    'First to 3 goals wins. Otherwise, lead at 60 seconds.',
-    'Tied? Next goal wins in 20 seconds of extra time.',
-    'Clod     A / D move      W jump      S kick',
-    'Pip       ← / → move      ↑ jump      ↓ kick',
-    'Push forward to drive. Pull back to lob.',
-    'Jump into the puffball to head it.',
-  ];
-  lines.forEach((line, i) => text(line, 476, 163 + i * 37, 21, i === 2 || i === 3 ? golden : white, 487));
-}
-
 export class Screens {
+  private club = new Clubhouse();
   private cover?: HTMLCanvasElement;
   private stadium?: HTMLCanvasElement;
   private board?: HTMLCanvasElement;
   private boardKey = '';
 
   paint(panel: Panel) {
-    const { screen, mode, status, elapsed, muted, copied } = panel;
+    const { screen, mode, status, elapsed, muted, copied, lineup, records } = panel;
+    const pair = [lineup.left, lineup.right];
+    const names = pair.map((i) => captains[i].name);
     const targets: Target[] = [];
     const add = (action: Action, label: string, x: number, y: number, w = 254, h = 45, primary = false) =>
       targets.push({ action, label, x, y, w, h, primary });
@@ -176,11 +214,100 @@ export class Screens {
     if (screen === 'title') {
       this.cover ??= layer(W, H, title, 2);
       c.drawImage(this.cover, 0, 0, W, H);
-      add('online', 'PLAY ONLINE', 777, 144, 278, 52, true);
-      add('difficulty', 'VS CPU', 777, 210, 278, 52);
-      add('two', '2 PLAYERS', 777, 276, 278, 52);
-      add('instructions', 'HOW TO PLAY', 777, 342, 278, 52);
-      add('portal', 'MORE GAMES', 777, 408, 278, 52);
+      add('online', 'PLAY ONLINE', 777, 89, 278, 44, true);
+      add('difficulty', 'VS CPU', 777, 145, 278, 44);
+      add('two', '2 PLAYERS', 777, 201, 278, 44);
+      add('team', 'TEAM SHEET', 777, 257, 278, 44);
+      add('cup', 'GARDEN CUP', 777, 313, 278, 44, true);
+      add('trophies', 'TROPHIES', 777, 369, 278, 44);
+      add('coach', 'HOW TO PLAY', 777, 425, 278, 44);
+      add('portal', 'MORE GAMES', 777, 481, 278, 44);
+    } else if (screen === 'coach') {
+      this.club.lesson();
+      add('home', 'GOT IT!', 474, 426, 240, 47, true);
+      add('instructions', 'MORE TIPS', 474, 485, 210, 39);
+    } else if (screen === 'pick') {
+      const { locked, pickSeconds } = panel;
+      const seat = status.seat ?? 0;
+      const decided = (locked & (1 << seat)) !== 0;
+      this.club.team(
+        {
+          ...lineup,
+          left: locked & 1 ? lineup.left : -1,
+          right: locked & 2 ? lineup.right : -1,
+        },
+        true,
+      );
+      for (const i of [0, 1]) {
+        const x = i ? 701 : 259;
+        bevel(x, 414, 326, 48, i ? 'red' : 'teal');
+        const who = i === seat ? 'YOU' : 'RIVAL';
+        text(
+          `P${i + 1}   ${who}: ${locked & (1 << i) ? names[i] : 'Choosing…'}`,
+          x,
+          414,
+          22,
+          white,
+          301,
+          ink,
+          2,
+          0.06,
+        );
+      }
+      bevel(480, 414, 82, 48, 'blue');
+      text(locked === 3 ? 'GO!' : String(pickSeconds), 480, 414, 29, golden, 76, ink, 2);
+      const ground = grounds[lineup.arena];
+      text(`${ground.name}  •  ${ground.weather}`, 480, 466, 21, white, 600, ink, 4);
+      const message =
+        locked === 3
+          ? 'Kickoff!'
+          : decided
+            ? 'Locked in! Waiting for your rival…'
+            : 'Click a captain or press 1–4. No pick? You get a random captain.';
+      text(message, 480, 503, 22, white, 894, ink, 4);
+      if (!decided)
+        for (const [i, id] of (['pick0', 'pick1', 'pick2', 'pick3'] as const).entries()) {
+          add(id, `${i + 1} ${captains[i].name}`, 165 + i * 210, 230, 198, 286);
+        }
+      add('pause', 'Match menu', 925, 30, 38, 37);
+    } else if (screen === 'team') {
+      this.club.team(lineup);
+      const ground = grounds[lineup.arena];
+      add('cycleLeft', `P1: ${names[0]}  ›`, 175, 412, 241);
+      add('arena', `${ground.name}  •  ${ground.weather}  ›`, 480, 412, 350);
+      add('cycleRight', `P2: ${names[1]}  ›`, 785, 412, 241);
+      add('difficulty', 'VS CPU', 175, 479, 241, 46, true);
+      add('two', '2 PLAYERS', 785, 479, 241, 46, true);
+      add('home', 'MAIN MENU', 480, 479, 211, 40);
+    } else if (screen === 'cup') {
+      const skipper = records.leg ? records.skipper : lineup.left;
+      this.club.cup(records, skipper);
+      if (records.leg === legs.length) {
+        add('newCup', 'NEW CUP', 230, 470, 224, 50, true);
+        add('trophies', 'TROPHIES', 480, 470, 224, 50);
+        add('home', 'MAIN MENU', 730, 470, 224, 50);
+      } else {
+        add('startLeg', records.leg ? 'CONTINUE' : 'PLAY CUP', 478, 429, 258, 50, true);
+        if (!records.leg) add('cycleLeft', `You: ${names[0]}  ›`, 185, 429, 238, 44);
+        else text(`You: ${captains[skipper].name}`, 185, 429, 26, white, 208, ink, 4);
+        add('home', 'MAIN MENU', 773, 429, 224, 44);
+        text(
+          panel.saved
+            ? 'Win to advance. Retry any loss without losing your place.'
+            : 'Storage is off. Progress lasts until you close this page.',
+          480,
+          491,
+          20,
+          white,
+          820,
+          ink,
+          4,
+        );
+      }
+    } else if (screen === 'trophies') {
+      this.club.cabinet(records);
+      add('home', 'MAIN MENU', 480, 490, 237, 46, true);
+      if (!panel.saved) text('Session only', 734, 486, 19, golden, 228, ink, 3);
     } else if (screen === 'match') {
       add('pause', mode === 'online' ? 'Match menu' : 'Pause', 925, 30, 38, 37);
     } else if (screen === 'pause') {
@@ -203,7 +330,7 @@ export class Screens {
         add('leave', 'LEAVE MATCH', 480, 365);
       } else add('home', mode === 'practice' ? 'CANCEL SEARCH' : 'MAIN MENU', 480, 309);
     } else {
-      const result = screen === 'results' ? endDetails(panel) : null;
+      const result = screen === 'results' ? endDetails(panel, names) : null;
       const label =
         result?.headline ??
         (screen === 'difficulty'
@@ -219,7 +346,7 @@ export class Screens {
                   : 'MATCH ROOM');
       const left = phase === 'opponent-left';
       const slot = status.seat ?? 0;
-      const key = `${screen}:${label}:${result?.winner}:${left}:${slot}`;
+      const key = `${screen}:${label}:${result?.winner}:${left}:${slot}:${pair}`;
       if (key !== this.boardKey) {
         this.stadium ??= layer(W, H, () => {
           garden();
@@ -252,12 +379,14 @@ export class Screens {
             const pose = !result || result.winner < 0 ? 'idle' : win ? 'win' : 'sad';
             oval(i ? 841 : 115, 471, 86, 15, '#17542b82');
             captain(
-              i,
+              pair[i],
               i ? 848 : 113,
               win ? 322 : i ? 357 : 352,
-              i ? 0.98 : 1.055,
+              pair[i] === 1 || pair[i] === 2 ? 0.93 : 1.04,
               pose,
               win ? -0.045 : -0.02,
+              i,
+              pair[0] === pair[1],
             );
           }
           if (result && result.winner >= 0 && !left)
@@ -279,19 +408,25 @@ export class Screens {
       c.drawImage(this.board!, 0, 0);
       if (result) {
         result.draw();
-        if (left || status.restarted) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
+        if (mode === 'cup')
+          add('cup', records.leg === legs.length ? 'LIFT THE CUP' : 'CUP TABLE', 476, 431, 265, 50, true);
+        else if (left || status.restarted) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
         else if (!status.voted) add('rematch', 'REMATCH', 476, 431, 265, 50, true);
-      } else if (screen === 'instructions') instructions();
-      else if (screen === 'online') {
+      } else if (screen === 'instructions') {
+        tips();
+        add('coach', 'CONTROLS', 476, 431, 237, 43);
+      } else if (screen === 'online') {
         add('party', 'PARTY', 476, 195, 290, 47, true);
         text('Send a private link to a friend.', 476, 244, 20, white);
         add('quickplay', 'QUICKPLAY', 476, 311, 290, 47, true);
         text('Take on the next player in line.', 476, 360, 20, white);
+        text('You’ll have 10 seconds to pick your captain.', 476, 393, 17, golden, 469);
       } else if (screen === 'difficulty') {
         text('Choose your opponent’s skill', 476, 161, 23, white);
         add('easy', 'EASY', 476, 222);
         add('normal', 'NORMAL', 476, 286, 254, 45, true);
         add('hard', 'HARD', 476, 350);
+        add('team', `${names[0]}  •  ${grounds[lineup.arena].name}  ›`, 476, 434, 316, 42);
       } else {
         lobby(status, elapsed, copied);
         if (phase === 'hosting') add('copy', copied ? 'COPIED!' : 'COPY LINK', 476, 432, 254, 49, true);
@@ -313,7 +448,9 @@ export class Screens {
 
 export function drawTargets(targets: Target[], highlight: number, mode: Mode, muted: boolean) {
   for (const [index, t] of targets.entries()) {
-    if (t.action === 'pause' || t.action === 'sound') {
+    if (t.action.startsWith('pick')) {
+      if (index === highlight) box(t.x - t.w / 2, t.y - t.h / 2, t.w, t.h, '#ffec541f', golden, 4, 4);
+    } else if (t.action === 'pause' || t.action === 'sound') {
       tvButton(
         t.x,
         t.y,

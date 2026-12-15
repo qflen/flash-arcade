@@ -2,7 +2,7 @@ import type { GameManifest } from '../../net/protocol/manifest';
 
 export default {
   title: 'Snowbank Scramble',
-  width: 800,
-  height: 600,
+  width: 550,
+  height: 400,
   netcode: 'authoritative',
 } satisfies GameManifest;

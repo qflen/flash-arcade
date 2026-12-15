@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Phase, Status } from '../net/client/types.ts';
-import sim, { LEFT, RIGHT, KICK, UNIT, type State } from '../games/puffball-pitch/sim/index.ts';
+import sim, { LEFT, RIGHT, KICK, REGULATION, UNIT, type State } from '../games/puffball-pitch/sim/index.ts';
 import type { Action, Target } from '../games/puffball-pitch/screens.ts';
 import { multiplayer } from './multiplayer.ts';
 
@@ -26,6 +26,20 @@ function read(page: Page) {
   );
 }
 
+// A live round opens on a full sixty seconds and its clock only ever counts play
+// frames, so `time + tick` can only sit between regulation and one sixty frame
+// celebration per goal scored. That holds whenever the driver gets to look, so
+// the assertion never depends on how fast the harness caught up.
+function live(state: State) {
+  const goals = state.players[0].score + state.players[1].score;
+  const held = state.time + state.tick - REGULATION;
+  return {
+    settled: state.locked === 3,
+    live: state.time > 0,
+    clock: held >= 0 && held <= 60 * goals,
+  };
+}
+
 async function click(page: Page, action: Action) {
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain(action);
   const t = (await read(page)).targets.find((t) => t.action === action)!;
@@ -47,6 +61,18 @@ multiplayer({
     await click(page, action);
   },
   async play(p1, p2) {
+    await Promise.all(
+      [p1, p2].map(async (page, seat) => {
+        await expect.poll(async () => (await read(page)).screen).toBe('pick');
+        await page.keyboard.press(`Digit${seat + 2}`);
+        await expect.poll(async () => (await read(page)).state!.locked, { timeout: 15_000 }).toBe(3);
+      }),
+    );
+    await Promise.all(
+      [p1, p2].map((page) => expect.poll(async () => (await read(page)).screen, { timeout: 15_000 }).toBe('match')),
+    );
+    const clocks = await Promise.all([p1, p2].map(async (page) => (await read(page)).state!));
+    for (const state of clocks) expect(live(state)).toEqual({ settled: true, live: true, clock: true });
     await Promise.all([p1.keyboard.down('d'), p1.keyboard.down('s'), p2.keyboard.down('ArrowLeft')]);
     const sample = async (page: Page) => (await read(page)).state!;
     await Promise.all(

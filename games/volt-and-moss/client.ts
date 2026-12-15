@@ -2,39 +2,64 @@ import type { Launch, Mount } from '../../net/client/game.ts';
 import { connect, type Session, type Status, type Phase } from '../../net/client/index.ts';
 import type { Seat } from '../../net/protocol/game.ts';
 import { workshop } from './art.ts';
-import { attract, breakers, cabinet, code, instrument, invite, ranks, tutorial, type Button } from './menus.ts';
+import { attract, breakers, cabinet, code, instrument, invite, ranks, tutorial } from './menus.ts';
 import { marks, progress } from './progress.ts';
 import { clock, names, scenery } from './scene.ts';
+import { view } from './settings.ts';
 import { levels } from './sim/levels.ts';
 import sim, { cancel, finish, inDoor, jump, left, next, ready, retry, right, seats, select, start, use, type State } from './sim/index.ts';
 import { soundBox } from './sound.ts';
 
-type Screen = 'splash' | 'title' | 'mode' | 'levels' | 'help' | 'play' | 'menu' | 'lobby' | 'results';
+type Screen = 'boot' | 'splash' | 'title' | 'mode' | 'levels' | 'help' | 'play' | 'menu' | 'lobby' | 'results';
 type Mode = 'solo' | 'local' | 'online';
+interface Hit {
+  label: string;
+  level?: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  ax?: number;
+  ay?: number;
+  aw?: number;
+  ah?: number;
+  kind?: 'key' | 'level' | 'link';
+  run: () => void;
+}
 const controls = [['KeyA', 'KeyD', 'KeyW', 'KeyS'], ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']];
 const codes = new Set([...controls.flat(), 'Space', 'Enter', 'Escape', 'KeyP', 'KeyM', 'KeyR', 'Tab']);
 const votes = new Map([[next, 'Next'], [retry, 'Retry'], [finish, 'Finish']]);
+const STAGE_W = 640, STAGE_H = 480, K = STAGE_W / 960, TOP = (STAGE_H - 616 * K) / 2;
+const BOTTOM = STAGE_H - TOP, FOOT = 9;
 
 export const mount: Mount = (canvas, game, launch) => {
+  canvas.width = STAGE_W;
+  canvas.height = STAGE_H;
   const ctx = canvas.getContext('2d', { alpha: false })!;
+  const sctx = ctx;
   const menu = document.createElement('canvas');
-  menu.width = canvas.width;
-  menu.height = canvas.height;
-  const ink = workshop(ctx);
-  const front = workshop(ctx);
+  menu.width = 960;
+  menu.height = 616;
+  const titleArt = document.createElement('canvas');
+  titleArt.width = 960;
+  titleArt.height = 616;
+  const ink = workshop(sctx);
+  const front = workshop(sctx);
   const a = workshop(menu.getContext('2d', { willReadFrequently: true })!);
-  const { draw: paint, hints, impact } = scenery(ctx);
+  const ch = workshop(sctx);
+  const { draw: paint, impact, warm } = scenery(sctx);
   const sound = soundBox();
   const save = progress();
-  const buttons: Button[] = [];
+  const settings = view();
+  const buttons: Hit[] = [];
+  const chrome: Hit[] = [];
   const held = new Set<string>();
   const taps = new Map<string, number>();
   let mode: Mode = 'solo';
-  let screen: Screen = 'splash';
+  let screen: Screen = 'boot';
   let active: Seat = 0;
   let focus = 0;
   let dirty = true;
-  let highlight = true;
   let copied = false;
   let graded = 0;
   let world = start();
@@ -45,16 +70,41 @@ export const mount: Mount = (canvas, game, launch) => {
   let seen = '';
   let observed = '';
   let frames = 0;
+  let hintText = '';
   const history: Phase[] = [];
-  if (import.meta.env.MODE === 'e2e') Object.assign(window, {
+  if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') Object.assign(window, {
     volt: {
       get status() { return status; }, phases: history,
       get frames() { return frames; }, get state() { return world; },
       get screen() { return screen; }, get active() { return active; },
-      get def() { return levels[world.level]; },
+      get def() { return levels[world.level]; }, get quality() { return settings.quality; },
     },
   });
 
+  function point(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * STAGE_W,
+      y: ((event.clientY - rect.top) / rect.height) * STAGE_H,
+    };
+  }
+  function bake(w: number, h: number, draw: (art: ReturnType<typeof workshop>) => void) {
+    const buffer = document.createElement('canvas');
+    buffer.width = w;
+    buffer.height = h;
+    draw(workshop(buffer.getContext('2d')!));
+    return buffer;
+  }
+  function inside(item: Hit, p: { x: number; y: number }) {
+    return Math.abs(item.x - p.x) <= item.w / 2 && Math.abs(item.y - p.y) <= item.h / 2;
+  }
+  function pick(p: { x: number; y: number }) {
+    for (const list of [buttons, chrome]) {
+      const hit = list.findIndex(item => inside(item, p));
+      if (hit >= 0) return { list, hit };
+    }
+    return undefined;
+  }
   function clearKeys() {
     held.clear();
     taps.clear();
@@ -65,6 +115,8 @@ export const mount: Mount = (canvas, game, launch) => {
     screen = target;
     focus = 0;
     buttons.length = 0;
+    chrome.length = 0;
+    hintText = '';
     dirty = true;
     entered = performance.now();
     accumulator = 0;
@@ -102,8 +154,16 @@ export const mount: Mount = (canvas, game, launch) => {
     if (screen === 'play') show('menu');
     else if (screen === 'menu') show('play');
   }
-  function toggle() {
+  function toggleSound() {
     sound.toggle();
+    dirty = true;
+  }
+  function toggleMusic() {
+    sound.music();
+    dirty = true;
+  }
+  function cycleQuality() {
+    settings.next();
     dirty = true;
   }
   function online(request: Launch) {
@@ -145,23 +205,21 @@ export const mount: Mount = (canvas, game, launch) => {
     dirty = true;
   }
   function button(label: string, x: number, y: number, w: number, h: number, run: () => void, red = true, size = 0) {
-    buttons.push({ label, x, y, w, h, run });
+    buttons.push({ label, x: x * K, y: y * K + TOP, w: w * K, h: h * K, ax: x, ay: y, aw: w, ah: h, kind: 'key', run });
     a.key(x, y, w, h, label, red, size);
   }
   function back(label: string, run: () => void) {
     a.stamp(label, 480, 512, 17, a.cream, label.length * 12, 0.8);
-    buttons.push({ label, x: 480, y: 512, w: 168, h: 32, run });
-  }
-  function menuSound() {
-    a.toggle(898, 580, 'SOUND', sound.enabled);
-    buttons.push({ label: 'Sound', x: 898, y: 580, w: 92, h: 38, run: toggle });
+    buttons.push({ label, x: 480 * K, y: 512 * K + TOP, w: 168 * K, h: 32 * K, ax: 480, ay: 512, aw: 168, ah: 32, kind: 'link', run });
   }
   function title() {
-    a.title();
-    button('PLAY', 480, 284, 192, 64, () => show('mode'), true, 36);
-    button('LEVELS', 480, 360, 190, 46, () => show('levels'), false, 21);
-    button('HOW TO PLAY', 480, 421, 205, 46, () => show('help'), false, 20);
-    button('MORE GAMES', 480, 482, 202, 46, () => location.assign(import.meta.env.BASE_URL), false, 20);
+    a.P('M0 0H960V616H0Z', null);
+    const surface = menu.getContext('2d')!;
+    surface.drawImage(titleArt, 0, 0);
+    button('PLAY', 480, 322, 268, 68, () => show('mode'), true, 38);
+    button('LEVELS', 480, 408, 236, 46, () => show('levels'), false, 21);
+    button('HOW TO PLAY', 480, 465, 236, 46, () => show('help'), false, 20);
+    button('MORE GAMES', 480, 522, 236, 46, () => location.assign(import.meta.env.BASE_URL), false, 20);
   }
   function lobby() {
     const phase = status.phase;
@@ -214,13 +272,13 @@ export const mount: Mount = (canvas, game, launch) => {
     const last = world.level === levels.length - 1;
     cabinet(a, last ? 'POWER ON' : 'LEVEL CLEAR');
     if (last) {
-      a.glow(480, 199, 295, '#ffbe4a', 0.28);
-      a.volt(221, 239, 0.52, 0.16);
-      a.moss(737, 249, 0.56, -0.13);
-      a.stamp('DAYBREAK', 480, 185, 31, '#ffdd72');
+      a.glow(480, 199, 295, '#ffbe4a', 0.24);
+      a.volt(221, 245, 0.42, 0.16);
+      a.moss(737, 255, 0.45, -0.13);
+      a.stamp('DAYBREAK', 480, 182, 30, '#ffdd72', 0, 0.9);
       a.type('The greenhouse is humming again.', 480, 361, 21);
       button('PLAY AGAIN', 289, 437, 172, 54, () => play(0), true, 20);
-    } else a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25);
+    } else a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25, a.cream, 0, 0.8);
     ranks(a, world, 251, performance.now() - entered);
     const saved = save.best[world.level]!;
     const best = marks(world.level, saved);
@@ -235,18 +293,100 @@ export const mount: Mount = (canvas, game, launch) => {
     button(online ? 'FINISH' : 'LEVELS', 671, 437, 157, 54, () => online ? vote(finish) : show('levels'), false);
     back('MAIN MENU', home);
   }
+  function footerButtons() {
+    const y = BOTTOM + TOP / 2;
+    const items: [string, string][] = [['QUALITY', settings.quality.toUpperCase()], ['SOUND', sound.enabled ? 'ON' : 'OFF'], ['MUSIC', sound.musicOn ? 'ON' : 'OFF']];
+    let x = STAGE_W - 12;
+    for (const [label, value] of items.reverse()) {
+      const w = (label + value).length * 4.4 + 16;
+      x -= w;
+      const mid = x + w / 2;
+      const run = label === 'QUALITY' ? cycleQuality : label === 'SOUND' ? toggleSound : toggleMusic;
+      buttons.push({ label, x: mid, y, w, h: TOP - 6, kind: 'link', run });
+      x -= 8;
+    }
+  }
+  let footArt: HTMLCanvasElement | undefined, footKey = '';
+  function footerDraw() {
+    const y = BOTTOM + TOP / 2;
+    const items: [string, string][] = [['QUALITY', settings.quality.toUpperCase()], ['SOUND', sound.enabled ? 'ON' : 'OFF'], ['MUSIC', sound.musicOn ? 'ON' : 'OFF']];
+    const key = items.map(([, v]) => v).join(':') + hintText;
+    if (key !== footKey) {
+      footKey = key;
+      footArt = bake(STAGE_W, Math.ceil(TOP), art => {
+        const mid = 10;
+        art.type('© 2011 BENT PIN & BUD', 96, mid + 1, FOOT, '#8d9a92', 400, 'Arial, sans-serif', 176);
+        let x = STAGE_W - 12;
+        for (const [label, value] of items.slice().reverse()) {
+          const text = `${label} ${value}`;
+          const w = text.length * 4.4 + 16;
+          x -= w;
+          const centre = x + w / 2;
+          art.dot(x + 5, mid, 2.6, value === 'OFF' ? '#6b5a4a' : '#ffcb4f', art.ink, 1);
+          art.type(text, centre + 4, mid + 1, FOOT, value === 'OFF' ? '#7f8a84' : '#d8dcc4', 700, 'Arial, sans-serif', w);
+          x -= 8;
+        }
+      });
+    }
+    sctx.drawImage(footArt!, 0, BOTTOM);
+    if (hintText) ch.type(hintText, STAGE_W / 2, BOTTOM + 25, FOOT + 0.5, '#e7e3cb', 700, 'Arial, sans-serif', 600);
+    let x = STAGE_W - 12;
+    for (const [label, value] of items.slice().reverse()) {
+      const w = (label + value).length * 4.4 + 16;
+      x -= w;
+      const mid = x + w / 2;
+      const run = label === 'QUALITY' ? cycleQuality : label === 'SOUND' ? toggleSound : toggleMusic;
+      chrome.push({ label, x: mid, y, w, h: TOP - 6, run });
+      x -= 8;
+    }
+  }
+  function bands() {
+    for (const y of [0, BOTTOM]) {
+      ch.B(0, y, STAGE_W, TOP, '#1b2327');
+      ch.B(0, y, STAGE_W, TOP, ch.V(y, TOP, ['#2b353a', '#171e22']));
+      ch.B(0, y, STAGE_W, 1.5, '#4c5a5d');
+      ch.B(0, y + TOP - 1.5, STAGE_W, 1.5, '#0a0e11');
+    }
+  }
+  let hudArt: HTMLCanvasElement | undefined, hudKey = '';
+  function hud() {
+    const def = levels[world.level];
+    const y = TOP / 2;
+    const gems = seats.map(i => world.heroes[i].gems).join();
+    const key = `${world.level}:${clock(world.ticks)}:${gems}`;
+    if (key !== hudKey) {
+      hudKey = key;
+      hudArt = bake(STAGE_W, TOP, art => {
+        art.B(9, 4, 30, TOP - 8, '#0c1114', art.ink, 2, 3);
+        art.segment(String(world.level + 1).padStart(2, '0'), 24, y, 14, '#ffc85a');
+        art.stamp(def.name.toUpperCase(), 104, y, 10, '#efe3c2', 118, 0.7);
+        art.B(196, 4, 116, TOP - 8, '#0c1114', art.ink, 2, 3);
+        art.segment(clock(world.ticks), 254, y, 17);
+        for (const i of seats) {
+          const x = 352 + i * 58;
+          art.gem(x, y, !i, 0.7, false);
+          art.type(`${world.heroes[i].gems ? String(world.heroes[i].gems.toString(2).split('1').length - 1) : 0}/${def.gems[i].length}`, x + 20, y + 1, 10, i ? '#d2f16a' : '#a8f2ff', 700, 'Arial, sans-serif', 30);
+        }
+        for (const [label, x, w] of [['RETRY', 496, 58], ['MENU', 570, 62]] as [string, number, number][]) {
+          art.B(x - w / 2, TOP / 2 - 10, w, 21, '#3f4d52', art.ink, 2, 3);
+          art.B(x - w / 2 + 2, TOP / 2 - 8, w - 4, 11, '#59696d', null, 0, 2);
+          art.stamp(label, x, TOP / 2 - 1, 9, art.cream, w - 12, 0.6);
+        }
+      });
+    }
+    sctx.drawImage(hudArt!, 0, 0);
+    for (const [label, x, w, run] of [['RETRY', 496, 58, restart], ['MENU', 570, 62, pause]] as [string, number, number, () => void][]) {
+      chrome.push({ label, x, y, w, h: 26, run });
+    }
+  }
   function refresh() {
     buttons.length = 0;
+    chrome.length = 0;
     const surface = menu.getContext('2d')!;
+    surface.setTransform(1, 0, 0, 1, 0, 0);
     surface.clearRect(0, 0, 960, 616);
-    if (screen === 'splash') {
-      a.B(0, 0, 960, 616, '#0e1116');
-      a.bolt(453, 242, 2.3, '#ffbf50');
-      a.brassleaf(508, 242, 2.4, '#bbde57');
-      a.stamp('BENT PIN', 480, 326, 41);
-      a.stamp('AND BUD', 480, 375, 24, '#bbde57');
-      buttons.push({ label: 'Skip', x: 480, y: 308, w: 960, h: 616, run: () => show('title') });
-    } else if (screen === 'title') title();
+    if (screen === 'splash') stamp();
+    else if (screen === 'title') title();
     else if (screen === 'mode') {
       cabinet(a, 'PLAY');
       button('SOLO', 480, 204, 307, 56, () => play(save.frontier()));
@@ -260,13 +400,17 @@ export const mount: Mount = (canvas, game, launch) => {
     } else if (screen === 'levels') {
       const limit = mode === 'online' ? Math.max(...world.reached) : save.frontier();
       breakers(a, save.best, limit, choose, buttons);
-      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 480, 17, '#ffdc86');
+      for (const item of buttons) {
+        item.ax = item.x, item.ay = item.y, item.aw = item.w, item.ah = item.h, item.kind = 'level';
+        item.x *= K, item.y = item.y * K + TOP, item.w *= K, item.h *= K;
+      }
+      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 478, 17, '#ffdc86');
       back(mode === 'online' ? 'LEAVE' : 'BACK', home);
     } else if (screen === 'lobby') lobby();
     else if (screen === 'results') results();
     else if (screen === 'menu') {
       cabinet(a, mode === 'online' ? 'ONLINE' : 'PAUSED');
-      a.type(levels[world.level].hint, 480, 184, 21, a.cream, 700, 'Arial', 601);
+      a.type(levels[world.level].hint, 480, 184, 21, a.cream, 700, 'Arial', 700);
       button('RESUME', 480, 246, 240, 57, pause);
       button('RETRY', 480, 318, 240, 52, restart, false);
       if (mode === 'online') {
@@ -275,11 +419,18 @@ export const mount: Mount = (canvas, game, launch) => {
       } else button('LEVELS', 480, 390, 240, 52, () => show('levels'), false);
       back('MAIN MENU', home);
     }
-    if (screen !== 'splash') menuSound();
-    if (screen === 'title' || screen === 'lobby') a.grain();
+    footerButtons();
     dirty = false;
     if (focus >= buttons.length) focus = 0;
     canvas.setAttribute('aria-label', `Volt & Moss: ${screen}. ${buttons[focus]?.label ?? ''}`);
+  }
+  function stamp() {
+    a.B(0, 0, 960, 616, '#0a0c10');
+    a.bolt(430, 236, 2.4, '#ffbf50');
+    a.brassleaf(492, 236, 2.4, '#bbde57');
+    a.stamp('BENT PIN', 480, 322, 40, '#ffe6a6', 0, 1);
+    a.stamp('AND BUD', 480, 372, 22, '#bbde57', 0, 0.8);
+    a.type('presents', 480, 424, 17, '#94a09a', 400, 'Arial, sans-serif');
   }
   function restart() {
     if (mode === 'online') vote(world.votes[active] === retry ? cancel : retry);
@@ -291,36 +442,23 @@ export const mount: Mount = (canvas, game, launch) => {
     else if (screen === 'menu' || screen === 'results' ||
       (screen === 'lobby' && ['opponent-left', 'error', 'finished'].includes(status.phase))) paint(world, performance.now(), -1);
     refresh();
-    highlight = true;
   }
   function handleFocus(index: number) {
     focus = index;
-    highlight = true;
     canvas.setAttribute('aria-label', `Volt & Moss: ${screen}. ${buttons[focus]?.label ?? ''}`);
-  }
-  function hit(event: MouseEvent) {
-    if (!buttons.length) prepareMenu();
-    const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(rect.width / 960, rect.height / 616);
-    const x = (event.clientX - rect.left - rect.width / 2) / scale + 480;
-    const y = (event.clientY - rect.top - rect.height / 2) / scale + 308;
-    if (screen === 'play') return y < 40 && x > 764 ? x < 858 ? -2 : -3 : -1;
-    return buttons.findIndex(b => Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.y - y) <= b.h / 2);
   }
   const abort = new AbortController();
   const opts = { signal: abort.signal };
   canvas.addEventListener('pointermove', e => {
-    const hover = hit(e);
-    canvas.style.cursor = hover !== -1 ? 'pointer' : 'default';
-    if (hover >= 0 && hover !== focus) handleFocus(hover);
+    const target = pick(point(e));
+    canvas.style.cursor = target ? 'pointer' : 'default';
+    if (target?.list === buttons && target.hit !== focus) handleFocus(target.hit);
   }, opts);
   canvas.addEventListener('click', e => {
     sound.unlock();
-    const target = hit(e);
-    if (target !== -1) sound.click();
-    if (target === -2) restart();
-    else if (target === -3) pause();
-    else buttons[target]?.run();
+    const target = pick(point(e));
+    if (target) sound.click();
+    target?.list[target.hit].run();
   }, opts);
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || !codes.has(e.code) ||
@@ -329,7 +467,8 @@ export const mount: Mount = (canvas, game, launch) => {
     if (e.repeat) return;
     sound.unlock();
     const code = e.code;
-    if (code === 'KeyM') return toggle();
+    if (code === 'KeyM') return toggleSound();
+    if (screen === 'boot') return;
     if (screen === 'splash') return show('title');
     if (code === 'Escape' || code === 'KeyP') {
       if (screen === 'play' || screen === 'menu') pause();
@@ -345,6 +484,7 @@ export const mount: Mount = (canvas, game, launch) => {
         clearKeys();
         return;
       }
+      if (code === 'Enter') return;
       held.add(code);
       taps.set(code, performance.now() + (mode === 'online' ? 84 : 30));
     } else if (buttons.length) {
@@ -474,6 +614,93 @@ export const mount: Mount = (canvas, game, launch) => {
     heard.power = world.power;
     sound.bed(Math.min(3, Math.floor(world.level / 5)));
   }
+  const tasks: (() => void)[] = [
+    () => sound.prepare(),
+    () => warm(),
+    () => { const art = workshop(titleArt.getContext('2d')!); art.title(); },
+    () => {
+      const art = workshop(titleArt.getContext('2d')!);
+      art.B(0, 0, 960, 616, null, null, 0);
+      for (let i = 0; i < 3; i++) art.gem(120 + i * 30, 596, i % 2 === 0, 0.7, false);
+    },
+    () => sound.bed(0),
+  ];
+  let step = 0, booted = false, readyAt = 0;
+  function boot(now: number) {
+    if (step < tasks.length) {
+      tasks[step++]();
+      dirty = true;
+    } else if (!booted) {
+      booted = true;
+      readyAt = now;
+    } else if (now - readyAt > 420) {
+      if (launch.mode === 'title' && requested < 0) show('splash');
+      else begin();
+    }
+  }
+  function compose(now: number) {
+    chrome.length = 0;
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.fillStyle = '#06090d';
+    sctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    if (screen === 'boot') {
+      const progress = Math.min(1, step / tasks.length);
+      ch.bolt(STAGE_W / 2 - 26, 196, 1.5, '#ffbf50');
+      ch.brassleaf(STAGE_W / 2 + 22, 196, 1.5, '#bbde57');
+      ch.stamp('BENT PIN', STAGE_W / 2, 240, 20, '#ffe6a6', 0, 0.8);
+      ch.B(190, 268, 260, 20, '#0d1216', ch.ink, 2, 3);
+      ch.B(194, 272, 252 * progress, 12, '#ffc042', null, 0, 2);
+      ch.B(194, 272, 252 * progress, 3, '#ffe08a', null, 0, 2);
+      ch.type(`LOADING ${String(Math.round(progress * 100)).padStart(3, '0')}%`, STAGE_W / 2, 304, 11, '#cbd2c0', 700, 'Arial, sans-serif');
+      ch.type(step < tasks.length ? 'WIRING THE SWITCHYARD' : 'PRESS ANY KEY', STAGE_W / 2, 322, 9, '#7d8a84', 400, 'Arial, sans-serif');
+      return;
+    }
+    if (screen === 'splash') {
+      sctx.fillStyle = '#0a0c10';
+      sctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      sctx.setTransform(K, 0, 0, K, 0, TOP);
+      sctx.drawImage(menu, 0, 0);
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      chrome.push({ label: 'Skip', x: STAGE_W / 2, y: STAGE_H / 2, w: STAGE_W, h: STAGE_H, run: () => show('title') });
+      return;
+    }
+    bands();
+    if (screen === 'play') {
+      sctx.setTransform(K, 0, 0, K, 0, TOP);
+      paint(world, now, mode === 'local' ? -1 : active);
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      hud();
+    } else {
+      sctx.setTransform(K, 0, 0, K, 0, TOP);
+      sctx.drawImage(menu, 0, 0);
+      if (screen === 'levels') {
+        const index = buttons[focus]?.level ?? 0;
+        const record = save.best[index];
+        const detail = record ? `Best: ${clock(record.time)}    Gems: ${record.gems}/${marks(index, record).total}` :
+          `${levels[index].par} s target`;
+        ink.type(`${levels[index].name}    /    ${detail}`, 480, 448, 20);
+      }
+      for (const [i, item] of buttons.entries()) {
+        if (item.ax === undefined) continue;
+        if (item.kind === 'level') {
+          if (i === focus) ink.B(item.ax - item.aw! / 2, item.ay! - item.ah! / 2, item.aw!, item.ah!, null, '#ffcc53', 3, 4);
+        } else if (item.kind === 'key' && i === focus) ink.lampEye(item.ax - item.aw! / 2 + 11, item.ay!, 3, 0.6);
+      }
+      if (screen === 'title') attract(front, now);
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    footerDraw();
+    if (screen !== 'play') {
+      ch.B(8, 5, 118, TOP - 10, '#141c20', '#5c6a63', 1, 2);
+      ch.type('SPONSORED BY', 67, TOP / 2 - 5, 7.5, '#93a199', 700, 'Arial, sans-serif', 108);
+      ch.type('CIRCUIT SAVERS', 67, TOP / 2 + 6, 10, '#ffd97a', 700, 'Arial, sans-serif', 108);
+    }
+    if (screen === 'title') sound.bed(0);
+    if (screen === 'lobby' && (status.phase === 'searching' || status.phase === 'still-searching')) {
+      ch.B(278, 243, 84, 24, '#10151d', ch.ink, 2.5, 3);
+      ch.segment(clock(Math.max(0, now - clockStart) * 0.06), 320, 255, 13);
+    }
+  }
   function frame(now: number) {
     if (!canvas.isConnected) {
       close();
@@ -481,7 +708,8 @@ export const mount: Mount = (canvas, game, launch) => {
       sound.close();
       return;
     }
-    if (screen === 'splash' && now - entered > 1150) show('title');
+    if (screen === 'boot') boot(now);
+    else if (screen === 'splash' && now - entered > 1600) show('title');
     network(now);
     if (screen === 'play' && mode !== 'online') {
       accumulator += Math.min(now - last, 100);
@@ -494,7 +722,6 @@ export const mount: Mount = (canvas, game, launch) => {
     last = now;
     updates();
     if (screen === 'play') {
-      paint(world, now, mode === 'local' ? -1 : active);
       frames++;
       feedback(now);
       const asking = world.votes.indexOf(retry);
@@ -503,47 +730,35 @@ export const mount: Mount = (canvas, game, launch) => {
           world.ticks < 420 ? levels[world.level].hint : '';
       const note = world.level !== 0 || world.ticks >= 365 ? '' : mode === 'solo' ? '← → Move    ↑ Jump    Space Swap' :
         mode === 'local' ? 'Volt: A W D     Moss: ← ↑ →' : `${names[active]}: ← → Move    ↑ Jump`;
-      hints(text || coach(), note);
+      hintText = text || coach() || note;
+      prepareMenu();
+      compose(now);
     } else {
       if (screen === 'results' && now - entered < 900) dirty = true;
       if (screen === 'lobby' && status.phase === 'finished' && now - graded < 900) dirty = true;
       prepareMenu();
-      const blit = highlight || screen === 'title';
-      highlight = false;
-      if (blit) {
-        ctx.drawImage(menu, 0, 0);
-        if (screen === 'levels') {
-          const index = buttons[focus]?.level ?? 0;
-          const record = save.best[index];
-          const detail = record ? `Best: ${clock(record.time)}    Gems: ${record.gems}/${marks(index, record).total}` :
-            `${levels[index].par} s target`;
-          ink.type(`${levels[index].name}    /    ${detail}`, 480, 451, 21);
-        }
-        if (screen !== 'splash') for (const [i, item] of buttons.entries()) {
-          if (item.level !== undefined || item.label === 'Sound') {
-            if (i === focus) ink.B(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h, null, '#ffcc53', 3, 4);
-          } else ink.lampEye(item.x - item.w / 2 + 11, item.y, i === focus ? 3 : 0, 0.6);
-        }
-      }
-      if (screen === 'title') {
-        attract(front, now);
-        sound.bed(0);
-      }
-      if (screen === 'lobby' && (status.phase === 'searching' || status.phase === 'still-searching')) {
-        ink.B(417, 313, 126, 34, '#10151d', ink.ink, 3, 4);
-        ink.segment(clock(Math.max(0, now - clockStart) * 0.06), 480, 330, 19);
-      }
+      compose(now);
     }
+    canvas.style.imageRendering = settings.quality === 'low' ? 'pixelated' : 'auto';
     requestAnimationFrame(frame);
   }
   const query = new URLSearchParams(location.search);
   const requested = query.has('level') ?
     levels.findIndex((_, i) => query.get('level') === String(i + 1)) :
     levels.findIndex((_, i) => i % 5 === 0 && query.get('chapter') === String(i / 5 + 1));
-  if (launch.mode !== 'title' && launch.mode !== 'solo') online(launch);
-  else if (requested >= 0) {
-    if (requested <= save.frontier()) play(requested);
-    else show('levels');
-  } else if (launch.mode === 'solo') play(save.frontier());
+  function begin() {
+    if (launch.mode !== 'title' && launch.mode !== 'solo') online(launch);
+    else if (requested >= 0) {
+      if (requested <= save.frontier()) play(requested);
+      else show('levels');
+    } else if (launch.mode === 'solo') play(save.frontier());
+    else show('title');
+  }
+  if (import.meta.env.MODE === 'e2e') {
+    step = tasks.length;
+    booted = true;
+    for (const task of tasks) task();
+    begin();
+  } else entered = performance.now();
   requestAnimationFrame(frame);
 };

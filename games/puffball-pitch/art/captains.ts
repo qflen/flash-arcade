@@ -1,3 +1,4 @@
+import { morel, sprig } from './challengers';
 import {
   c,
   PI,
@@ -251,13 +252,29 @@ function boot(x: number, y: number, a: number, s: number, team: string[]) {
     a,
   );
 }
-export function captain(id: number, x: number, y: number, s: number, pose = 'idle', angle = 0, flip = id) {
+export function portrait(id: number, sad = false, won = false, jump = false) {
+  if (id === 0) clod(sad, won);
+  else if (id === 1) pip(sad, jump);
+  else if (id === 2) sprig(sad, won);
+  else morel(sad, won);
+}
+
+export function captain(
+  id: number,
+  x: number,
+  y: number,
+  s: number,
+  pose = 'idle',
+  angle = 0,
+  flip = id % 2,
+  mirror = false,
+) {
   at(
     x,
     y,
     flip ? -s : s,
     () => {
-      let T = id ? red : mint,
+      let T = flip ? red : mint,
         kick = pose === 'kick',
         stride = pose === 'run',
         won = pose === 'win',
@@ -269,7 +286,7 @@ export function captain(id: number, x: number, y: number, s: number, pose = 'idl
         1,
         () => {
           path('M-8 -4 Q15 -1 22 15 L9 20 L-6 14Z', T[2], ink, 4);
-          dot(21, 18, 10, id ? '#ffad22' : '#efd0a7', ink, 4);
+          dot(21, 18, 10, id === 1 ? '#ffad22' : '#efd0a7', ink, 4);
         },
         jump ? -1.5 : kick ? -0.68 : 0.14,
       );
@@ -286,7 +303,12 @@ export function captain(id: number, x: number, y: number, s: number, pose = 'idl
         () => {
           path('M3 -6 Q-16 -6 -21 9 L-8 16 L6 9Z', T[1], ink, 3.5);
           path('M-18 4 L-6 11', null, white, 3.5);
-          path('M-20 10 Q-29 11 -27 22 Q-24 31 -12 26 Q-4 23 -10 15Z', id ? '#ffb91e' : '#f4ceaf', ink, 3.5);
+          path(
+            'M-20 10 Q-29 11 -27 22 Q-24 31 -12 26 Q-4 23 -10 15Z',
+            id === 1 ? '#ffb91e' : '#f4ceaf',
+            ink,
+            3.5,
+          );
           path('M-22 19 L-21 23 M-15 18 L-15 21', null, ink, 1.8);
         },
         kick ? 0.97 : jump ? 1.8 : -0.16,
@@ -299,7 +321,16 @@ export function captain(id: number, x: number, y: number, s: number, pose = 'idl
         0,
         sad ? 7 : 0,
         1,
-        () => (id ? pip(sad, jump) : clod(sad, won)),
+        () => {
+          portrait(id, sad, won, jump);
+          if (mirror) {
+            path('M-57 -23 Q-79 -40 -99 -17 L-87 -14 L-95 -4 L-53 -13Z', T[2], ink, 3);
+            path('M-61 -4 L-65 -26 Q-16 -58 59 -38 L62 -20 Q-3 -34 -61 -4Z', G(-44, -7, ...T), ink, 3);
+            path('M-63 -22 Q-14 -49 60 -34 L60 -29 Q-6 -45 -62 -17Z', white);
+            for (let j = 0; j < (flip ? 2 : 1); j++)
+              at(-33 + 10 * j, -25, 1, () => box(-3, -4, 6, 12, white, ink, 1), -0.45);
+          }
+        },
         sad ? 0.16 : won ? -0.13 : jump ? 0.08 : kick ? 0.14 : 0,
       );
       if (won)
