@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Phase, Status } from '../net/client/types.ts';
 import sim, { type State } from '../games/snowbank-scramble/sim/index.ts';
-import { direction } from './snowbank-solver.ts';
+import { direction, hold } from './snowbank-solver.ts';
 import { multiplayer } from './multiplayer.ts';
 
 declare global {
@@ -56,6 +56,8 @@ async function solve(pages: Page[], seats: number[], budget = 600, keep = 0) {
   for (let n = 0; n < budget; n++) {
     const states = await Promise.all(pages.map(async page => (await read(page)).state));
     if (states.every(s => !s || sim.result(s))) break;
+    if (keep && n === 0) hold(states.find(Boolean)!, keep);
+    if (!keep && n === 0) hold(states.find(Boolean)!, 0);
     if (keep && states.every(s => !s || s.left <= keep)) break;
     for (const [i, page] of pages.entries()) {
       const s = states[i];
