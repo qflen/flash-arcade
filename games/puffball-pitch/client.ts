@@ -41,7 +41,10 @@ export const mount: Mount = (canvas, game, launch) => {
   let earned: string[] = [];
   let collected = 0;
   const held = new Set<string>();
-  const taps = new Map<string, number>();
+  const taps = new Set<string>();
+  // Taps stay held until a frame has sampled them, so a slow frame cannot eat
+  // a jump the way a wall-clock window did.
+  const latched = new Map<string, number>();
   let pitch: Pitch;
   let mode: Mode = 'solo';
   let screen: Screen = 'splash';
@@ -85,6 +88,7 @@ export const mount: Mount = (canvas, game, launch) => {
   function clear() {
     held.clear();
     taps.clear();
+    latched.clear();
     session?.input(0);
   }
   function show(next: Screen) {
@@ -364,16 +368,13 @@ export const mount: Mount = (canvas, game, launch) => {
       if (e.type === 'keydown') {
         sound.unlock();
         held.add(code);
-        if (keys[code] & (JUMP | KICK)) taps.set(code, performance.now() + 38);
+        if (keys[code] & (JUMP | KICK)) {
+          taps.add(code);
+          latched.delete(code);
+        }
         if (mode === 'online') session?.input(mask(false));
-      } else {
-        const expiry = taps.get(code);
-        if (expiry && expiry > performance.now()) {
-          setTimeout(() => {
-            if (taps.get(code) === expiry) release(code);
-          }, expiry - performance.now());
-        } else release(code);
-      }
+      } else if (taps.has(code)) latched.set(code, 1);
+      else release(code);
       return;
     }
     if (e.type !== 'keydown' || e.repeat) return;
@@ -505,10 +506,8 @@ export const mount: Mount = (canvas, game, launch) => {
     }
   }
   function frame(now: number) {
-    if (screen === 'loading') {
-      if (jobs?.length) loading();
-      if (!jobs?.length && now - start > 320) show('splash');
-    }
+    if (jobs?.length) loading();
+    if (screen === 'loading' && !jobs?.length && now - start > 320) show('splash');
     if (screen === 'splash' && now - start > 650) welcome();
     if (copyUntil && now >= copyUntil) {
       copyUntil = 0;
@@ -580,6 +579,13 @@ export const mount: Mount = (canvas, game, launch) => {
         drawTargets(targets, highlighted, sound.muted, sound.music);
         dirty = false;
       });
+    for (const [code, wait] of latched) {
+      if (wait > 0) latched.set(code, wait - 1);
+      else {
+        latched.delete(code);
+        release(code);
+      }
+    }
     requestAnimationFrame(frame);
   }
   if (!skip) {

@@ -404,10 +404,16 @@ export class Screens {
       frame(300, 222, 440, 214);
       text(result.headline, 300, 140, 26, golden, 400, ink, 3, 0.05);
       result.draw();
-      if (mode === 'cup') add('cup', records.leg === legs.length ? 'LIFT THE CUP' : 'CUP TABLE', 300, 320, 200, 28, true);
-      else if (phase === 'opponent-left' || status.restarted)
-        add('quickplay', 'FIND A MATCH', 300, 320, 200, 28, true);
-      else if (!status.voted) add('rematch', 'REMATCH', 300, 320, 200, 28, true);
+      if (mode === 'cup') {
+        add('cup', records.leg === legs.length ? 'LIFT THE CUP' : 'CUP TABLE', 216, 320, 184, 26, true);
+        add('home', 'MAIN MENU', 404, 320, 140, 26);
+      } else if (phase === 'opponent-left' || status.restarted) {
+        add('quickplay', 'FIND A MATCH', 216, 320, 184, 26, true);
+        add('home', 'MAIN MENU', 404, 320, 140, 26);
+      } else if (!status.voted) {
+        add('rematch', 'REMATCH', 216, 320, 184, 26, true);
+        add('home', 'MAIN MENU', 404, 320, 140, 26);
+      } else add('home', 'MAIN MENU', 300, 320, 170, 26, true);
       this.foot('', false, false, status.seat ?? 0, false);
       chrome();
     } else if (screen === 'online' || screen === 'difficulty' || screen === 'lobby') {
@@ -435,11 +441,16 @@ export class Screens {
         add('home', 'MAIN MENU', 300, 282, 170, 24);
       } else {
         lobby(status, elapsed, copied);
-        if (phase === 'hosting') add('copy', copied ? 'COPIED!' : 'COPY LINK', 300, 306, 160, 26, true);
+        if (phase === 'hosting') {
+          add('copy', copied ? 'COPIED!' : 'COPY LINK', 300, 306, 160, 26, true);
+          add('home', 'MAIN MENU', 300, 340, 150, 24);
+        }
         if (phase === 'searching' || phase === 'still-searching') {
           if (phase === 'still-searching') add('practice', 'PLAY THE CPU', 300, 300, 180, 28, true);
           add('home', 'CANCEL', 300, 340, 150, 24);
         }
+        if (phase === 'reconnecting' || phase === 'opponent-disconnected')
+          add('home', 'MAIN MENU', 300, 340, 150, 24);
         if (phase === 'error') add('home', 'MAIN MENU', 300, 316, 160, 26, true);
       }
       this.foot('', false, false, status.seat ?? 0, false);

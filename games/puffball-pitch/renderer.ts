@@ -145,6 +145,7 @@ export class Pitch {
               : running && tick % 12 < 6
                 ? 'run'
                 : 'idle';
+        if (!poses[pose]) this.poses(p.captain, pose);
         oval(px, 466, 30 + py / 24, 4 + py / 118, '#18482975');
         if (quality > 1 && running && Math.abs(p.vx) > 4 * UNIT)
           at(px, 461, Math.sign(p.vx), () => c.drawImage(this.clipping, -98, -42), 0, 1);

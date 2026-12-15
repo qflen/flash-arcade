@@ -14,6 +14,7 @@ export class Sound {
       this.gain.connect(this.context.destination);
     }
     if (this.context.state === 'suspended') void this.context.resume();
+    if (this.music && !this.timer) this.timer = window.setInterval(() => this.pulse(), 208);
   }
 
   toggle() {
@@ -48,8 +49,6 @@ export class Sound {
   startMusic() {
     if (!this.music || this.timer) return;
     this.unlock();
-    if (!this.context) return;
-    this.timer = window.setInterval(() => this.pulse(), 208);
   }
 
   stopMusic() {
