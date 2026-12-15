@@ -688,7 +688,18 @@ export function workshop(c: CanvasRenderingContext2D) {
         c.translate(6, 0);
         continue;
       }
-      let a = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'][+k];
+      const glyphs: Record<string, string> = {
+        '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg',
+        '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g',
+        A: 'abcefg', B: 'cdefg', C: 'adef', D: 'bcdeg', E: 'adefg', F: 'aefg', G: 'acdef', H: 'bcefg',
+        J: 'bcde', L: 'def', N: 'ceg', P: 'abefg', R: 'aefg', S: 'acdfg', T: 'defg', U: 'bcdef',
+        V: 'cdeg', Y: 'bcdfg', Z: 'abdeg',
+      };
+      const a = glyphs[k.toUpperCase()];
+      if (!a) {
+        c.translate(14, 0);
+        continue;
+      }
       for (const [u, v, b, id] of [
         [0, 0, 0, 'a'],
         [10, 0, 1, 'b'],

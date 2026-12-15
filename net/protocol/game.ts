@@ -9,7 +9,7 @@ interface Rules<S> {
   validInput(bits: number): boolean;
   applyInput(state: S, seat: Seat, bits: number): void;
   select?(state: S, seat: Seat, bits: number): void;
-  step(state: S): void;
+  step(state: S, predict?: Seat): void;
   result(state: S): Result | null;
   encodeSnapshot(state: S, base?: S): Uint8Array;
   decodeSnapshot(bytes: Uint8Array, base?: S): S;
