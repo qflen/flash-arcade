@@ -50,9 +50,9 @@ function vignette(a: Art, x: number, y: number, title: string, draw: () => void)
 
 export function tutorial(a: Art) {
   cabinet(a, 'HOW TO PLAY');
-  a.type('Volt  W A S D', 300, 160, 18, '#8ff0ff');
-  a.type('Moss  ↑ ← ↓ →', 520, 160, 18, '#d5ff7c');
-  a.type('Left  •  Jump  •  Right  •  Switch', 480, 188, 15, '#b9c3c9');
+  a.type('Volt  W A S D', 372, 150, 18, '#8ff0ff');
+  a.type('Moss  ↑ ← ↓ →', 590, 150, 18, '#d5ff7c');
+  a.type('Space swaps heroes  •  online: either set of keys', 480, 176, 15, '#b9c3c9');
   const cells: [string, () => void][] = [
     ['VOLT CROSSES WIRES', () => {
       a.trench(-6, 74, 76, true);
@@ -116,7 +116,6 @@ export function tutorial(a: Art) {
   cells.forEach(([title, draw], i) => {
     vignette(a, 258 + (i % 3) * 222, 234 + Math.floor(i / 3) * 100, title, draw);
   });
-  a.type('Solo: Space swaps heroes.   Online: either set of keys.', 480, 516, 17, '#ffdc86');
 }
 
 export function attract(a: Art, now: number) {

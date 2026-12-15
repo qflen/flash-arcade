@@ -21,6 +21,7 @@ export const mount: Mount = (canvas, game, launch) => {
   menu.width = canvas.width;
   menu.height = canvas.height;
   const ink = workshop(ctx);
+  const front = workshop(ctx);
   const a = workshop(menu.getContext('2d', { willReadFrequently: true })!);
   const { draw: paint, hints, impact } = scenery(ctx);
   const sound = soundBox();
@@ -413,7 +414,7 @@ export const mount: Mount = (canvas, game, launch) => {
       }
     }
   }
-  const effects = seats.map(() => ({ grounded: true, mask: 0 }));
+  const effects = seats.map(() => ({ grounded: true, mask: 0, y: 0 }));
   const heard = { level: -1, latch: 0, power: 0, lift: 0, doors: 0, death: 0, chain: 0, spark: 0 };
   function feedback(now: number) {
     const def = levels[world.level];
@@ -426,9 +427,9 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     for (const i of seats) {
       const fx = effects[i], h = world.heroes[i];
-      const launched = def.springs?.some(([x, y, feed]) => y === h.y && Math.abs(x - h.x) <= 36 && (world.power & feed) === feed);
+      const launched = !!def.springs?.some(([x, y, feed]) => Math.abs(y - fx.y) <= 2 && Math.abs(x - h.x) <= 36 && (world.power & feed) === feed);
       if (fx.grounded && !h.grounded && h.vy < 0) {
-        sound.spring(i, launched && h.vy > -13);
+        sound.spring(i, launched);
         if (launched) sound.bud();
       }
       if (!fx.grounded && h.grounded) {
@@ -441,6 +442,7 @@ export const mount: Mount = (canvas, game, launch) => {
       }
       fx.mask = h.gems;
       fx.grounded = !!h.grounded;
+      fx.y = h.y;
     }
     const latch = world.latch & ~heard.latch;
     if (latch) for (const [, , bit] of def.switches) if (bit & latch) sound.lever(true);
@@ -517,7 +519,8 @@ export const mount: Mount = (canvas, game, launch) => {
         }
       }
       if (screen === 'title') {
-        attract(ink, now);
+        if (!highlight) ctx.drawImage(menu, 0, 0);
+        attract(front, now);
         sound.bed(0);
       }
       if (screen === 'lobby' && (status.phase === 'searching' || status.phase === 'still-searching')) {
@@ -527,11 +530,13 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     requestAnimationFrame(frame);
   }
-  const level = new URLSearchParams(location.search).get('level');
+  const query = new URLSearchParams(location.search);
+  const requested = query.has('level') ?
+    levels.findIndex((_, i) => query.get('level') === String(i + 1)) :
+    levels.findIndex((_, i) => i % 5 === 0 && query.get('chapter') === String(i / 5 + 1));
   if (launch.mode !== 'title' && launch.mode !== 'solo') online(launch);
-  else if (level && levels.some((_, i) => String(i + 1) === level)) {
-    const id = Number(level) - 1;
-    if (id <= save.frontier()) play(id);
+  else if (requested >= 0) {
+    if (requested <= save.frontier()) play(requested);
     else show('levels');
   } else if (launch.mode === 'solo') play(save.frontier());
   requestAnimationFrame(frame);
