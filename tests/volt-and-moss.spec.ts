@@ -187,3 +187,36 @@ multiplayer({
     await page.keyboard.press('Enter');
   },
 });
+
+test.describe('wall tiles on a 2x display', () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1000, height: 800 } });
+
+  test('every laid-out tile paints its whole canvas at high density', async ({ page }) => {
+    await page.goto('./');
+    await page.locator('a[aria-label="Volt & Moss"]').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const tiles = [...document.querySelectorAll('a[aria-label^="Volt & Moss"] canvas.art')] as HTMLCanvasElement[];
+      return tiles.length === 25 && tiles.every(canvas => canvas.clientWidth === 0 || canvas.width > 0);
+    });
+    const tiles = await page.evaluate(() => [...document.querySelectorAll('a[aria-label^="Volt & Moss"] canvas.art')]
+      .filter(canvas => canvas.clientWidth > 0)
+      .map(canvas => {
+        const art = canvas as HTMLCanvasElement;
+        const { width, height } = art;
+        const data = art.getContext('2d')!.getImageData(0, 0, width, height).data;
+        let left = width, top = height, right = -1, bottom = -1;
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4 + 3] > 8) {
+            left = Math.min(left, x); top = Math.min(top, y);
+            right = Math.max(right, x); bottom = Math.max(bottom, y);
+          }
+        }
+        return { density: width / art.clientWidth, painted: right < 0 ? 0 : ((right - left + 1) / width) * ((bottom - top + 1) / height) };
+      }));
+    expect(tiles.length).toBeGreaterThanOrEqual(20);
+    for (const tile of tiles) {
+      expect(tile.density).toBeCloseTo(2, 1);
+      expect(tile.painted).toBeGreaterThan(0.98);
+    }
+  });
+});

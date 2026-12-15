@@ -72,12 +72,20 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     field(a, '#1b2c38', '#47687a');
     rotor(a, 64, 62, 62, '#5f7d8a', '#2a3a45');
   } else if (chapter === 3) {
-    field(a, '#173a24', '#5aa04a');
-    for (let i = 0; i < 6; i++) a.fern(2 + i * 24, 136, 1.05, -0.42 + i * 0.17, ['#2f6b3a', '#4c9a3e', '#a6d266'], null);
-    a.leaf(104, 26, 0.8, 1.9, ['#2f7a2c', '#8fc93a', '#d8f06a']);
+    field(a, '#12361f', '#3f8a38');
+    a.leaf(112, 18, 2.2, 0.55, ['#2f7a2c', '#8fc93a', '#d8f06a']);
+    a.at(64, 116, 1.1);
+    a.moss(0, 0, 1, 0);
+    a.end();
   } else if (chapter === 4) {
-    field(a, '#5c2414', '#b9663a');
-    coils(a, 64, 34, 1.05);
+    field(a, '#4a1c10', '#a3542a');
+    a.B(14, 22, 100, 78, '#b8bfae', '#171f22', 4);
+    a.B(20, 28, 88, 66, '#5d6b6d', '#171f22', 2);
+    a.key(45, 46, 34, 22, '', false);
+    a.key(83, 46, 34, 22, '', true);
+    a.key(45, 76, 34, 22, '', false);
+    a.key(83, 76, 34, 22, '', false);
+    a.wire('M20 110Q64 96 108 110', 6, '#5d4b41', '#d6a664');
   } else if (index === 0) {
     field(a, '#7a3a12', '#f0b25a');
     rays(a, 64, 64, 12, 26, 86, '#c47a2e', 0.2);
@@ -150,8 +158,10 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     a.end();
   } else if (index === 11) {
     field(a, '#12311c', '#3f7a2a');
-    a.fern(22, 132, 1, 0.12);
-    a.fungus(84, 48, 2.6, 0.2);
+    a.fern(14, 136, 1.15, 0.1);
+    a.at(76, 128, 1.55);
+    a.fungus(0, 0, 1, 0.1);
+    a.end();
   } else if (index === 12) {
     field(a, '#54261a', '#b8653a');
     a.at(64, 92, 1.55);
@@ -161,16 +171,26 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
     a.moss(0, 0, 1, -0.04);
     a.end();
   } else if (index === 13) {
-    field(a, '#23300f', '#8aa834');
-    a.L([64, 128, 64, 20], '#2b4d1c', 6);
-    a.leaf(58, 112, 2.7, -0.44);
-    a.leaf(70, 84, 2.5, 0.46);
-    a.wire('M40 62Q64 50 88 62', 4, '#a63f1b', '#e0821f');
+    field(a, '#1c2d0c', '#78b02e');
+    a.wire('M-14 96Q64 58 142 100', 8, '#5d4b41', '#d6a664');
+    a.B(52, 74, 24, 20, '#c9812f', '#4a2320', 3);
+    a.dot(64, 84, 5, '#ffd873');
+    a.gem(50, 62, true, 2.1);
+    a.gem(80, 52, true, 2.1, false);
   } else if (index === 14) {
     field(a, '#0e2a1c', '#2c6b46');
-    a.poly([0, 0, 52, 0, 128, 62, 128, 128, 88, 128], '#f6f2b833');
-    a.poly([62, 0, 88, 0, 128, 34, 128, 54], '#f6f2b822');
-    for (let i = 0; i < 6; i++) a.fern(-4 + i * 26, 134, 1, -0.55 + i * 0.22, ['#1c4a2c', '#2f7a3a', '#6fb85a'], null);
+    a.poly([0, 0, 128, 0, 128, 20, 96, 30, 64, 22, 30, 34, 0, 26], '#123a22', '#0a2417', 3);
+    a.leaf(28, 6, 1.7, 2.6, ['#123a22', '#1f5c34', '#2f7a3a']);
+    a.leaf(104, 4, 1.6, 3.4, ['#123a22', '#1f5c34', '#2f7a3a']);
+    a.at(-18, 128, 1.5);
+    a.trench(0, 0, 58, false);
+    a.end();
+    a.at(120, 128, 1.5);
+    a.trench(0, 0, 58, false);
+    a.end();
+    a.at(70, 78, 0.45);
+    a.volt(0, 0, 1, 0.05, 'jump');
+    a.end();
   } else if (index === 15) {
     field(a, '#3a1712', '#8f4324');
     coils(a, 64, 30, 1.05);
