@@ -143,9 +143,12 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
         }
         await info.attach('traffic', { body: JSON.stringify(links.map(link => link.stats)), contentType: 'application/json' });
       } finally {
-        await Promise.all(pages.map(page => page.close()));
-        expect(errors).toEqual([]);
+        // Best effort: a page whose context Playwright already disposed during
+        // teardown throws Target.disposeBrowserContext, and that error would
+        // replace the real failure in the report.
+        await Promise.allSettled(pages.map(page => page.close().catch(() => undefined)));
       }
+      expect(errors).toEqual([]);
     });
   }
 }

@@ -18,7 +18,7 @@ class Budget {
     const now = Date.now();
     this.available = Math.min(6, this.available + (now - this.at) * rate / 1000) - 1;
     this.at = now;
-    if (this.available < 0) throw new Error('Rate limit');
+    return this.available >= 0;
   }
 }
 
@@ -142,15 +142,23 @@ export class MatchShard extends DurableObject<Env> {
     ws.addEventListener('error', disconnect);
     ws.addEventListener('message', async event => {
       if (player.ws !== ws || !this.matches.has(ticket.id)) return;
+      // A flooding client loses its own connection; the match and the other
+      // player survive, then follow the normal grace path. The seat is detached
+      // here rather than in the close handler, because a peer that never
+      // answers the close frame would otherwise keep it and the pause forever.
+      if (!player.messages.take(match.round.netHz + 8)) {
+        disconnect();
+        ws.close(1008, 'Too many messages');
+        return;
+      }
       try {
-        player.messages.take(match.round.netHz + 8);
         if (!(event.data instanceof ArrayBuffer) || event.data.byteLength > 24) throw new Error();
         const packet = new Reader(event.data);
         if (packet.op === Op.Leave) {
           packet.end();
           this.remove(ticket.id, match);
         } else if (match.next) {
-          if (packet.op === Op.Input || packet.op === Op.InputAck) player.inputs.take(match.round.netHz);
+          if ((packet.op === Op.Input || packet.op === Op.InputAck) && !player.inputs.take(match.round.netHz)) return;
           if (packet.op === Op.Vote && this.drainUntil) return;
           if (match.round.receive(match.seat(player), packet) === 'rematch') {
             if (await this.accepting() && this.matches.has(ticket.id)) match.rematch();
