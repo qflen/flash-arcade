@@ -84,6 +84,10 @@ In `tests/<slug>.spec.ts`, call `multiplayer` from `./multiplayer.ts` with:
 
 See `tests/multiplayer.spec.ts` for the complete example.
 Run `npm test -- tests/<slug>.spec.ts`.
+Key scripted tests on simulation state (hero position, pickups, scores), never on
+wall-clock step counts: acknowledgements arrive within a second, so an input's
+stamped frame can shift by a frame or two between runs.
+
 The harness uses two isolated Chromium contexts, 4×
 CPU slowdown and ordered WebSocket delivery with 120 ± 30 ms round trip
 and delayed retransmission of 2% of messages. The party case checks a

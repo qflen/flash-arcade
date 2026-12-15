@@ -19,7 +19,8 @@ Playwright picks up `tests/**/*.spec.ts`.
 
 See [multiplayer](net/README.md) for the session API and two-browser harness.
 See [local load testing](tools/loadtest/README.md) for the Node bot ramp
-and latency and traffic metrics.
+and latency and traffic metrics, and [the cost model](server/cost-model.md)
+for per-match and monthly figures (`npm run cost`).
 The Worker is same-origin in staging. On Pages, build with
 `VITE_WORKER_ORIGIN` set to the public HTTPS Worker origin (no secret).
 

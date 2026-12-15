@@ -5,6 +5,16 @@ import { handleLobby } from './lobby.ts';
 import { allowed, regionOf } from './region.ts';
 import { parseTicket } from './tickets.ts';
 import { control, namespace } from './rollout.ts';
+
+async function loadTest(request: Request, env: Env) {
+  const key = env.LOADTEST_KEY;
+  const given = request.headers.get('x-loadtest-key') ?? '';
+  if (!key || key.length < 16 || given.length !== key.length) return false;
+  const digest = async (value: string) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  const [a, b] = await Promise.all([digest(key), digest(given)]);
+  return a.every((byte, i) => byte === b[i]);
+}
 import { missingPage } from '../portal/missing.ts';
 
 export { PresenceHub, PresenceShard } from './presence.ts';
@@ -50,7 +60,9 @@ export default {
     const [, mode, slug, code] = parts;
     if (mode === 'quickplay' && code) return new Response(null, { status: 400 });
     const limiter = mode === 'party' ? env.ROOMS : env.QUEUE;
-    if (!(await limiter.limit({ key })).success) return new Response(null, { status: 429 });
+    if (!(await loadTest(request, env)) && !(await limiter.limit({ key })).success) {
+      return new Response(null, { status: 429 });
+    }
     return handleLobby(request, env, regionOf(request.cf), slug, mode === 'party' ? mode : 'quickplay', code);
   },
 } satisfies ExportedHandler<Env>;

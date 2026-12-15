@@ -8,6 +8,14 @@ export default defineConfig(({ mode }) => ({
   base: mode === 'staging' ? '/' : '/flash-arcade/',
   define: mode === 'staging' ? { 'import.meta.env.VITE_WORKER_ORIGIN': 'location.origin' } : {},
   plugins: [{
+    name: 'worker-origin-warning',
+    configResolved(config) {
+      if (config.mode === 'production' && !process.env.VITE_WORKER_ORIGIN) {
+        config.logger.warn('No VITE_WORKER_ORIGIN: this build will call the Pages host. '
+          + 'Set it to the Worker origin for launch (see server/go-live.md).');
+      }
+    },
+  }, {
     name: 'static-game-pages',
     enforce: 'post',
     configurePreviewServer(server) {
