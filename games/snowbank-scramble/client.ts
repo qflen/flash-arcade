@@ -1,6 +1,6 @@
 import type { Mount, Launch } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
-import sim, { DIG, DOWN, LEFT, RIGHT, SELECT, UP, rank, start, type State } from './sim/index';
+import sim, { DIG, DOWN, LEFT, READY, RIGHT, SELECT, UP, rank, start, type State } from './sim/index';
 import { plots } from './sim/plots';
 import { Screens, type Action, type Mode, type Screen, type Target } from './screens';
 import { I, L, U, C, layer, paint, r } from './art/pen';
@@ -35,6 +35,7 @@ export const mount: Mount = (canvas, game, launch) => {
   let targets:Target[]=[], focus=-1, dirty=true;
   let frames=0, elapsed=0, search=0, copyUntil=0, last=performance.now();
   let played:number|undefined;
+  let announced=-1,announcedAt=0;
   let queued=false;
   let cursor=0;
   let coach=localStorage.getItem('snowbank-coach')?9:0;
@@ -68,6 +69,7 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function close(){
     played=undefined;
+    announced=-1;
     const old=session;
     session=undefined;
     old?.close();
@@ -97,9 +99,17 @@ export const mount: Mount = (canvas, game, launch) => {
     if(mode!=='practice')close();
     begin(start(level,mode!=='two'));
   }
+  function announce(){
+    if(mode!=='online')return;
+    const far=firstOpen(),now=performance.now();
+    if(far===announced&&now-announcedAt<400)return;
+    announced=far;announcedAt=now;
+    session?.input(READY+far);
+  }
   function sync(s:State){
     state=s;
     if(s.chooser!==-1){
+      if(s.chooser!==status.seat||played===undefined)announce();
       if(played!==undefined){
         if(s.chooser===status.seat)session?.input(SELECT+played);
         return;
@@ -149,9 +159,9 @@ export const mount: Mount = (canvas, game, launch) => {
     sound.unlock();
     if(action!=='sound')sound.click();
     if(typeof action==='number'){
+      if(!unlocked(action)){sound.deny();return}
       if(mode==='online')session?.input(SELECT+action);
-      else if(unlocked(action))local(action);
-      else sound.deny();
+      else local(action);
       return;
     }
     switch(action){
@@ -169,7 +179,7 @@ export const mount: Mount = (canvas, game, launch) => {
         else local(state!.level);
         break;
       case 'portal':location.assign(import.meta.env.BASE_URL);break;
-      case 'sound':sound.muted=!sound.muted;sound.unlock();sound.click();dirty=true;break;
+      case 'sound':sound.toggle();sound.click();dirty=true;break;
     }
   }
   function mask(second=false){
@@ -266,9 +276,10 @@ export const mount: Mount = (canvas, game, launch) => {
     let snow=0;
     for(const v of s.ground)if(v&1)snow++;
     if(coach===0&&s.left<plots[0].waves[0].length)coach=1;
-    else if(coach===1&&snow>walls&&walls>=0){coach=2;walls=snow+2}
-    else if(coach===2&&snow<3){coach=9;try{localStorage.setItem('snowbank-coach','1')}catch{}}
-    if(coach===1&&snow>0&&!walls)walls=snow;
+    else if(coach===1){
+      if(snow>0&&(!walls||snow<walls))walls=snow;
+      if(snow>walls)coach=2;
+    }else if(coach===2&&snow<=walls){coach=9;try{localStorage.setItem('snowbank-coach','1')}catch{}}
     const lines=[[ 'WALK ONTO A BULB TO DIG IT UP',''],
       ['FACE OPEN GROUND, PRESS SPACE','TO RAISE A BANK IN A LINE'],
       ['PRESS SPACE AGAIN','TO SMASH THE WHOLE ROW']][Math.min(coach,2)];
@@ -344,7 +355,7 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   const pick=Number(new URLSearchParams(location.search).get('level'));
   const wanted=Number.isInteger(pick)&&pick>0&&pick<=plots.length&&unlocked(pick-1)?pick-1:-1;
-  if(launch.mode==='solo'&&wanted>=0)local(wanted);
+  if(wanted>=0&&(launch.mode==='solo'||launch.mode==='title'))local(wanted);
   else if(launch.mode==='solo'){cursor=firstOpen();show('map')}
   else if(launch.mode!=='title') online(launch);
   requestAnimationFrame(frame);

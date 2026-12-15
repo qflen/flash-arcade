@@ -2,9 +2,9 @@ import type { Seat, Sim } from '../../../net/protocol/game.ts';
 import { Reader, Writer } from '../../../net/protocol/wire.ts';
 import { cols, plots, rows } from './plots.ts';
 
-export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, DIG = 8, SELECT = 32;
+export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, DIG = 8, SELECT = 32, READY = 64;
 export const SNOW = 1, FIND = 2;
-export const limit = 1800;
+export const limit = (level: number) => Math.max(1800, plots[level].par * 15);
 const size = cols * rows;
 const dx = [0, 0, 1, 0, -1], dy = [0, -1, 0, 1, 0];
 
@@ -26,6 +26,7 @@ export interface Pest extends Actor {
 }
 export interface State {
   chooser: number;
+  reached: number[];
   level: number;
   tick: number;
   wave: number;
@@ -58,7 +59,7 @@ export function start(level: number, solo: boolean): State {
     }
   }
   for (const i of plot.waves[0]) ground[i] = FIND;
-  return { chooser: -1, level, tick: 0, wave: 0, left: plot.waves[0].length, hearts: 3, ground, players, pests };
+  return { chooser: -1, reached: [-1, -1], level, tick: 0, wave: 0, left: plot.waves[0].length, hearts: 3, ground, players, pests };
 }
 
 function adjacent(i: number, dir: number) {
@@ -114,32 +115,36 @@ function chase(s: State, crab: Pest) {
 }
 
 function burrow(s: State, digger: Pest) {
-  if (digger.under > 0) {
-    if (--digger.under) {
-      if (digger.wait > 0) digger.wait--;
-      else {
-        digger.wait = 4;
-        const mole = s.players
-          .map(p => ({ p, d: Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) }))
-          .sort((a, b) => a.d - b.d)[0];
-        if (mole && mole.d > 1) {
-          const x = digger.x + Math.sign(mole.p.x - digger.x), y = digger.y + Math.sign(mole.p.y - digger.y);
-          const i = x + y * cols;
-          if (!'#tcw'.includes(plots[s.level].cells[i]) && !s.players.some(a => cell(a) === i)) {
-            s.ground[i] &= ~SNOW;
-            Object.assign(digger, { x, y });
-          }
+  if (digger.under > 1) {
+    digger.under--;
+    if (digger.wait > 0) digger.wait--;
+    else {
+      digger.wait = 4;
+      const mole = s.players
+        .map(p => ({ p, d: Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (mole && mole.d > 1) {
+        const x = digger.x + Math.sign(mole.p.x - digger.x), y = digger.y + Math.sign(mole.p.y - digger.y);
+        const i = x + y * cols;
+        if (!'#tcw'.includes(plots[s.level].cells[i]) && !s.players.some(a => cell(a) === i)) {
+          s.ground[i] &= ~SNOW;
+          Object.assign(digger, { x, y });
         }
       }
-      return;
     }
-    digger.under = 22;
-  } else {
-    const near = s.players.some(p => Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) <= 1);
-    if (--digger.wait > 0 && !near) return;
-    digger.under = 22;
-    digger.wait = 12;
+    return;
   }
+  if (digger.under === 1) {
+    digger.under = 0;
+    digger.wait = 16;
+    return;
+  }
+  const near = s.players.some(p => Math.abs(p.x - digger.x) + Math.abs(p.y - digger.y) <= 1);
+  if (digger.wait > 0 && !near) {
+    digger.wait--;
+    return;
+  }
+  digger.under = 22;
 }
 
 function patrol(s: State, enemy: Pest) {
@@ -162,7 +167,7 @@ function patrol(s: State, enemy: Pest) {
 
 function hit(s: State) {
   for (const p of s.players) {
-    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p) && !(a.kind === 'digger' && a.under))) {
+    if (!p.grace && s.hearts && s.pests.some(a => cell(a) === cell(p) && !(a.kind === 'digger' && (a.under || a.wait > 8)))) {
       s.hearts--;
       p.grace = 22;
     }
@@ -172,7 +177,10 @@ function hit(s: State) {
 function step(s: State) {
   if (s.chooser !== -1) {
     const level = s.players[s.chooser].input - SELECT;
-    if (level >= 0 && level < plots.length) Object.assign(s, start(level, false));
+    if (level >= 0 && level < plots.length && level <= Math.max(...s.reached)) {
+      const { reached } = s;
+      Object.assign(s, start(level, false), { reached });
+    }
     return;
   }
   s.tick++;
@@ -201,6 +209,7 @@ export function rank(s: State) {
 
 function encodeSnapshot(s: State, base?: State) {
   const out = new Writer(s.level).uint(s.chooser + 1).uint(s.tick).uint(s.wave).uint(s.left).uint(s.hearts);
+  out.uint(s.reached[0] + 1).uint(s.reached[1] + 1);
   out.uint(s.players.length);
   for (const a of [...s.players, ...s.pests]) out.uint(cell(a)).uint(a.dir).uint(a.wait);
   for (const a of s.pests) out.uint(a.under);
@@ -214,8 +223,9 @@ function encodeSnapshot(s: State, base?: State) {
 function decodeSnapshot(bytes: Uint8Array, base?: State) {
   const input = new Reader(bytes);
   const chooser = input.uint() - 1, tick = input.uint(), wave = input.uint(), left = input.uint(), hearts = input.uint();
+  const reached = [input.uint() - 1, input.uint() - 1];
   const s = start(input.op, input.uint() === 1);
-  Object.assign(s, { chooser, tick, wave, left, hearts });
+  Object.assign(s, { chooser, tick, wave, left, hearts, reached });
   for (const a of [...s.players, ...s.pests]) {
     Object.assign(a, point(input.uint()), { dir: input.uint(), wait: input.uint() });
   }
@@ -245,14 +255,19 @@ const sim: Sim<State> = {
   },
   validInput(bits) {
     return Number.isInteger(bits) && bits >= 0 && ((bits < 16 && (bits & 7) <= LEFT)
-      || (bits >= SELECT && bits < SELECT + plots.length));
+      || (bits >= SELECT && bits < SELECT + plots.length)
+      || (bits >= READY && bits < READY + plots.length));
   },
   applyInput(s, seat, bits) {
+    if (bits >= READY) {
+      s.reached[seat] = Math.min(bits - READY, plots.length - 1);
+      return;
+    }
     const p = s.players[seat];
     if (p) p.input = (s.chooser === seat) === (bits >= SELECT) ? bits : 0;
   },
   step,
-  result: s => !s.hearts ? 'lost' : !s.left ? 'won' : s.tick >= limit ? 'lost' : null,
+  result: s => !s.hearts ? 'lost' : !s.left ? 'won' : s.tick >= limit(s.level) ? 'lost' : null,
   encodeSnapshot, decodeSnapshot,
   interpolate(predicted, from, to, alpha, local: Seat) {
     if (from.chooser !== to.chooser || to.chooser !== -1) return to;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import sim, { FIND, SNOW, cell, rank, start, type State } from '../games/snowbank-scramble/sim/index.ts';
+import sim, { FIND, READY, SELECT, SNOW, cell, rank, start, type State } from '../games/snowbank-scramble/sim/index.ts';
 import { cols, plots, rows, worlds } from '../games/snowbank-scramble/sim/plots.ts';
 import { act, reset } from './snowbank-solver.ts';
 
@@ -95,12 +95,28 @@ test('input masks outside the rules are rejected', () => {
 test('the party host chooses the plot and both moles then share it', () => {
   const s = sim.init(7, { mode: 'party', host: 1 });
   assert.equal(s.chooser, 1);
-  sim.applyInput(s, 1, 33);
+  sim.applyInput(s, 0, READY + 4);
+  sim.applyInput(s, 1, READY + 1);
+  sim.applyInput(s, 1, SELECT + 1);
   sim.step(s);
   assert.equal(s.chooser, -1);
   assert.equal(s.level, 1);
   assert.equal(s.players.length, 2);
   assert.equal(s.ground[plots[1].waves[0][0]], FIND);
+});
+
+test('a party cannot start a plot past the furthest progress in the room', () => {
+  const s = sim.init(7, { mode: 'party', host: 0 });
+  sim.applyInput(s, 0, READY + 1);
+  sim.applyInput(s, 1, READY);
+  sim.applyInput(s, 0, SELECT + 5);
+  sim.step(s);
+  assert.equal(s.chooser, 0);
+  assert.equal(s.level, 0);
+  sim.applyInput(s, 0, SELECT + 1);
+  sim.step(s);
+  assert.equal(s.level, 1);
+  assert.equal(s.chooser, -1);
 });
 
 test('the campaign is three worlds of eight well-formed plots', () => {
