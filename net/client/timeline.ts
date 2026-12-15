@@ -103,6 +103,7 @@ export class Timeline<S> {
         const frame = packet.uint();
         const base = packet.uint();
         const ack = packet.uint() - 1;
+        const applied = packet.uint();
         const controls: Pair<number> = [packet.uint(), packet.uint()];
         const source = this.snapshots.get(base);
         if (base && !source) {
@@ -117,11 +118,13 @@ export class Timeline<S> {
         }
         this.changes = this.changes.filter(change => change.frame > ack);
         const target = Math.max(frame, this.frame);
-        this.frame = frame;
+        const transit = ack < 0 ? 0 : Math.max(0, applied - ack);
+        const pending = this.changes[0]?.frame ?? frame + 1;
+        this.frame = Math.max(frame - Math.ceil(this.simHz / 4), Math.min(frame - transit, pending - 1));
         this.controls = controls;
         this.state = copy(this.sim, state);
         for (const change of this.changes) {
-          if (change.frame <= frame) this.controls[this.seat] = change.bits;
+          if (change.frame <= this.frame) this.controls[this.seat] = change.bits;
         }
         this.runTo(target);
         break;

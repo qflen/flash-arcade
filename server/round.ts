@@ -16,6 +16,7 @@ export class Round<S> {
   private state: S;
   private controls: Pair<number> = [0, 0];
   private lastInput: Pair<number> = [-1, -1];
+  private applied: Pair<number> = [0, 0];
   private ack: Pair<number> = [0, 0];
   private history = new Map<number, S>();
   private hashes = new Map<number, number>();
@@ -110,6 +111,7 @@ export class Round<S> {
           this.send(other(seat), new Writer(Op.Relay).uint(frame).uint(seat).uint(bits).finish());
         } else {
           this.controls[seat] = bits;
+          this.applied[seat] = this.frame + 1;
         }
         this.lastInput[seat] = frame;
         return;
@@ -168,7 +170,8 @@ export class Round<S> {
         const base = this.history.get(this.ack[seat]);
         const snapshot = this.snapshot(base);
         this.send(seat, new Writer(Op.Snapshot).uint(this.frame).uint(base === undefined ? 0 : this.ack[seat])
-          .uint(this.lastInput[seat] + 1).uint(this.controls[0]).uint(this.controls[1]).bytes(snapshot).finish());
+          .uint(this.lastInput[seat] + 1).uint(this.applied[seat])
+          .uint(this.controls[0]).uint(this.controls[1]).bytes(snapshot).finish());
       }
     }
   }

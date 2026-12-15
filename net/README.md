@@ -72,9 +72,13 @@ In `tests/<slug>.spec.ts`, call `multiplayer` from `./multiplayer.ts` with:
   inputs. Return the expected official `Result`; allow at least two more
   seconds of gameplay for performance sampling.
 - `action(page, name)` invoking `rematch`, `forfeit` or `leave` in the game.
+- Optional `acceptInvite(guest)` after invite navigation, `finish(p1,p2)`
+  for party decisions after FPS sampling, and `roundTimeout` in ms for
+  the official result (default 20,000; test budget adds 30,000).
 
-See `tests/multiplayer.spec.ts` for the complete example. Run `npm test --
-tests/<slug>.spec.ts`. The harness uses two isolated Chromium contexts, 4×
+See `tests/multiplayer.spec.ts` for the complete example.
+Run `npm test -- tests/<slug>.spec.ts`.
+The harness uses two isolated Chromium contexts, 4×
 CPU slowdown and ordered WebSocket delivery with 120 ± 30 ms round trip
 and delayed retransmission of 2% of messages. The party case checks a
 completed round, both votes, side swap and forfeit. Quickplay checks

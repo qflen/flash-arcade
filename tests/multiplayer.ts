@@ -5,6 +5,9 @@ import type { Result } from '../net/protocol/game.ts';
 
 interface Driver {
   slug: string;
+  roundTimeout?: number;
+  acceptInvite?(guest: Page): Promise<void>;
+  finish?(p1: Page, p2: Page): Promise<void>;
   read(page: Page): Promise<{ status: Status; phases: Phase[]; frames: number }>;
   play(p1: Page, p2: Page): Promise<Result>;
   action(page: Page, action: 'rematch' | 'forfeit' | 'leave'): Promise<void>;
@@ -50,13 +53,14 @@ async function impair(page: Page) {
   return { stats, disconnect: () => disconnect() };
 }
 
-export function multiplayer({ slug, read, play, action }: Driver) {
+export function multiplayer({ slug, read, play, action, acceptInvite, finish, roundTimeout = 20_000 }: Driver) {
   async function status(page: Page, expected: Status, timeout = 5000) {
     await expect.poll(async () => (await read(page))?.status, { timeout }).toMatchObject({ ...expected });
   }
 
   for (const mode of ['party', 'quickplay'] as const) {
     test(`${slug}: ${mode} under jitter and loss`, async ({ browser, baseURL }, info) => {
+      test.setTimeout(roundTimeout + 30_000);
       const pages = await Promise.all([browser.newPage({ baseURL }), browser.newPage({ baseURL })]);
       const [host, guest] = pages;
       const errors: string[] = [];
@@ -78,6 +82,7 @@ export function multiplayer({ slug, read, play, action }: Driver) {
           expect(invite.origin + invite.pathname).toBe(new URL(`games/${slug}/`, baseURL).href);
           expect(invite.searchParams.get('room')).toMatch(/^[A-Z0-9]{6}$/);
           await guest.goto(invite.href);
+          await acceptInvite?.(guest);
         } else {
           await status(host, { phase: 'searching' });
           await guest.goto(url);
@@ -98,7 +103,8 @@ export function multiplayer({ slug, read, play, action }: Driver) {
           await info.attach('fps-4x', { body: JSON.stringify(fps), contentType: 'application/json' });
           expect(Math.min(...fps)).toBeGreaterThan(55);
           await info.attach('gameplay', { body: await p1.screenshot(), contentType: 'image/png' });
-          await Promise.all(pages.map(page => status(page, { phase: 'finished', result }, 20000)));
+          await finish?.(p1, p2);
+          await Promise.all(pages.map(page => status(page, { phase: 'finished', result }, roundTimeout)));
           for (const { stats } of links) expect(stats.retransmits).toBeGreaterThan(0);
           await action(p1, 'rematch');
           await status(p1, { phase: 'finished', voted: true });
