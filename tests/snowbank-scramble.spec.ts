@@ -52,6 +52,7 @@ async function release(page: Page, seat: number) {
 }
 
 async function solve(pages: Page[], seats: number[], budget = 600, keep = 0) {
+  // keep leaves that many finds buried so the caller can sample frames mid-round
   for (let n = 0; n < budget; n++) {
     const states = await Promise.all(pages.map(async page => (await read(page)).state));
     if (states.every(s => !s || sim.result(s))) break;

@@ -6,6 +6,7 @@ type Frame<S> = { state: S; controls: Pair<number> };
 type Snapshot<S> = { state: S; time: number };
 const maxRollback = 8;
 const inputDelay = 2;
+const idleAckMs = 1000;
 
 export class Timeline<S> {
   readonly number: number;
@@ -24,6 +25,7 @@ export class Timeline<S> {
   private netHz: number;
   private nextInput = 0;
   private nextAck = 0;
+  private pendingAck = 0;
   private sent: number;
   private lastStamp = -1;
 
@@ -67,7 +69,9 @@ export class Timeline<S> {
       for (const change of this.changes) {
         if (change.frame === this.frame) this.controls[change.seat] = change.bits;
       }
-      if (!this.sim.result(this.state)) advance(this.sim, this.state, this.controls);
+      if (!this.sim.result(this.state)) {
+        advance(this.sim, this.state, this.controls, this.sim.mode === 'authoritative' ? this.seat : undefined);
+      }
       if (this.sim.mode === 'rollback' && this.frame % 30 === 0) {
         remember(this.hashes, this.frame, this.sim.hash(this.state), 8);
       }
@@ -91,7 +95,13 @@ export class Timeline<S> {
       this.sent = bits;
       this.lastStamp = frame;
       this.changes.push({ frame, seat: this.seat, bits });
-      this.send(this.command(Op.Input).uint(frame).uint(bits));
+      if (this.pendingAck) {
+        this.send(this.command(Op.InputAck).uint(frame).uint(bits).uint(this.pendingAck));
+        this.pendingAck = 0;
+        this.nextAck = now + idleAckMs;
+      } else {
+        this.send(this.command(Op.Input).uint(frame).uint(bits));
+      }
     }
     if (!rollback) this.controls[this.seat] = bits;
     this.runTo(target);
@@ -114,7 +124,10 @@ export class Timeline<S> {
         remember(this.snapshots, frame, { state, time: now }, this.netHz * 3);
         if (now >= this.nextAck) {
           this.send(this.command(Op.Ack).uint(frame));
-          this.nextAck = now + 300;
+          this.nextAck = now + idleAckMs;
+          this.pendingAck = 0;
+        } else {
+          this.pendingAck = frame;
         }
         this.changes = this.changes.filter(change => change.frame > ack);
         const target = Math.max(frame, this.frame);

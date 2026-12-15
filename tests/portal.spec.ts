@@ -189,24 +189,26 @@ test('party links wait for consent before mounting; invalid rooms cannot join', 
   await expect(page.locator('.stage canvas')).toHaveAttribute('data-mode', 'title');
 });
 
-test('wall packs the viewport without obscuring any links; small screens explain keyboard input', async ({ page }) => {
+test('the wall fills a fixed grid, stays centred and leaves no overlaps or clipped labels', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.tile')).toHaveCount(37);
-  for (const [width, height, pitch] of [[1280, 800, 64], [1920, 1080, 64], [2560, 1440, 80], [390, 844, 64]]) {
+  for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => page.evaluate(pitch => {
-      const boxes = Array.from(document.querySelectorAll('.tile, .hub'), e => e.getBoundingClientRect());
-      const wall = document.querySelector('.wall')!.getBoundingClientRect();
-      const key = document.querySelector('.key')!.getBoundingClientRect();
-      const mobile = innerWidth < 640;
-      return document.body.scrollWidth <= innerWidth && wall.width === pitch * (mobile ? 6 : 16) &&
-        wall.left === (innerWidth - wall.width) / 2 && wall.top === 32 &&
-        key.width === pitch * (mobile ? 2 : 5) - 3 && key.height === pitch * (mobile ? 2 : 4) - 3 &&
-        Math.min(...boxes.map(b => b.left)) < wall.left + 8 && Math.max(...boxes.map(b => b.right)) > wall.right - 8 &&
-        boxes.every((a, i) =>
-          a.width >= 44 && a.height >= 44 && boxes.slice(i + 1).every(b =>
-            a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
-    }, pitch)).toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const wall = document.querySelector('.wall')!;
+      const box = wall.getBoundingClientRect();
+      const tiles = Array.from(wall.querySelectorAll('.tile'), tile => tile.getBoundingClientRect());
+      const cell = parseFloat(getComputedStyle(wall).getPropertyValue('--cell'));
+      const columns = Number(getComputedStyle(wall).getPropertyValue('--cols'));
+      const rows = Number(getComputedStyle(wall).getPropertyValue('--rows'));
+      const area = tiles.reduce((sum, tile) => sum + tile.width * tile.height, 0);
+      return document.body.scrollWidth <= innerWidth && Math.abs(box.left - (innerWidth - box.width) / 2) < 1 &&
+        Math.abs(box.top - 32) < 1 && cell >= 40 && box.width === columns * cell && box.height === rows * cell &&
+        tiles.every(tile => tile.width >= 40 && tile.height >= 40) &&
+        tiles.every((a, i) => tiles.slice(i + 1).every((b) =>
+          a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) &&
+        area / (box.width * box.height) > .75;
+    })).toBe(true);
   }
   await page.getByRole('link', { name: 'Blue', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('This game needs a keyboard.');

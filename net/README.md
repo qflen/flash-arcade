@@ -56,6 +56,12 @@ on changes, including `input(0)` on blur. The library runs its own clock.
 ends the session. `session.forfeit()` ends a round. In `finished`, read
 `result`, `forfeitedBy`, `voted` and `opponentVoted`; `session.rematch()`
 votes for another round with swapped seats. `session.close()` leaves.
+`status.restartAt` is set while a deployed backend is draining. Show the
+remaining time, and stop offering rematch (`session.rematch()` is ignored).
+A session that ends because of the restart reports `error` with
+`reason: 'Server restarted. Start a new match.'` rather than
+`opponent-left`. Releases are described in [server/drain.md](../server/drain.md).
+
 The portal owns one `watchPresence(null, callback)` on the wall or
 `watchPresence(game.slug, callback)` in a game frame and calls the returned
 cleanup function on exit. Don't subscribe a second time in the game. During
@@ -78,6 +84,10 @@ In `tests/<slug>.spec.ts`, call `multiplayer` from `./multiplayer.ts` with:
 
 See `tests/multiplayer.spec.ts` for the complete example.
 Run `npm test -- tests/<slug>.spec.ts`.
+Key scripted tests on simulation state (hero position, pickups, scores), never on
+wall-clock step counts: acknowledgements arrive within a second, so an input's
+stamped frame can shift by a frame or two between runs.
+
 The harness uses two isolated Chromium contexts, 4×
 CPU slowdown and ordered WebSocket delivery with 120 ± 30 ms round trip
 and delayed retransmission of 2% of messages. The party case checks a

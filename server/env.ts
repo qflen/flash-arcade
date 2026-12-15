@@ -8,8 +8,13 @@ export interface Env {
   MATCHMAKERS: DurableObjectNamespace<Matchmaker>;
   PARTIES: DurableObjectNamespace<PartyRoom>;
   MATCHES: DurableObjectNamespace<MatchShard>;
+  GREEN?: DurableObjectNamespace<MatchShard>;
+  COLOR?: 'blue' | 'green';
+  ROLLOUT_TOKEN?: string;
+  TEST_DRAIN_SECONDS?: string;
   ROOMS: RateLimit;
   QUEUE: RateLimit;
   DEV?: string;
   LOADTEST_METRICS?: string;
+  LOADTEST_KEY?: string;
 }

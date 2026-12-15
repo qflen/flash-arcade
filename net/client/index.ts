@@ -17,6 +17,10 @@ function socket(path: string, ticket?: string) {
   return ws;
 }
 
+export function endedAsRestart(update: Status, restartAt: number | undefined, now: number) {
+  return update.phase === 'error' && restartAt !== undefined && restartAt <= now;
+}
+
 export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session<S> {
   if (launch.mode === 'solo' || launch.mode === 'title') throw new Error('Expected an online launch');
   if (!/^[a-z0-9-]+$/.test(slug)) throw new Error('Invalid game');
@@ -27,6 +31,9 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
   let retryUntil = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let restartAt: number | undefined;
+  let restarted = false;
+  let last: Status = { phase };
   let leaveMatch: (() => void) | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
   const keepalive = setInterval(() => {
@@ -39,12 +46,21 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
     if (phase === 'playing') {
       clock = setInterval(() => timeline?.tick(performance.now(), bits), 1000 / 60);
     }
-    onStatus({ seat: timeline?.seat, ...update });
+    last = { ...update, seat: timeline?.seat, restartAt, restarted: restarted || undefined };
+    onStatus(last);
+  }
+
+  function restart(deadline?: number) {
+    restartAt = deadline;
+    window.dispatchEvent(new CustomEvent('arcade-restart', { detail: deadline }));
+    if (last.phase === 'finished' && !stopped) status(last);
   }
 
   function stop(update: Status) {
     if (stopped) return;
     stopped = true;
+    if (endedAsRestart(update, restartAt, Date.now())) restarted = true;
+    if (update.phase === 'closed') restart();
     leaveMatch?.();
     clearInterval(clock);
     clearInterval(keepalive);
@@ -78,6 +94,14 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
           break;
         case Op.Left:
           stop({ phase: 'opponent-left' });
+          break;
+        case Op.Drain:
+          restart(Date.now() + packet.uint());
+          break;
+        case Op.Restarted:
+          restart(Date.now());
+          restarted = true;
+          stop({ phase: 'error', reason: 'Server restarted. Start a new match.' });
           break;
         case Op.Result: {
           const result = packet.text() as Status['result'];
@@ -146,10 +170,11 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
       if (phase === 'playing') send(timeline!.command(Op.Forfeit));
     },
     rematch() {
-      if (phase === 'finished') send(timeline!.command(Op.Vote));
+      if (phase === 'finished' && !restartAt) send(timeline!.command(Op.Vote));
     },
     close() {
       if (timeline && !stopped) send(new Writer(Op.Leave));
+      if (stopped && restartAt) restart();
       stop({ phase: 'closed' });
     },
   };
