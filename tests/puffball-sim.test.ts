@@ -121,6 +121,47 @@ test('first to three or a regulation lead wins; a final-frame equalizer opens su
   assert.equal(sim.result(overtime), 'p2');
 });
 
+test('an online round opens on a ten second pick window, then runs sixty seconds of play', () => {
+  const s = sim.init(0x5eed, { mode: 'quickplay', host: 0 });
+  assert.equal(s.pickTime, 600);
+  assert.equal(s.locked, 0);
+  assert.equal(s.time, 3600);
+  sim.select(s, 0, 1);
+  sim.select(s, 1, 4);
+  assert.deepEqual([s.players[0].captain, s.players[1].captain, s.locked], [0, 2, 3]);
+  assert.equal(s.pickTime, 30);
+  for (let i = 0; i < 30; i++) frame(s);
+  assert.equal(s.pickTime, 0);
+  assert.equal(s.tick, 0);
+  assert.equal(s.time, 3600);
+  for (let i = 0; i < 3600; i++) {
+    frame(s);
+    assert.equal(s.time + s.tick, 3600);
+  }
+  assert.equal(s.time, 0);
+  assert.equal(s.tick, 3600);
+  assert.ok(sim.result(s) === null || s.time === 0);
+  while (!sim.result(s) && s.overtime < 1200) frame(s);
+  assert.ok(['draw', 'p1', 'p2'].includes(sim.result(s)!));
+  assert.ok(s.overtime <= 1200);
+});
+
+test('the pick window closes on its own when a seat never chooses', () => {
+  const s = sim.init(0x5eed, { mode: 'party', host: 1 });
+  for (let i = 0; i < 600; i++) {
+    assert.ok(s.pickTime > 0);
+    frame(s);
+  }
+  assert.equal(s.locked, 3);
+  assert.equal(s.tick, 0);
+  assert.equal(s.time, 3600);
+  for (let i = 0; i < 30; i++) frame(s);
+  assert.equal(s.pickTime, 0);
+  frame(s);
+  assert.equal(s.tick, 1);
+  assert.equal(s.time + s.tick, 3600);
+});
+
 test('midfield pinches pop up, stuck balls relaunch and idle matches are bounded', () => {
   const s = sim.init(11);
   s.players[0].x = 415 * UNIT;

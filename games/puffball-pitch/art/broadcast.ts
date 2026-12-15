@@ -1,4 +1,5 @@
 import { at, blue, box, c, dot, G, golden, ink, mint, path, red, text, white } from './pen';
+import { captains } from '../content';
 
 export function bevel(
   x: number,
@@ -6,6 +7,7 @@ export function bevel(
   w: number,
   h: number,
   style: 'blue' | 'gold' | 'teal' | 'red' | 'steel' | 'ice',
+  radius = 2,
 ) {
   const colors = {
     blue: ['#95ceff', '#508aca', '#255ba5', '#113979', '#2666a6'],
@@ -21,7 +23,7 @@ export function bevel(
   c.shadowColor = '#0008';
   c.shadowOffsetY = 4;
   c.shadowBlur = 4;
-  box(left, top, w, h, ink, null, 1, 2);
+  box(left, top, w, h, ink, null, 1, radius);
   c.restore();
   box(
     left,
@@ -31,9 +33,9 @@ export function bevel(
     G(top, top + h, colors[0], colors[1], [0.49, colors[2]], [0.5, colors[3]], colors[4]),
     '#111a30',
     1.8,
-    2,
+    radius,
   );
-  box(left + 1.5, top + 1.5, w - 3, h - 3, null, '#ffffffce', 1, 1);
+  box(left + 1.5, top + 1.5, w - 3, h - 3, null, '#ffffffce', 1, Math.max(0, radius - 1));
   box(left + 3, top + h - 4, w - 6, 2, '#0003');
 }
 
@@ -58,7 +60,10 @@ export function button(
 }
 
 export function tvButton(x: number, y: number, kind: 'mute' | 'sound' | 'pause' | 'menu') {
-  bevel(x, y, 37, 36, 'blue');
+  c.save();
+  c.lineJoin = 'miter';
+  bevel(x, y, 38, 38, 'blue', 0);
+  c.restore();
   at(x, y, 1, () => {
     if (kind === 'pause') {
       box(-9, -10, 7, 20, white);
@@ -76,7 +81,14 @@ export function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function scoreboard(a: number, b: number, seconds: number, extra: boolean, seat?: number) {
+export function scoreboard(
+  a: number,
+  b: number,
+  seconds: number,
+  extra: boolean,
+  ids: number[],
+  seat?: number,
+) {
   bevel(480, 28, 380, 39, 'blue');
   bevel(366, 28, 149, 36, 'teal');
   bevel(594, 28, 149, 36, 'red');
@@ -85,7 +97,7 @@ export function scoreboard(a: number, b: number, seconds: number, extra: boolean
   for (const i of [0, 1]) {
     const score = i ? b : a;
     const x = i ? 600 : 360;
-    text(i ? 'PIP' : 'CLOD', x, 24, 21, white, 110, blue, 2, 0.07);
+    text(captains[ids[i]].name.toUpperCase(), x, 24, 21, white, 110, blue, 2, 0.07);
     for (const j of [-1, 0, 1])
       dot(x + 14 * j, 39, 4, score > j + 1 ? golden : '#1a2441', score > j + 1 ? ink : '#ffffffb3', 1);
     if (i === seat) text('YOU', i ? 696 : 264, 27, 17, white, 45, blue, 3, 0.1);
@@ -94,21 +106,14 @@ export function scoreboard(a: number, b: number, seconds: number, extra: boolean
   text((extra ? 'GOLDEN GOAL   ' : '') + clock(seconds), 480, 58, 18, blue, 167);
 }
 
-export function footer(two: boolean, practice: boolean, seat: number) {
+export function footer(two: boolean, practice: boolean, seat: number, hint: string) {
   box(0, 503, 960, 37, G(503, 540, '#578bbe', '#203d6a', '#142748', '#294471'), ink, 2);
   box(0, 505, 960, 1, '#caeeff');
   for (const i of [0, 1]) {
     const x = 15 + 589 * i;
     const color = (i ? red : mint)[0];
     if (!two && i !== seat) {
-      text(
-        practice ? 'Still searching for a rival…' : 'First to 3 goals or most at full time',
-        x + 165,
-        522,
-        17,
-        white,
-        316,
-      );
+      text(practice ? 'Still searching for a rival…' : hint, x + 165, 522, 17, white, 316);
       continue;
     }
     text(two ? `P${i + 1}` : 'YOU', x + 16, 522, 18, color, 39, ink, 2, 0.11);

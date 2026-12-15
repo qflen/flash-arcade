@@ -16,6 +16,7 @@ export class Round<S> {
   private readonly send: Send;
   private state: S;
   private controls: Pair<number> = [0, 0];
+  private selects: Pair<number> = [0, 0];
   private lastInput: Pair<number> = [-1, -1];
   private applied: Pair<number> = [0, 0];
   private ack: Pair<number> = [0, 0];
@@ -94,6 +95,13 @@ export class Round<S> {
         packet.end();
         this.finish({ result: 'forfeit', forfeitedBy: seat });
         return;
+      case Op.Select: {
+        const bits = packet.uint();
+        packet.end();
+        if (!this.sim.select || !this.sim.validInput(bits)) throw new Error('Invalid select');
+        this.selects[seat] = bits;
+        return;
+      }
       case Op.Sync:
         packet.end();
         this.resync(seat);
@@ -154,6 +162,12 @@ export class Round<S> {
     this.head++;
     if (this.sim.mode === 'rollback' && this.head <= confirmDelay) return;
     this.frame++;
+    if (this.sim.select)
+      for (const seat of seats)
+        if (this.selects[seat]) {
+          this.sim.select(this.state, seat, this.selects[seat]);
+          this.selects[seat] = 0;
+        }
     if (this.log.length) {
       this.log = this.log.filter(change => {
         if (change.frame !== this.frame) return true;

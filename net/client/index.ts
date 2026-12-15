@@ -167,6 +167,10 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
     input(value) {
       if (value === (value & 65535) && sim.validInput(value)) bits = value;
     },
+    select(value) {
+      if (phase === 'playing' && value === (value & 65535) && sim.validInput(value))
+        send(timeline!.command(Op.Select).uint(value));
+    },
     sample: () => timeline?.sample(performance.now()) ?? null,
     forfeit() {
       if (phase === 'playing') send(timeline!.command(Op.Forfeit));

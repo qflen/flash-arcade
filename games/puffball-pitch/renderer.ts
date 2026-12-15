@@ -1,14 +1,21 @@
 import { UNIT, type State } from './sim/index';
-import { at, box, c, H, layer, oval, W, white } from './art/pen';
+import { at, blue, box, c, golden, layer, oval, text, W, white } from './art/pen';
 import { captain } from './art/captains';
 import { puffball, seedTuft } from './art/puffball';
-import { garden, goal, grass } from './art/stadium';
+import { venue, weather } from './art/venues';
+import { boost } from './art/prizes';
+import { boosts, captains, grounds } from './content';
 import { pop, streaks, turf } from './art/effects';
 import { footer, scoreboard } from './art/broadcast';
 import { word } from './art/lettering';
 
-function sprite(id: number, pose: string) {
-  const player = layer(160, 200, () => captain(id, 80, id ? 107 : 103, id ? 0.59 : 0.64, pose), 2);
+function sprite(id: number, pose: string, seat: number, mirror: boolean) {
+  const player = layer(
+    160,
+    200,
+    () => captain(id, 80, id === 1 ? 107 : 103, id === 1 ? 0.59 : 0.64, pose, 0, seat, mirror),
+    2,
+  );
   return layer(160, 200, () => {
     for (let j = 0; j < 10; j++)
       c.drawImage(player, 1.5 * Math.cos(j * 0.628), 1.5 * Math.sin(j * 0.628), 160, 200);
@@ -26,20 +33,8 @@ export interface View {
 }
 
 export class Pitch {
-  private field = layer(W, H, () => {
-    garden();
-    grass();
-    goal(0);
-    goal(1);
-  });
-  private players = [0, 1].map((i) => ({
-    idle: sprite(i, 'idle'),
-    run: sprite(i, 'run'),
-    jump: sprite(i, 'jump'),
-    kick: sprite(i, 'kick'),
-    win: sprite(i, 'win'),
-    sad: sprite(i, 'sad'),
-  }));
+  private players = new Map<number, Record<string, HTMLCanvasElement>>();
+  private tokens = [1, 2, 3].map((id) => layer(50, 50, () => boost(25, 25, id)));
   private ball = layer(56, 56, () => puffball(28, 28, 24, 0), 2);
   private trail = layer(140, 60, () => streaks(132, 29, 0.6, 0));
   private flash = layer(90, 90, () => pop(45, 45, 0.59));
@@ -53,8 +48,19 @@ export class Pitch {
   private impact = { tick: -1, x: 0, y: 0 };
 
   draw(state: State, { two, practice, seat }: View) {
-    c.drawImage(this.field, 0, 0);
+    venue(state.arena);
     const { tick, ball, players, hit, freeze } = state;
+    weather(state.arena, tick, state.wind);
+    if (state.pickup && !freeze)
+      at(
+        state.px / UNIT,
+        state.py / UNIT,
+        1,
+        () => {
+          c.drawImage(this.tokens[state.pickup - 1], -25, -25);
+        },
+        Math.sin(tick / 12) * 0.1,
+      );
     const x = ball.x / UNIT,
       y = ball.y / UNIT;
     const since = tick - hit;
@@ -76,6 +82,20 @@ export class Pitch {
       );
     for (const i of [0, 1]) {
       const p = players[i];
+      const mirror = players[0].captain === players[1].captain;
+      const key = p.captain * 2 + i + (mirror ? 8 : 0);
+      let poses = this.players.get(key);
+      if (!poses) {
+        poses = {};
+        for (const name of ['idle', 'run', 'jump', 'kick', 'win', 'sad'])
+          poses[name] = sprite(p.captain, name, i, mirror);
+        this.players.set(key, poses);
+      }
+      if (p.power) {
+        const x = i ? 594 : 366;
+        c.drawImage(this.tokens[p.power - 1], x - 67, 46, 29, 29);
+        text(`${boosts[p.power]} ${Math.ceil(p.remaining / 60)}`, x + 11, 60, 16, golden, 98, blue, 3);
+      }
       const px = p.x / UNIT,
         py = p.y / UNIT;
       const air = py < 394,
@@ -104,7 +124,7 @@ export class Pitch {
         px,
         py - bounce,
         1,
-        () => c.drawImage(this.players[i][pose], -80, -103),
+        () => c.drawImage(poses[pose], -80, -103),
         p.kick ? (i ? 1 : -1) * 0.14 : running ? (p.vx / UNIT) * 0.014 : Math.sin(tick / 16 + i) * 0.026,
       );
     }
@@ -131,16 +151,37 @@ export class Pitch {
       b = players[1].score,
       extra = !state.time;
     const seconds = Math.max(0, Math.ceil((extra ? 1200 - state.overtime : state.time) / 60));
-    const scoreKey = `${a}:${b}:${seconds}:${extra}:${seat}`;
+    const scoreKey = `${a}:${b}:${seconds}:${extra}:${seat}:${players[0].captain}:${players[1].captain}`;
     if (!this.score || this.lastScore !== scoreKey) {
       this.lastScore = scoreKey;
-      this.score = layer(490, 80, () => at(-235, 0, 1, () => scoreboard(a, b, seconds, extra, seat)));
+      this.score = layer(490, 80, () =>
+        at(-235, 0, 1, () =>
+          scoreboard(
+            a,
+            b,
+            seconds,
+            extra,
+            players.map((p) => p.captain),
+            seat,
+          ),
+        ),
+      );
     }
     c.drawImage(this.score, 235, 0);
-    const keys = `${two}:${practice}:${seat}`;
+    const me = captains[players[seat ?? 0].captain];
+    const location = grounds[state.arena];
+    const hint =
+      tick < 240
+        ? `${location.name}  •  ${location.weather}`
+        : tick < 480
+          ? me.hint
+          : state.pickup
+            ? 'Hit the token with the ball for a boost!'
+            : 'First to 3 goals or most at full time';
+    const keys = `${two}:${practice}:${seat}:${hint}`;
     if (!this.keys || this.lastKeys !== keys) {
       this.lastKeys = keys;
-      this.keys = layer(W, 39, () => at(0, -501, 1, () => footer(two, practice, seat ?? 0)));
+      this.keys = layer(W, 39, () => at(0, -501, 1, () => footer(two, practice, seat ?? 0, hint)));
     }
     c.drawImage(this.keys, 0, 501);
     if (freeze)

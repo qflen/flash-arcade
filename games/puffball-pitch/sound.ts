@@ -51,6 +51,15 @@ export class Sound {
     this.note(190, 48, 0.19, 0.33);
     this.note(1450, 290, 0.065, 0.07, 0, 'square');
   }
+  boost() {
+    for (const [i, f] of [523, 784, 1046].entries()) this.note(f, f * 1.1, 0.16, 0.11, i * 0.052);
+  }
+  cup() {
+    for (const [i, f] of [523, 659, 784, 659, 784, 1046, 988, 1046].entries()) {
+      this.note(f - 10, f, 0.36, 0.135, 0.54 + i * 0.144);
+      this.note(f / 2, f / 2, 0.27, 0.064, 0.56 + i * 0.144, 'square');
+    }
+  }
   whistle() {
     this.note(1320, 1590, 0.21, 0.064, 0, 'sine');
     this.note(1440, 1510, 0.31, 0.075, 0.12, 'sine');
