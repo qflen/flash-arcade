@@ -35,6 +35,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check staging bundle without credentials
+        run: npm run build:staging && npm run deploy:staging -- --dry-run
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
