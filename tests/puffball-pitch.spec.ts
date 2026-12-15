@@ -17,7 +17,7 @@ interface Observation {
 
 const slug = 'puffball-pitch';
 const url = `games/${slug}/`;
-const stage = '.stage > canvas, main > canvas';
+const stage = '.stage > canvas';
 
 function read(page: Page) {
   return page.evaluate(
@@ -41,12 +41,7 @@ multiplayer({
   slug,
   read,
   roundTimeout: 90_000,
-  async acceptInvite(guest) {
-    await guest.locator('.rail, main > canvas').first().waitFor();
-    if (await guest.locator('.rail').count()) {
-      await guest.getByRole('button', { name: 'Join party' }).click();
-    }
-  },
+  acceptInvite: (guest) => guest.getByRole('button', { name: 'Join party' }).click(),
   async action(page, action) {
     if (action !== 'rematch') await click(page, 'pause');
     await click(page, action);
