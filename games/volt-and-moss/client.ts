@@ -22,7 +22,7 @@ export const mount: Mount = (canvas, game, launch) => {
   menu.height = canvas.height;
   const ink = workshop(ctx);
   const a = workshop(menu.getContext('2d', { willReadFrequently: true })!);
-  const { draw: paint, hints } = scenery(ctx);
+  const { draw: paint, hints, impact } = scenery(ctx);
   const sound = soundBox();
   const save = progress();
   const buttons: Button[] = [];
@@ -166,8 +166,10 @@ export const mount: Mount = (canvas, game, launch) => {
     const finished = phase === 'finished';
     const reconnect = phase === 'reconnecting' || phase === 'opponent-disconnected';
     const id = left ? 'partner-left' : finished ? 'rematch' : host ? 'party' : 'quickplay';
-    const heading = host ? 'PARTY' : search ? 'QUICKPLAY' : finished ? status.result === 'won' ? 'LEVEL CLEAR' : 'ROUND OVER' :
-      left ? status.restartAt ? 'SERVER RESTARTED' : phase === 'error' ? 'LINK FAILED' : 'PARTNER LEFT' : reconnect ? 'LINK LOST' : 'CONNECTING';
+    const heading = host ? 'PARTY' : search ? 'QUICKPLAY' : finished ? status.result === 'won' ?
+      (world.level === levels.length - 1 ? 'POWER ON' : 'LEVEL CLEAR') : 'ROUND OVER' :
+      left ? status.restarted ? 'SERVER RESTARTED' : phase === 'error' ? 'LINK FAILED' : 'PARTNER LEFT' :
+        reconnect ? 'LINK LOST' : 'CONNECTING';
     instrument(a, id, active, heading, left ? -0.91 : finished ? 0.77 : host ? -0.51 : 0.28);
     if (host && status.link) {
       invite(a, status.link, copied);
@@ -204,8 +206,16 @@ export const mount: Mount = (canvas, game, launch) => {
     }
   }
   function results() {
-    cabinet(a, 'LEVEL CLEAR');
-    a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25);
+    const last = world.level === levels.length - 1;
+    cabinet(a, last ? 'POWER ON' : 'LEVEL CLEAR');
+    if (last) {
+      a.glow(480, 199, 295, '#ffbe4a', 0.28);
+      a.volt(221, 239, 0.52, 0.16);
+      a.moss(737, 249, 0.56, -0.13);
+      a.stamp('DAYBREAK', 480, 185, 31, '#ffdd72');
+      a.type('The greenhouse is humming again.', 480, 361, 21);
+      button('PLAY AGAIN', 289, 437, 172, 54, () => play(0), true, 20);
+    } else a.stamp(levels[world.level].name.toUpperCase(), 480, 192, 25);
     ranks(a, world, 251);
     const saved = save.best[world.level]!;
     const best = marks(world.level, saved);
@@ -214,8 +224,8 @@ export const mount: Mount = (canvas, game, launch) => {
     if (online) {
       const picks = world.votes;
       a.type(`You: ${votes.get(picks[active]) ?? 'Choose'}     Partner: ${votes.get(picks[1 - active]) ?? 'Choosing…'}`, 480, 367, 21, '#ffda6f');
-    } else a.type(`Target time: ${levels[world.level].par} s`, 480, 365, 20);
-    if (world.level + 1 < levels.length) button('NEXT', 289, 437, 157, 54, () => online ? vote(next) : play(world.level + 1));
+    } else if (!last) a.type(`Target time: ${levels[world.level].par} s`, 480, 365, 20);
+    if (!last) button('NEXT', 289, 437, 157, 54, () => online ? vote(next) : play(world.level + 1));
     button('RETRY', 480, 437, 157, 54, () => online ? vote(retry) : play(world.level), false);
     button(online ? 'FINISH' : 'LEVELS', 671, 437, 157, 54, () => online ? vote(finish) : show('levels'), false);
     back('MAIN MENU', home);
@@ -245,10 +255,7 @@ export const mount: Mount = (canvas, game, launch) => {
     } else if (screen === 'levels') {
       const limit = mode === 'online' ? Math.max(...world.reached) : save.frontier();
       breakers(a, save.best, limit, choose, buttons);
-      const index = focus < buttons.length ? focus : 0;
-      const record = save.best[index];
-      a.type(`${levels[index].name}    /    ${record ? 'Best: ' + clock(record.time) : levels[index].par + ' s target'}`, 480, 414, 23);
-      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 464, 19, '#ffdc86');
+      a.type(mode === 'online' ? 'Choose a level for both players.' : mode === 'solo' ? 'Solo   •   Space swaps heroes' : 'Two players   •   WASD and arrows', 480, 480, 17, '#ffdc86');
       back(mode === 'online' ? 'LEAVE' : 'BACK', home);
     } else if (screen === 'lobby') lobby();
     else if (screen === 'results') results();
@@ -282,9 +289,9 @@ export const mount: Mount = (canvas, game, launch) => {
     highlight = true;
   }
   function handleFocus(index: number) {
-    if (screen === 'levels') dirty = true;
     focus = index;
     highlight = true;
+    canvas.setAttribute('aria-label', `Volt & Moss: ${screen}. ${buttons[focus]?.label ?? ''}`);
   }
   function hit(event: MouseEvent) {
     if (!buttons.length) prepareMenu();
@@ -341,7 +348,10 @@ export const mount: Mount = (canvas, game, launch) => {
         buttons[focus]?.run();
       } else if (code.startsWith('Arrow') || code === 'Tab') {
         const dir = code === 'ArrowLeft' || code === 'ArrowUp' || e.shiftKey ? -1 : 1;
-        handleFocus((focus + dir + buttons.length) % buttons.length);
+        const row = code === 'ArrowDown' || code === 'ArrowUp';
+        const adjacent = focus + dir * 5;
+        if (row && buttons[focus]?.level !== undefined && buttons[adjacent]?.level !== undefined) handleFocus(adjacent);
+        else handleFocus((focus + dir + buttons.length) % buttons.length);
       }
     }
   }, opts);
@@ -397,12 +407,18 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   const effects = seats.map(() => ({ grounded: true, mask: 0 }));
   let previous = 0, died = false;
-  function feedback() {
+  function feedback(now: number) {
     for (const i of seats) {
       const fx = effects[i], h = world.heroes[i];
       if (fx.grounded && !h.grounded && h.vy < 0) sound.spring(i);
-      if (!fx.grounded && h.grounded) sound.land();
-      if (h.gems > fx.mask) sound.pickup(i);
+      if (!fx.grounded && h.grounded) {
+        sound.land();
+        impact(i, now, h.x, h.y, false);
+      }
+      if (h.gems > fx.mask) {
+        sound.pickup(i);
+        impact(i, now, h.x, h.y - 23, true);
+      }
       fx.mask = h.gems;
       fx.grounded = !!h.grounded;
     }
@@ -433,7 +449,7 @@ export const mount: Mount = (canvas, game, launch) => {
     if (screen === 'play') {
       paint(world, now, mode === 'local' ? -1 : active);
       frames++;
-      feedback();
+      feedback(now);
       const asking = world.votes.indexOf(retry);
       const text = asking === active ? 'Retry requested. Press R to cancel.' : asking >= 0 ?
         'Partner wants to retry. Press R to agree.' : mode === 'solo' && session ? 'Solo practice   •   Still searching…' :
@@ -446,8 +462,15 @@ export const mount: Mount = (canvas, game, launch) => {
       if (highlight) {
         highlight = false;
         ctx.drawImage(menu, 0, 0);
+        if (screen === 'levels') {
+          const index = buttons[focus]?.level ?? 0;
+          const record = save.best[index];
+          const detail = record ? `Best: ${clock(record.time)}    Gems: ${record.gems}/${marks(index, record).total}` :
+            `${levels[index].par} s target`;
+          ink.type(`${levels[index].name}    /    ${detail}`, 480, 451, 21);
+        }
         if (screen !== 'splash') for (const [i, item] of buttons.entries()) {
-          if (item.y === 289 || item.label === 'Sound') {
+          if (item.level !== undefined || item.label === 'Sound') {
             if (i === focus) ink.B(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h, null, '#ffcc53', 3, 4);
           } else ink.lampEye(item.x - item.w / 2 + 11, item.y, i === focus ? 3 : 0, 0.6);
         }
@@ -460,12 +483,11 @@ export const mount: Mount = (canvas, game, launch) => {
     requestAnimationFrame(frame);
   }
   const level = new URLSearchParams(location.search).get('level');
-  if (launch.mode === 'solo') play(save.frontier());
-  else if (launch.mode !== 'title') online(launch);
+  if (launch.mode !== 'title' && launch.mode !== 'solo') online(launch);
   else if (level && levels.some((_, i) => String(i + 1) === level)) {
     const id = Number(level) - 1;
     if (id <= save.frontier()) play(id);
     else show('levels');
-  }
+  } else if (launch.mode === 'solo') play(save.frontier());
   requestAnimationFrame(frame);
 };

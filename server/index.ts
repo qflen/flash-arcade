@@ -5,6 +5,7 @@ import { handleLobby } from './lobby.ts';
 import { allowed, regionOf } from './region.ts';
 import { parseTicket } from './tickets.ts';
 import { control, namespace } from './rollout.ts';
+import { missingPage } from '../portal/missing.ts';
 
 export { PresenceHub, PresenceShard } from './presence.ts';
 export { Matchmaker, PartyRoom } from './lobby.ts';
@@ -30,7 +31,11 @@ export default {
       headers.forEach((value, key) => result.headers.set(key, value));
       return result;
     }
-    if (!ws) return new Response(null, { status: 404, headers });
+    if (!ws) {
+      if (!request.headers.get('Accept')?.includes('text/html')) return new Response(null, { status: 404, headers });
+      headers.set('Content-Type', 'text/html; charset=utf-8');
+      return new Response(missingPage('/'), { status: 404, headers });
+    }
 
     const key = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (url.pathname.startsWith('/match/')) {

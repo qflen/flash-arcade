@@ -33,7 +33,7 @@ a:hover, a:focus-visible { color: #ffed35; }
 .hub .counter { height: 22px; }
 .wall {
   overflow: clip;
-  margin-block: 32px auto;
+  margin-top: 32px;
   width: calc(2 * var(--cols) * var(--cell));
   position: relative;
   display: grid;
@@ -103,6 +103,42 @@ a:hover, a:focus-visible { color: #ffed35; }
   height: 14px;
   opacity: .87;
 }
+.key.recent::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 0;
+  width: 12px;
+  height: 17px;
+  background: #ffdd24;
+  border-inline: 1px solid #602d05;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 73%, 0 100%);
+}
+.tile:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: 1;
+  border: 2px dashed white;
+  outline: 1px solid black;
+  pointer-events: none;
+}
+footer {
+  margin-block: 8px auto;
+  font-size: 11px;
+}
+footer button {
+  font: inherit;
+  padding: 6px;
+  color: #e3d3ff;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (hover: none) and (pointer: coarse), (max-width: 640px) {
+  footer button { display: none; }
+}
 .tip {
   position: fixed;
   z-index: 2;
@@ -155,6 +191,31 @@ a:hover, a:focus-visible { color: #ffed35; }
   font-size: 13px;
 }
 .restart a { color: white; margin-left: 15px; }
+.present {
+  position: absolute;
+  inset: 0;
+  background: #10041e;
+  color: #fff4c1;
+  border: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  font: italic 20px Georgia, serif;
+  cursor: pointer;
+}
+.present .mark { width: min(190px, 40%); }
+.present small {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font: 12px Verdana, Tahoma, sans-serif;
+  text-decoration: underline;
+}
+.cabinet :focus-visible, footer button:focus-visible, .back:focus-visible {
+  outline: 2px solid #ffed35;
+  outline-offset: 3px;
+}
 .rail {
   position: absolute;
   top: -22px;
@@ -262,6 +323,7 @@ kbd:nth-child(2) { grid-column: 1; }
 .decline { display: block; font-size: 11px; margin: 10px auto 0; color: #29167a; }
 .decline:hover, .decline:focus-visible { color: #7c1744; }
 dialog.panel { width: 290px; font-size: 15px; }
+dialog.panel p { padding-inline: 10px; line-height: 1.45; }
 dialog.panel h2 { text-align: left; padding: 3px 7px; font-size: 14px; }
 dialog::backdrop { background: #0d021d70; }
 @media (max-width: 1100px) {
