@@ -45,10 +45,12 @@ for simulation rules, lobbies and tests.
 
 ## Portal art and shortcuts
 
-Optionally add `games/<slug>/tiles.ts`. Vite loads this module separately
-from `client.ts`; keep it small and independent of the client, simulation,
-network and audio. Import only your game's drawing code. With no module the
-portal displays one plain title link. Export these named values:
+Add `games/<slug>/tiles.ts` with **20-30 content tiles**. Vite loads this module
+separately from `client.ts`; keep it small and independent of the client,
+simulation, network and audio. Import only your game's drawing code. With no
+module the wall shows one plain title tile for the game. The wall is a dense
+period grid judged at the same scale as the reference board, so a tile has to
+read as one subject at 44 px. Export these named values:
 
 ```ts
 import type { GameTiles } from '../../portal/catalog';
@@ -68,11 +70,15 @@ export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number
 ```
 
 Draw synchronously across the whole `size` × `size` canvas. `main` is
-reserved for the title art, not an entry in `tiles`. Keep its subject in
-the centre: the portal crops it to fill the anchor. Other IDs are unique
-per game; use close-ups readable at 60 px. Supply only real characters,
-levels or arenas, not mode buttons. `controls` is optional; it describes
-the WASD / arrow-key diagram. Keep action names short.
+reserved for the title art, not an entry in `tiles`: the wall draws it at
+*2×2 cells* (about 150-190 px), so compose it as a square poster, not as a
+tile with a border around it. Other IDs are unique per game and are drawn at
+one cell (44-96 px): one subject, flat period fills, no text smaller than a
+single numeral. Vary palette and framing across the set — a wall of
+near-identical crops reads as one game, not a portal. Supply only real
+characters, levels, plots or arenas the player can open from `params`, not
+mode buttons and never filler. `controls` is optional; it describes the
+WASD / arrow-key diagram. Keep action names short.
 
 Each shortcut links to the game with `params` as query parameters. Use
 `new URLSearchParams(location.search)` at mount to read your own keys,

@@ -1,77 +1,303 @@
 import type { Game } from '../net/client/game';
-import { published, loadTiles } from './catalog';
+import { published, loadTiles, type GameTiles } from './catalog';
 import { art, base, element, lastGame, mark, needsKeyboard, notice } from './chrome';
 import { counter, trackPresence } from './presence';
 
-async function group(game: Game) {
-  const module = await loadTiles(game.slug).catch(() => undefined);
-  const box = element('section', 'group');
-  box.setAttribute('aria-label', game.title);
-  const meter = counter(game.slug);
-  const tip = element('span', 'tip');
-  const title = element('span');
-  tip.ariaHidden = 'true';
-  const readout = counter(game.slug);
-  tip.append(title, readout);
+/** A game's anchor is this many cells across, the base tile being one. */
+const ANCHOR = 2;
 
-  function link(id: string, name: string, params: Record<string, string> = {}) {
-    const anchor = element('a', id === 'main' ? 'tile key' : 'tile');
-    anchor.setAttribute('aria-label', name);
-    const query = new URLSearchParams(params);
-    query.delete('mode');
-    query.delete('room');
-    anchor.href = `${base}games/${game.slug}/${query.size ? `?${query}` : ''}`;
-    anchor.append(module ? art(module, id) : game.title);
-    anchor.onclick = event => {
-      if (!needsKeyboard() || event.ctrlKey || event.metaKey || event.shiftKey) return;
+export interface WallPlan {
+  cell: number;
+  cols: number;
+  rows: number;
+}
+
+/**
+ * Icon size and column count for `count` tiles in a `vw` x `vh` window.
+ *
+ * The wall is a fixed-width block of small equal icons packed edge to edge, so the cell shrinks
+ * as tiles land and the block always fits the window instead of scrolling: the widest cell that
+ * still fits both the width cap and the height budget wins.
+ */
+export function planWall(count: number, vw: number, vh: number): WallPlan {
+  const narrow = vw < 700;
+  const width = Math.min(vw - (narrow ? 12 : 32), vw >= 2400 ? 1520 : vw >= 1800 ? 1380 : 1160);
+  const height = Math.max(narrow ? 260 : 300, vh - (narrow ? 132 : 168));
+  const minCell = narrow ? 30 : 38;
+  const maxCell = narrow ? 64 : vw >= 2400 ? 96 : vw >= 1800 ? 92 : 78;
+  const minRows = narrow ? 4 : 3;
+  /* The widest cell whose grid also packs the wall closed, so no purple shows through the middle. */
+  let best: (WallPlan & { holes: number; score: number }) | undefined;
+  for (let cell = maxCell; cell >= minCell; cell--) {
+    const cols = Math.floor(width / cell);
+    if (cols < 4) continue;
+    const rows = Math.max(minRows, Math.ceil(count / cols));
+    if (rows * cell > height) continue;
+    const holes = rows * cols - count;
+    const score = holes * 4 - (narrow ? rows : cols);
+    if (!best || score < best.score) best = { cell, cols, rows, holes, score };
+  }
+  if (best) return { cell: best.cell, cols: best.cols, rows: best.rows };
+  const cols = Math.max(4, Math.floor(width / minCell));
+  return { cell: minCell, cols, rows: Math.max(minRows, Math.ceil(count / cols)) };
+}
+
+interface Group {
+  game: Game;
+  module?: GameTiles;
+  tiles: readonly { id: string; label: string; params: Record<string, string> }[];
+}
+
+interface Entry {
+  node: HTMLAnchorElement;
+  group: Group;
+  anchor: boolean;
+  name: string;
+  label: string;
+}
+
+/**
+ * Seeds anchors across the wall at even intervals rather than at quadrant corners, so the grid
+ * reads as one wall of icons with a few larger ones rather than four posters in four boxes.
+ */
+function anchorSeats(count: number, seats: number) {
+  const out: number[] = [];
+  for (let i = 0; i < seats; i++) out.push(Math.round((i * count) / seats) % count);
+  return out;
+}
+
+function pack(entries: Entry[], plan: WallPlan) {
+  const { cols, rows } = plan;
+  const total = cols * rows;
+  const taken = new Uint8Array(total);
+  const free = (row: number, col: number, size: number) => {
+    if (row + size > rows || col + size > cols) return false;
+    for (let dr = 0; dr < size; dr++) {
+      for (let dc = 0; dc < size; dc++) if (taken[(row + dr) * cols + col + dc]) return false;
+    }
+    return true;
+  };
+  const take = (row: number, col: number, size: number) => {
+    for (let dr = 0; dr < size; dr++) {
+      for (let dc = 0; dc < size; dc++) taken[(row + dr) * cols + col + dc] = 1;
+    }
+  };
+  const seats = entries.filter((entry) => entry.anchor).map((entry) => entry);
+  const seatAt = anchorSeats(total, Math.max(1, seats.length));
+  const placed = new Map<Entry, { row: number; col: number; size: number }>();
+  seats.forEach((entry, index) => {
+    const from = seatAt[index] ?? 0;
+    let seat = -1;
+    for (let pass = 0; pass < 2 && seat < 0; pass++) {
+      for (let cell = pass ? 0 : from; cell < total; cell++) {
+        if (free(Math.floor(cell / cols), cell % cols, ANCHOR)) {
+          seat = cell;
+          break;
+        }
+      }
+    }
+    if (seat < 0) return;
+    const row = Math.floor(seat / cols);
+    const col = seat % cols;
+    take(row, col, ANCHOR);
+    placed.set(entry, { row, col, size: ANCHOR });
+  });
+  for (const entry of entries) {
+    if (entry.anchor && placed.has(entry)) continue;
+    let seat = -1;
+    for (let cell = 0; cell < total; cell++) {
+      const row = Math.floor(cell / cols);
+      const col = cell % cols;
+      if (!taken[cell] && free(row, col, 1)) {
+        seat = cell;
+        break;
+      }
+    }
+    if (seat < 0) break;
+    taken[seat] = 1;
+    placed.set(entry, { row: Math.floor(seat / cols), col: seat % cols, size: 1 });
+  }
+  return placed;
+}
+
+function initials(title: string) {
+  return title
+    .split(/\s+/)
+    .map((word) => word[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function anchorOf(group: Group): Entry {
+  const { game, module } = group;
+  const anchor = element('a', 'tile key');
+  anchor.setAttribute('aria-label', game.title);
+  anchor.dataset.slug = game.slug;
+  anchor.href = `${base}games/${game.slug}/`;
+  if (module) anchor.append(art(module, 'main'));
+  else anchor.append(element('span', 'initials', game.title));
+  anchor.append(counter(game.slug));
+  return { node: anchor, group, anchor: true, name: game.title, label: 'Anchor' };
+}
+
+function tileOf(group: Group, tile: { id: string; label: string; params: Record<string, string> }): Entry {
+  const { game, module } = group;
+  const anchor = element('a', 'tile');
+  anchor.setAttribute('aria-label', `${game.title}: ${tile.label}`);
+  anchor.dataset.slug = game.slug;
+  const query = new URLSearchParams(tile.params);
+  query.delete('mode');
+  query.delete('room');
+  anchor.href = `${base}games/${game.slug}/${query.size ? `?${query}` : ''}`;
+  if (module) anchor.append(art(module, tile.id));
+  else anchor.append(element('span', 'initials', initials(tile.label)));
+  return { node: anchor, group, anchor: false, name: `${game.title}: ${tile.label}`, label: tile.label };
+}
+
+/**
+ * Reading order for the wall: games take turns, one tile each, so neighbouring icons come from
+ * different hands the way they do on a real portal; each game's anchor opens its quarter.
+ */
+function sequence(groups: Group[]) {
+  const mixed: Entry[] = [];
+  const longest = Math.max(0, ...groups.map((group) => group.tiles.length));
+  for (let i = 0; i < longest; i++) {
+    for (const group of groups) {
+      const tile = group.tiles[i];
+      if (tile) mixed.push(tileOf(group, tile));
+    }
+  }
+  const per = Math.ceil(mixed.length / Math.max(1, groups.length));
+  return groups.flatMap((group, index) => [anchorOf(group), ...mixed.slice(index * per, (index + 1) * per)]);
+}
+
+export async function showWall(root: HTMLElement) {
+  if (!published.length) {
+    root.append(element('p', '', 'No games available yet.'));
+    trackPresence(null);
+    return;
+  }
+
+  const groups: Group[] = await Promise.all(published.map(async (game) => {
+    const module = await loadTiles(game.slug).catch(() => undefined);
+    return { game, module, tiles: module?.tiles ?? [] };
+  }));
+
+  const entries = sequence(groups);
+  const wall = element('div', 'wall');
+  const hub = element('div', 'hub');
+  hub.append(mark(), counter(), element('span', '', 'players online'));
+  const tip = element('div', 'tip');
+  tip.ariaHidden = 'true';
+  wall.onkeydown = navigate;
+
+  for (const entry of entries) {
+    entry.node.onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || !needsKeyboard()) return;
       event.preventDefault();
-      notice(name, 'This game needs a keyboard.');
+      notice(entry.name, 'This game needs a keyboard. Open it on a computer to play.');
     };
-    function show() {
-      title.textContent = anchor.classList.contains('recent') ? `${name} · Last played` : name;
-      const rect = anchor.getBoundingClientRect();
-      const left = rect.left + (rect.width - tip.offsetWidth) / 2;
-      const top = rect.bottom + tip.offsetHeight < innerHeight ? rect.bottom : rect.top - tip.offsetHeight;
+    const show = () => {
+      tip.textContent = entry.name;
+      const anchor = entry.node.getBoundingClientRect();
+      const height = tip.offsetHeight;
+      const top = anchor.bottom + height < innerHeight ? anchor.bottom + 2 : anchor.top - height - 2;
+      const left = anchor.left + (anchor.width - tip.offsetWidth) / 2;
       tip.style.left = `${Math.max(2, Math.min(innerWidth - tip.offsetWidth - 2, left))}px`;
       tip.style.top = `${Math.max(0, top)}px`;
       tip.classList.add('visible');
-    }
-    function hide() {
-      tip.classList.remove('visible');
-      tip.style.left = '0px';
-      tip.style.top = '0px';
-    }
-    anchor.onfocus = show;
-    anchor.onblur = hide;
-    anchor.onmouseenter = show;
-    anchor.onmouseleave = () => {
-      if (!anchor.matches(':focus-visible')) hide();
     };
-    box.append(anchor);
-    return anchor;
+    entry.node.onmouseenter = show;
+    entry.node.onfocus = show;
+    entry.node.onmouseleave = () => tip.classList.remove('visible');
+    entry.node.onblur = () => tip.classList.remove('visible');
   }
-  const key = link('main', game.title);
-  key.append(meter);
-  const links = (module?.tiles ?? []).map(tile => link(tile.id, `${game.title}: ${tile.label}`, tile.params));
-  box.append(tip);
-  return { box, key, links, slug: game.slug };
+
+  wall.append(...entries.map((entry) => entry.node), hub);
+
+  const layout = () => {
+    const plan = planWall(entries.reduce((sum, entry) => sum + (entry.anchor ? ANCHOR * ANCHOR : 1), 0), innerWidth, innerHeight);
+    wall.style.setProperty('--cell', `${plan.cell}px`);
+    wall.style.setProperty('--cols', String(plan.cols));
+    wall.dataset.cell = String(plan.cell);
+    wall.dataset.cols = String(plan.cols);
+    wall.dataset.rows = String(plan.rows);
+    const seats = pack(entries, plan);
+    const ordered = [...entries].sort((a, b) => {
+      const first = seats.get(a) ?? { row: 99, col: 99 };
+      const second = seats.get(b) ?? { row: 99, col: 99 };
+      return first.row - second.row || first.col - second.col;
+    });
+    for (const entry of ordered) {
+      wall.append(entry.node);
+      const seat = seats.get(entry);
+      if (!seat) {
+        entry.node.hidden = true;
+        continue;
+      }
+      entry.node.hidden = false;
+      entry.node.style.gridArea = `${seat.row + 1} / ${seat.col + 1}`
+        + (seat.size > 1 ? ` / span ${seat.size} / span ${seat.size}` : '');
+    }
+    wall.append(hub);
+    const plate = hub.getBoundingClientRect();
+    for (const entry of entries) {
+      const box = entry.node.getBoundingClientRect();
+      const covered = box.right > plate.left && box.bottom > plate.top
+        && box.left < plate.right && box.top < plate.bottom;
+      entry.node.tabIndex = covered ? -1 : 0;
+      if (covered) entry.node.setAttribute('aria-hidden', 'true');
+      else entry.node.removeAttribute('aria-hidden');
+    }
+    tip.classList.remove('visible');
+  };
+  layout();
+  let frame = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(layout);
+  });
+
+  const updateRecent = () => {
+    const recent = lastGame();
+    for (const entry of entries) {
+      if (!entry.anchor) continue;
+      const fresh = entry.group.game.slug === recent;
+      entry.node.classList.toggle('recent', fresh);
+      if (fresh) entry.node.setAttribute('aria-description', 'Last played');
+      else entry.node.removeAttribute('aria-description');
+    }
+  };
+  updateRecent();
+  window.addEventListener('pageshow', updateRecent);
+  window.addEventListener('storage', updateRecent);
+
+  const footer = element('footer');
+  const help = element('button', '', 'Keyboard help');
+  help.onclick = () => notice('Keyboard help',
+    'Use the arrow keys or Tab to move between games. Press Enter to open one. Home and End jump to the first and last.');
+  footer.append(help);
+
+  root.append(wall, tip, footer);
+  trackPresence(null);
 }
 
-type Group = Awaited<ReturnType<typeof group>>;
-
-function navigate(event: KeyboardEvent) {
+/** Arrow-key travel across the wall, one icon at a time, by nearest neighbour. */
+export function navigate(event: KeyboardEvent) {
   const current = event.target;
   if (!(current instanceof HTMLAnchorElement) || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === 'Escape') {
-    current.closest('.group')?.querySelector('.visible')?.classList.remove('visible');
+    document.querySelector('.tip.visible')?.classList.remove('visible');
     return;
   }
   const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
   if (!keys.includes(event.key)) return;
   event.preventDefault();
-  const tiles = document.querySelectorAll<HTMLAnchorElement>('.tile:not([hidden])');
+  const tiles = Array.from(document.querySelectorAll<HTMLAnchorElement>('.wall .tile:not([hidden])'))
+    .filter((tile) => tile.tabIndex >= 0);
   if (event.key === 'Home' || event.key === 'End') {
-    tiles[event.key === 'Home' ? 0 : tiles.length - 1].focus();
+    tiles[event.key === 'Home' ? 0 : tiles.length - 1]?.focus();
     return;
   }
   const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
@@ -80,11 +306,12 @@ function navigate(event: KeyboardEvent) {
   let next: HTMLAnchorElement | undefined;
   let best = Infinity;
   for (const tile of tiles) {
+    if (tile === current) continue;
     const to = tile.getBoundingClientRect();
-    const dx = forward ? to.left - from.right : from.left - to.right;
-    const dy = forward ? to.top - from.bottom : from.top - to.bottom;
-    const distance = horizontal ? dx : dy;
-    if (distance < 0) continue;
+    const distance = horizontal
+      ? forward ? to.left - from.left : from.left - to.left
+      : forward ? to.top - from.top : from.top - to.top;
+    if (distance <= 0) continue;
     const offset = horizontal
       ? Math.abs(from.top + from.height / 2 - to.top - to.height / 2)
       : Math.abs(from.left + from.width / 2 - to.left - to.width / 2);
@@ -94,86 +321,4 @@ function navigate(event: KeyboardEvent) {
     }
   }
   next?.focus();
-}
-
-function arrange(wall: HTMLElement, groups: Group[]) {
-  const viewport = document.documentElement.clientWidth;
-  const wide = viewport >= 1000;
-  const a = wide ? 4 : 2;
-  const most = Math.max(0, ...groups.map(group => group.links.length));
-  const half = Math.min(wide ? 6 : 4, Math.max(a + 1, Math.ceil(Math.sqrt(a * a + most))));
-  const cols = half * 2;
-  const rows = half * 2;
-  const room = Math.floor((innerHeight - 70) / rows);
-  const cell = Math.max(wide ? 40 : 34, Math.min(wide && viewport >= 2400 && innerHeight >= 1100 ? 80 : 64,
-    room, (viewport - 12) / cols));
-  const hubX = half - 1;
-  const hubY = half - 1;
-  wall.style.setProperty('--cols', String(cols));
-  wall.style.setProperty('--rows', String(rows));
-  wall.style.setProperty('--cell', `${cell}px`);
-  wall.style.setProperty('--hub-w', `${cell * 2 - 6}px`);
-  const hub = wall.querySelector<HTMLElement>('.hub');
-  if (hub) hub.style.gridArea = `${hubY + 1}/${hubX + 1}/span 2/span 2`;
-
-  groups.forEach(({ key, links }, i) => {
-    const right = i % 2 === 1;
-    const bottom = i >= 2;
-    const x0 = right ? cols - half : 0;
-    const y0 = bottom ? rows - half : 0;
-    const size = Math.min(half - 1, links.length ? a : half - 1);
-    const ax = right ? cols - size : 0;
-    const ay = bottom ? rows - size : 0;
-    key.style.gridArea = `${ay + 1}/${ax + 1}/span ${size}/span ${size}`;
-    const slots: { x: number; y: number }[] = [];
-    for (let y = y0; y < y0 + half; y++) {
-      for (let x = x0; x < x0 + half; x++) {
-        if (x >= ax && x < ax + size && y >= ay && y < ay + size) continue;
-        if (x >= hubX && x < hubX + 2 && y >= hubY && y < hubY + 2) continue;
-        slots.push({ x, y });
-      }
-    }
-    links.forEach((link, n) => {
-      const slot = slots[n];
-      link.hidden = slot === undefined;
-      link.style.gridArea = slot ? `${slot.y + 1}/${slot.x + 1}` : '';
-    });
-  });
-}
-
-export async function showWall(root: HTMLElement) {
-  const hub = element('div', 'hub');
-  hub.append(mark(), counter(), element('span', '', 'players online'));
-  root.append(hub);
-  if (!published.length) {
-    root.append(element('p', '', 'No games available yet.'));
-  } else {
-    const groups = await Promise.all(published.map(group));
-    const wall = element('div', 'wall');
-    wall.onkeydown = navigate;
-    wall.append(...groups.map(group => group.box), hub);
-    root.append(wall);
-    const footer = element('footer');
-    const help = element('button', '', 'Keyboard help');
-    help.onclick = () => notice('Keyboard help',
-      'Use the arrow keys or Tab to move between tiles. Press Enter to open one. Home and End jump to the first and last tiles.');
-    footer.append(help);
-    root.append(footer);
-    const updateRecent = () => {
-      const recent = lastGame();
-      for (const { key, slug } of groups) {
-        key.classList.toggle('recent', slug === recent);
-        if (slug === recent) key.setAttribute('aria-description', 'Last played');
-        else key.removeAttribute('aria-description');
-      }
-    };
-    updateRecent();
-    window.addEventListener('pageshow', updateRecent);
-    window.addEventListener('storage', updateRecent);
-    const layout = () => arrange(wall, groups);
-    layout();
-    window.addEventListener('resize', layout);
-    window.addEventListener('scroll', () => wall.querySelector('.visible')?.classList.remove('visible'));
-  }
-  trackPresence(null);
 }

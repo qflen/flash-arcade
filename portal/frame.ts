@@ -5,12 +5,13 @@ import { counter, trackPresence } from './presence';
 
 function controls({ players, up, move, down }: NonNullable<GameTiles['controls']>) {
   const diagram = element('div', 'diagram');
+  diagram.setAttribute('aria-label', 'Controls');
   players.forEach((player, index) => {
     const keys = element('div', 'keys');
     for (const key of index ? '↑←↓→' : 'WASD') keys.append(element('kbd', '', key));
     diagram.append(element('b', '', player), keys);
   });
-  diagram.append(element('span', '', `↑ ${up}   ↔ ${move}`), element('span', '', `↓ ${down}`));
+  diagram.append(element('span', 'acts', `↑ ${up}   ↔ ${move}   ↓ ${down}`));
   return diagram;
 }
 
@@ -62,7 +63,9 @@ function restartNotice(stage: HTMLElement, game: Game) {
 function present(stage: HTMLElement) {
   const screen = element('button', 'present');
   screen.setAttribute('aria-label', 'Flash Arcade presents. Skip introduction');
-  screen.append(mark(), element('span', '', 'presents'), element('small', '', 'Skip »'));
+  const plate = element('span', 'ident');
+  plate.append(mark(), element('span', 'presents', 'presents'));
+  screen.append(plate, element('small', '', 'Skip »'));
   stage.replaceChildren(screen);
   return new Promise<void>(resolve => {
     const timer = window.setTimeout(skip, 1500);
@@ -82,7 +85,12 @@ export async function showGame(root: HTMLElement, game: Game) {
   back.href = base;
   if (needsKeyboard()) {
     if (published.includes(game)) trackPresence(game.slug);
-    root.append(mark(), element('h1', '', game.title), element('p', '', 'This game needs a keyboard.'), back);
+    const pocket = element('div', 'pocket');
+    pocket.append(mark(), element('h1', '', game.title));
+    const note = element('div', 'note');
+    note.append(element('p', '', 'This game needs a keyboard. Open it on a computer to play.'));
+    pocket.append(note, back);
+    root.append(pocket);
     return;
   }
   const launch = launchFrom(new URLSearchParams(location.search));
@@ -94,7 +102,7 @@ export async function showGame(root: HTMLElement, game: Game) {
   const publicGame = published.includes(game);
   rail.setAttribute('aria-label', 'Game links and controls');
   rail.onkeydown = event => event.stopPropagation();
-  rail.append(back, mark(), title);
+  rail.append(mark(), title);
   if (publicGame) {
     const online = element('div', 'online');
     online.append(counter(game.slug), 'online');
@@ -129,7 +137,7 @@ export async function showGame(root: HTMLElement, game: Game) {
   }
 
   if (launch.mode !== 'join') {
-    rail.append(nav);
+    rail.append(nav, back);
     await play();
     return;
   }
@@ -144,7 +152,7 @@ export async function showGame(root: HTMLElement, game: Game) {
     join.onclick = () => {
       document.title = `${game.title} · Flash Arcade`;
       panel.remove();
-      rail.append(nav);
+      rail.append(nav, back);
       void play();
     };
     panel.append(element('p', '', 'Join your friend?'), element('strong', '', launch.room), join);
@@ -155,4 +163,5 @@ export async function showGame(root: HTMLElement, game: Game) {
   decline.href = `${base}games/${game.slug}/`;
   panel.append(decline);
   rail.insertBefore(panel, rail.querySelector('.diagram'));
+  rail.append(back);
 }
