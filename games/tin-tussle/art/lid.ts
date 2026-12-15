@@ -110,6 +110,44 @@ export function logo(x: number, y: number, h = 46, room = 560) {
   return width;
 }
 
+/**
+ * The title sign: a litho plate screwed to the wrapper, tilted a degree or two,
+ * with the name set in two lines of bevelled letters.
+ */
+export function signPlate(x: number, y: number, w: number, h: number, a = -0.018) {
+  at(x + w / 2, y + h / 2, 1, a, () => {
+    const l = -w / 2;
+    const t = -h / 2;
+    shade(5, 2, 4, '#2a101a99', () => rect(l, t + 3, w, h, '#8c2416', 5));
+    rect(l, t, w, h, v(t, h, '#e8573a', '#c62f1c', '#a92414'), 5, col.ink, 3);
+    bevel(l, t, w, h, 5, '#ffc79c', '#5c140c');
+    rect(l + 7, t + 7, w - 14, h - 14, '#f6e9c4', 3, '#7d2415', 1.6);
+    crimp(l + 9, t + h - 12, w - 18, 7);
+    for (const sx of [l + 6, w / 2 - 6]) screw(sx, t + 6, 3.4);
+    const thin = lettersWidth('TIN', 22, { track: 18 });
+    letters('TIN', -thin / 2, t + 10, 22, {
+      col: '#e8871f',
+      key: cream,
+      track: 18,
+      weight: 700,
+      bevel: ['#ffd79a', '#8c4a10'],
+    });
+    const room = w - 30;
+    let size = 42;
+    const natural = lettersWidth('TUSSLE', size, { track: 6 });
+    if (natural > room) size *= room / natural;
+    const width = lettersWidth('TUSSLE', size, { track: 6 });
+    letters('TUSSLE', -width / 2, t + h - size - 14, size, {
+      col: '#e03a20',
+      key: cream,
+      track: 6,
+      weight: 700,
+      bevel: ['#ffb27a', '#8c1d10'],
+      plate: [1.8, 2.4, '#20415c'],
+    });
+  });
+}
+
 /** The studio mark, stamped small on the wrapper: a plate, a number and a key. */
 export function badge(x: number, y: number, s = 1) {
   at(x, y, s, -0.02, () => {
@@ -209,7 +247,9 @@ export function dial(time: string) {
       path('M-3 6 L0 -68 L3 6Z', '#c2261c', '#6a161b', 1.4);
       dot(0, 0, 4, '#8d6a3a', ink, 1.2);
     });
-    letters(time, -lettersWidth(time, 22) / 2, -28, 22, { col: col.deep2, key: '#fdf2cf', weight: 700, track: 6 });
+    rect(-36, 57, 72, 23, '#f6ecc8', 3, ink, 2);
+    bevel(-36, 57, 72, 23, 3, '#ffffffcc', '#5c4a2a66');
+    letters(time, -lettersWidth(time, 12) / 2, 63, 12, { col: col.deep2, key: null, weight: 700, track: 5 });
   });
 }
 
