@@ -29,9 +29,9 @@ function rotor(a: Art, x: number, y: number, s: number) {
 function turbineHall(a: Art, id: number) {
   a.B(0, 0, 960, 616, '#121b22');
   const plates = ['#26333c', '#22303a', '#2a3740', '#1e2b33'];
-  for (let y = -10; y < 616; y += 124) {
-    for (let x = -30; x < 960; x += 164) {
-      a.B(x, y, 160, 120, plates[Math.floor(Math.random() * 0) + ((x / 164 + y / 124) % 4 + 4) % 4]);
+  for (let row = 0, y = -10; y < 616; y += 124, row++) {
+    for (let col = 0, x = -30; x < 960; x += 164, col++) {
+      a.B(x, y, 160, 120, plates[(row * 3 + col) % plates.length]);
       a.L([x, y + 118, x + 160, y + 118], '#0b131a', 3);
       a.L([x, y + 1, x + 160, y + 1], '#33505c55', 1.5);
       for (const u of [x + 9, x + 150]) for (const v of [y + 9, y + 108]) a.dot(u, v, 1.8, '#5d7078');
