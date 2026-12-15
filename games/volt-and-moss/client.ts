@@ -502,8 +502,9 @@ export const mount: Mount = (canvas, game, launch) => {
       hints(text || coach(), note);
     } else {
       prepareMenu();
-      if (highlight) {
-        highlight = false;
+      const blit = highlight || screen === 'title';
+      highlight = false;
+      if (blit) {
         ctx.drawImage(menu, 0, 0);
         if (screen === 'levels') {
           const index = buttons[focus]?.level ?? 0;
@@ -519,7 +520,6 @@ export const mount: Mount = (canvas, game, launch) => {
         }
       }
       if (screen === 'title') {
-        if (!highlight) ctx.drawImage(menu, 0, 0);
         attract(front, now);
         sound.bed(0);
       }

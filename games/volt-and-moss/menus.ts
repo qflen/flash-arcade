@@ -52,7 +52,7 @@ export function tutorial(a: Art) {
   cabinet(a, 'HOW TO PLAY');
   a.type('Volt  W A S D', 372, 150, 18, '#8ff0ff');
   a.type('Moss  ↑ ← ↓ →', 590, 150, 18, '#d5ff7c');
-  a.type('Space swaps heroes  •  online: either set of keys', 480, 176, 15, '#b9c3c9');
+  a.type('Solo: Space swaps heroes  •  online: either set of keys', 480, 176, 15, '#b9c3c9');
   const cells: [string, () => void][] = [
     ['VOLT CROSSES WIRES', () => {
       a.trench(-6, 74, 76, true);
