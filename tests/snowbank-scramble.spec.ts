@@ -9,6 +9,7 @@ declare global {
     snow: {
       screen: string; mode: string; status: Status; state: State | null;
       targets: { action: string | number; label: string }[]; frames: number; phases: Phase[]; best: number[]; trail: string[];
+      quality: string; width: number; height: number;
     };
   }
 }
@@ -39,7 +40,8 @@ async function click(page: Page, label: string) {
     });
   const box = (await target.jsonValue()) as unknown as { x: number; y: number };
   const bounds = (await page.locator(stage).boundingBox())!;
-  await page.mouse.click(bounds.x + (box.x * bounds.width) / 400, bounds.y + (box.y * bounds.height) / 300);
+  const { width, height } = await read(page);
+  await page.mouse.click(bounds.x + (box.x * bounds.width) / width, bounds.y + (box.y * bounds.height) / height);
 }
 
 const held: (string | null)[] = [null, null];
@@ -128,6 +130,54 @@ multiplayer({
   },
 });
 
+test('the preloader, the studio splash and the title come in order', async ({ page }) => {
+  test.setTimeout(30_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url);
+  await page.waitForFunction(() => (window.snow?.trail ?? []).some(step => step.endsWith(':preload')));
+  await screen(page, 'preload');
+  const loading = await page.evaluate(() => document.querySelector('.stage canvas')!.getAttribute('aria-label'));
+  expect(loading).toContain('preload');
+  await screen(page, 'splash');
+  await screen(page, 'title');
+  const { targets, width, height } = await read(page);
+  expect(width).toBe(550);
+  expect(height).toBe(400);
+  expect(targets.map(t => t.label)).toContain('PLAY');
+  expect(targets.map(t => t.label)).toContain('MORE GAMES');
+  expect(targets.map(t => t.label)).toContain('QUALITY HIGH');
+  await expect(page.locator('.stage canvas')).toHaveCSS('width', '550px');
+  expect(errors).toEqual([]);
+});
+
+test('quality, sound and music are remembered between visits', async ({ page }) => {
+  test.setTimeout(30_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url + '?nointro');
+  await screen(page, 'title');
+  await click(page, 'QUALITY HIGH');
+  await expect.poll(async () => (await read(page)).quality).toBe('low');
+  await click(page, 'QUALITY LOW');
+  await expect.poll(async () => (await read(page)).quality).toBe('medium');
+  await click(page, 'SOUND ON');
+  await click(page, 'MUSIC ON');
+  const saved = await page.evaluate(() => ({ ...localStorage }));
+  expect(saved['snowbank-quality']).toBe('medium');
+  expect(saved['snowbank-mute']).toBe('1');
+  expect(saved['snowbank-music']).toBe('0');
+  await page.goto(url + '?nointro');
+  await screen(page, 'title');
+  const after = await read(page);
+  expect(after.quality).toBe('medium');
+  expect(after.targets.map(t => t.label)).toContain('SOUND OFF');
+  expect(after.targets.map(t => t.label)).toContain('MUSIC OFF');
+  expect(errors).toEqual([]);
+});
+
 test('solo digs, raises snow, collects and saves a rank', async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
@@ -164,7 +214,7 @@ test('solo digs, raises snow, collects and saves a rank', async ({ page }) => {
   await solve([page], [0]);
   await screen(page, 'results');
   expect((await read(page)).status.result).toBe('won');
-  await page.goto(url + '?mode=solo');
+  await page.goto(url + '?mode=solo&nointro');
   await screen(page, 'map');
   const { best } = await read(page);
   expect(best[0]).toBeGreaterThan(0);
@@ -176,7 +226,7 @@ test('the allotment map holds locked plots until the one before is cleared', asy
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(url + '?mode=solo');
+  await page.goto(url + '?mode=solo&nointro');
   await screen(page, 'map');
   await page.keyboard.press('ArrowRight');
   const locked = await read(page);
@@ -188,9 +238,9 @@ test('the allotment map holds locked plots until the one before is cleared', asy
   await page.keyboard.press('Enter');
   await screen(page, 'play');
   expect((await read(page)).state!.level).toBe(0);
-  await page.goto(url + '?mode=solo&level=2');
+  await page.goto(url + '?mode=solo&level=2&nointro');
   await screen(page, 'map');
-  await page.goto(url + '?mode=solo&level=1');
+  await page.goto(url + '?mode=solo&level=1&nointro');
   await screen(page, 'play');
   expect((await read(page)).state!.level).toBe(0);
   expect(errors).toEqual([]);
@@ -201,7 +251,7 @@ test('two moles share one keyboard and clear the first plot', async ({ page }) =
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(url);
+  await page.goto(url + '?nointro');
   await screen(page, 'title');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -227,7 +277,7 @@ test('two moles share one keyboard and clear the first plot', async ({ page }) =
 test('First frost runs at 55 fps or better with 4x CPU slowdown', { tag: '@perf' }, async ({ page }, info) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  await page.goto(url + '?mode=solo');
+  await page.goto(url + '?mode=solo&nointro');
   await page.waitForFunction(() => window.snow?.screen === 'map');
   await page.keyboard.press('Enter');
   await screen(page, 'play');
@@ -248,12 +298,12 @@ test('a solo warmup hands over to the queued Quickplay partner', async ({ browse
   test.setTimeout(70_000);
   const guest = await browser.newPage({ baseURL });
   try {
-    await page.goto(url + '?mode=quickplay');
+    await page.goto(url + '?mode=quickplay&nointro');
     await expect.poll(async () => (await read(page))?.status.phase, { timeout: 42_000 }).toBe('still-searching');
     await click(page, 'PLAY SOLO');
     await expect.poll(async () => (await read(page)).screen).toBe('play');
     expect((await read(page)).mode).toBe('practice');
-    await guest.goto(url + '?mode=quickplay');
+    await guest.goto(url + '?mode=quickplay&nointro');
     for (const player of [page, guest]) {
       await expect.poll(async () => (await read(player))?.status.phase).toBe('playing');
       await screen(player, 'play');
