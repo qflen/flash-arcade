@@ -102,7 +102,7 @@ function mazeCrop(seed: number, density: number, floor: string, board: string) {
 }
 
 function keyFace() {
-  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN, '#ecd39a');
   rect(M, M, IN, IN * 0.5, '#8fd0e4');
   rect(M, M + IN * 0.5, IN, IN * 0.14, '#8fc45a');
   rect(M, M + IN * 0.64, IN, IN * 0.36, '#e3a866');
@@ -114,7 +114,7 @@ function keyFace() {
   sprite(PAINTS[TOYS.fin.paint], TOYS.fin.rival, 150, 112, 74, 60);
   path('M92 140 L112 118 L134 132', null, '#fffce8', 4);
   ping(112, 118, 0.4, 0.72);
-  rect(M, M, IN, 44, '#f7e6b4');
+  rect(M, M, IN, 44, '#ecd39a');
   letters('TIN', 18, 14, 26, { col: '#e0442a', key: cream, track: 5, bevel: ['#ffb27a', '#8c1d10'], glow: ['#40192c', 3] });
   letters('TUSSLE', 18, 38, 16, { col: '#e0442a', key: cream, track: 5, bevel: ['#ffb27a', '#8c1d10'] });
   line(`M${M} 62 H${N - M}`, '#c9ab7a', 1.6);
@@ -131,7 +131,7 @@ function portrait(paint: Paint, rival: boolean, back: string, edge: string, mirr
 
 function corridor(narrow: boolean) {
   resetSeed(7741);
-  rect(M, M, IN, IN, '#efe0ae');
+  rect(M, M, IN, IN, '#d8bf82');
   for (let i = 0; i < 7; i++) rect(M, M + i * (IN / 7), IN, IN / 14, i % 2 ? '#ffffff18' : '#0000000c');
   const p = IN / 5;
   const walls: [number, number, number, number][] = narrow
@@ -178,7 +178,7 @@ function search() {
 }
 
 function twoKeys() {
-  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN, '#dfc386');
   rect(M, M, IN, IN * 0.42, '#8fc45a');
   rect(M, M + IN * 0.42, IN, IN * 0.58, '#d9784a');
   playScale(PAINTS.tiger, 0, 74, 112, 1.6, 1.6);
@@ -200,7 +200,7 @@ function rivals() {
 }
 
 function shopShelf() {
-  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN, '#dfc386');
   rect(M, M + 118, IN, 16, '#c08b4e', 2);
   rect(M, M + 134, IN, IN - 152, '#8f5a30');
   for (const [i, skin] of ['tiger', 'shark', 'brass'].entries()) {
@@ -230,7 +230,7 @@ function winderTile() {
 function lidTile() {
   rect(M, M, IN, IN, '#c0331c');
   rect(M + 10, M + 10, IN - 20, IN - 20, v(M + 10, N - M - 10, '#e8563a', '#a92414'), 4);
-  rect(M + 18, M + 18, IN - 36, IN - 36, '#f4e6bb', 3, ink, 2);
+  rect(M + 18, M + 18, IN - 36, IN - 36, '#e8d19c', 3, ink, 2);
   clip(rect(M + 18, M + 18, IN - 36, IN - 36, null, 3), () => {
     rect(M + 18, M + 18, IN - 36, IN * 0.3, '#8fd0e4');
     rect(M + 18, M + 18 + IN * 0.3, IN - 36, IN * 0.24, '#8fc45a');
@@ -268,9 +268,9 @@ function tapeTile() {
 }
 
 function rugTile() {
-  rect(M, M, IN, IN, '#efe0ae');
-  for (let i = 0; i < 8; i++) rect(M, M + i * (IN / 8), IN, IN / 16, i % 2 ? '#e6d4a0' : '#f4e6bb');
-  rect(M, M, IN, IN, null, 0, '#cbb083', 3);
+  rect(M, M, IN, IN, '#d3b878');
+  for (let i = 0; i < 8; i++) rect(M, M + i * (IN / 8), IN, IN / 16, i % 2 ? '#c6aa6a' : '#dcc58e');
+  rect(M, M, IN, IN, null, 0, '#8f7443', 6);
   dot(60, 128, 22, '#6fc0b0', ink, 1.6);
   dot(112, 108, 14, '#d2664a', ink, 1.6);
   at(140, 60, 0.66, 0.3, () => {
@@ -309,7 +309,7 @@ function crownTile() {
 }
 
 function skipTile() {
-  rect(M, M, IN, IN, '#f7e6b4');
+  rect(M, M, IN, IN, '#dfc386');
   rect(M, M, IN, IN * 0.54, '#8fd0e4');
   resetSeed(91);
   path('M20 150 L76 108 L134 132 L172 96', null, '#fffce8', 5);
@@ -320,8 +320,8 @@ function skipTile() {
 }
 
 function stampTile() {
-  rect(M, M, IN, IN, '#f2e3b8');
-  screen(M, M, IN, IN, '#c0a87755', 3);
+  rect(M, M, IN, IN, '#d8b97a');
+  screen(M, M, IN, IN, '#b0946533', 3);
   at(96, 96, 1.9, -0.04, () => badge(0, 0, 1));
   const tag = 'TIN SMITHS · 1954';
   letters(tag, N / 2 - lettersWidth(tag, 7, { track: 5 }) / 2, 148, 7, { col: '#8a6b44', key: null, track: 5, weight: 700 });
@@ -357,7 +357,7 @@ function scene(id: string): () => void {
       sprite(PAINTS.moss, false, 86, 118, 124, 98, 1);
     };
     case 'open-hall': return () => {
-      mazeCrop(31, 0.42, '#efe0ae', '#c07d42');
+      mazeCrop(31, 0.42, '#d8bf82', '#c07d42');
       playScale(PAINTS.tiger, 0, 60, 78, 1.2, 0.4);
       playScale(PAINTS.shark, 1, 138, 132, 1.2, 3.6);
       ball(104, 108, 0.9, false, 22);

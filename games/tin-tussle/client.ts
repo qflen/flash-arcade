@@ -2,7 +2,7 @@ import type { Launch, Mount } from '../../net/client/game';
 import { connect, type Session, type Status } from '../../net/client/index';
 import sim, { DOWN, FIRE, LEFT, ready, RIGHT, UP, type State } from './sim/index';
 import { maze } from './sim/maze';
-import { cpu } from './cpu';
+import { cpu, settle } from './cpu';
 import { drawOn, layer, setGrade } from './art/pen';
 import { lettersWidth } from './art/letters';
 import { arena } from './art/field';
@@ -58,6 +58,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let clanged = 0;
   let taps: [number, number] = [0, 0];
   let sent = -1;
+  let driven: 0 | 1 | null = null;
   let practice = false;
   let profile: Profile = load();
 
@@ -118,7 +119,13 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
 
   if (import.meta.env.MODE === 'e2e') {
     Object.defineProperty(canvas, 'tint', {
-      get: () => ({ status, state, phases, frames, draws, screen, mode, difficulty, targets, quality: grade, music: sound.music, muted: sound.muted, loading: step / boot.length }),
+      get: () => ({
+        status, state, phases, frames, draws, screen, mode, difficulty, targets,
+        quality: grade, music: sound.music, muted: sound.muted, loading: step / boot.length,
+        drive: (seat: 0 | 1) => {
+          driven = seat;
+        },
+      }),
     });
   }
   canvas.tabIndex = 0;
@@ -534,7 +541,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       });
     }
     if (mode === 'online' && !practice && screen === 'match') {
-      const bits = mask(false);
+      const bits = driven === null || !state ? mask(false) : settle(state, status.seat ?? 0);
       if (bits !== sent) {
         sent = bits;
         session?.input(bits);

@@ -116,8 +116,11 @@ test('the footer carries the toggles while a match is running', async ({ page })
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain('easy');
   await press(page, 'easy');
   await expect.poll(async () => (await read(page))?.screen).toBe('match');
-  const actions = (await read(page))!.targets.map((t) => t.action);
-  expect(actions).toEqual(expect.arrayContaining(['pause', 'sound', 'quality']));
+  // The target list is published with the frame that draws it, so read it until
+  // the match screen's own footer has been drawn rather than racing that frame.
+  await expect
+    .poll(async () => (await read(page))!.targets.map((t) => t.action))
+    .toEqual(expect.arrayContaining(['pause', 'sound', 'quality']));
 });
 
 test('the walls are drawn where the simulation collides', async ({ page }) => {
@@ -125,35 +128,45 @@ test('the walls are drawn where the simulation collides', async ({ page }) => {
   await expect.poll(async () => (await read(page))?.targets.map((t) => t.action)).toContain('easy');
   await press(page, 'easy');
   await expect.poll(async () => (await read(page))?.screen).toBe('match');
-  const measured = await page.evaluate((selector) => {
-    const canvas = document.querySelector<HTMLCanvasElement & { tint: { state: { board: { walls: number[][] }; age: number } } }>(selector)!;
-    const state = canvas.tint.state;
-    if (!state) return null;
-    const ctx = canvas.getContext('2d')!;
-    // the board is simulated on a 960x600 grid and drawn two thirds large at (32, 50)
-    const px = (x: number) => 32 + (x - 48) * (canvas.width / 960);
-    const py = (y: number) => 50 + (y - 72) * (canvas.width / 960);
-    const luma = (x: number, y: number) => {
-      const d = ctx.getImageData(Math.round(px(x)) - 1, Math.round(py(y)) - 1, 2, 2).data;
-      let sum = 0;
-      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      return sum / (d.length / 4);
-    };
-    const on: number[] = [];
-    const off: number[] = [];
-    for (const [x, y, u, z] of state.board.walls) {
-      const cx = 48 + ((x + u) / 2) * 72;
-      const cy = 72 + ((y + z) / 2) * 72;
-      const vertical = x === u;
-      if (cy < 90 || cy > 560 || cx < 70 || cx > 890) continue;
-      on.push(luma(cx, cy));
-      off.push(luma(vertical ? cx + 26 : cx, vertical ? cy : cy + 26));
-    }
-    const sort = (list: number[]) => [...list].sort((a, b) => a - b);
-    const median = (list: number[]) => sort(list)[Math.floor(list.length / 2)];
-    return { on: median(on), off: median(off), count: on.length };
-  }, stage);
-  expect(measured).not.toBeNull();
-  expect(measured!.count).toBeGreaterThan(8);
-  expect(measured!.on, 'a wall is darker than the mat beside it').toBeLessThan(measured!.off - 30);
+  const wall = () =>
+    page.evaluate((selector) => {
+      const canvas = document.querySelector<HTMLCanvasElement & { tint: { state: { board: { walls: number[][] }; age: number } } }>(selector)!;
+      const state = canvas.tint.state;
+      if (!state || !state.age) return null;
+      const ctx = canvas.getContext('2d')!;
+      // the board is simulated on a 960x600 grid and drawn two thirds large at (32, 50)
+      const px = (x: number) => 32 + (x - 48) * (canvas.width / 960);
+      const py = (y: number) => 50 + (y - 72) * (canvas.width / 960);
+      const luma = (x: number, y: number) => {
+        const d = ctx.getImageData(Math.round(px(x)) - 1, Math.round(py(y)) - 1, 2, 2).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        return sum / (d.length / 4);
+      };
+      const on: number[] = [];
+      const off: number[] = [];
+      for (const [x, y, u, z] of state.board.walls) {
+        const cx = 48 + ((x + u) / 2) * 72;
+        const cy = 72 + ((y + z) / 2) * 72;
+        const vertical = x === u;
+        if (cy < 90 || cy > 560 || cx < 70 || cx > 890) continue;
+        on.push(luma(cx, cy));
+        off.push(luma(vertical ? cx + 26 : cx, vertical ? cy : cy + 26));
+      }
+      const sort = (list: number[]) => [...list].sort((a, b) => a - b);
+      const median = (list: number[]) => sort(list)[Math.floor(list.length / 2)];
+      return { on: median(on), off: median(off), count: on.length };
+    }, stage);
+  // The stage can still be resizing and the first play frame can land after the
+  // match screen appears, so poll the measured property until the board is up.
+  await expect
+    .poll(
+      async () => {
+        const shot = await wall();
+        return shot && shot.count > 8 ? Math.round(shot.off - shot.on) : null;
+      },
+      { message: 'a wall is drawn darker than the mat beside it' },
+    )
+    .toBeGreaterThan(30);
+  expect((await wall())!.count).toBeGreaterThan(8);
 });
