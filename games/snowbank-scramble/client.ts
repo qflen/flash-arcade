@@ -101,7 +101,7 @@ export const mount: Mount = (canvas, game, launch) => {
   }
   function announce(){
     if(mode!=='online')return;
-    const far=firstOpen(),now=performance.now();
+    const far=best.every(n=>n>0)?plots.length-1:firstOpen(),now=performance.now();
     if(far===announced&&now-announcedAt<400)return;
     announced=far;announcedAt=now;
     session?.input(READY+far);
