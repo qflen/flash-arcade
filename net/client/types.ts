@@ -15,6 +15,7 @@ export interface Status {
   opponentVoted?: boolean;
   reason?: string;
   restartAt?: number;
+  restarted?: boolean;
 }
 
 export interface Options<S> {

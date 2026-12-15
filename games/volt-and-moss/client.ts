@@ -182,7 +182,7 @@ export const mount: Mount = (canvas, game, launch) => {
       }
       back('CANCEL', home);
     } else if (left) {
-      a.type(status.restartAt ? 'Start a new match or play solo.' : phase === 'error' ? 'Could not connect. Check the invitation or try again.' :
+      a.type(status.restarted ? 'Start a new match or play solo.' : phase === 'error' ? 'Could not connect. Check the invitation or try again.' :
         'Keep going solo or find a new partner.', 480, 384, 24);
       button('FIND PARTNER', 349, 444, 278, 54, () => online({ mode: 'quickplay' }), true, 23);
       button('GO SOLO', 630, 444, 214, 54, () => {
@@ -193,7 +193,7 @@ export const mount: Mount = (canvas, game, launch) => {
       back('MAIN MENU', home);
     } else if (finished) {
       if (status.result === 'won') ranks(a, world, 335);
-      const text = status.restartAt ? 'Server restarting. Start a new match.' : status.voted ? 'Waiting for your partner…' : status.opponentVoted ?
+      const text = status.restarted ? 'The server restarted. Start a new match.' : status.voted ? 'Waiting for your partner…' : status.opponentVoted ?
         `${names[1 - active]} wants a rematch!` : status.result === 'won' ? 'Play another round?' :
           `${status.forfeitedBy === active ? 'You' : 'Your partner'} ended the round.`;
       a.type(text, 480, 385, 25);

@@ -71,7 +71,7 @@ function lobby(status: Status, elapsed: number, copied: boolean) {
   } else {
     const message =
       phase === 'error'
-        ? status.restartAt ? 'Server restarted' : 'Could not join the match'
+        ? status.restarted ? 'Server restarted' : 'Could not join the match'
         : phase === 'reconnecting'
           ? 'Reconnecting…'
           : phase === 'opponent-disconnected'
@@ -107,14 +107,14 @@ function endDetails({ mode, status, scores }: Panel) {
           : 'YOU LOSE!';
   const caption = left ? 'Match ended' : result === 'forfeit' ? 'Won by forfeit' : 'Final score';
   const vote = mode === 'online' && opponentVoted && !voted;
-  const hint = status.restartAt ? 'Server restarting' : left
+  const hint = status.restarted ? 'Server restarted' : left
     ? 'Your opponent is off the pitch.'
     : voted
       ? 'Waiting for the other player…'
       : vote
         ? `${names[1 - seat]} wants a rematch!`
         : 'Fancy another game?';
-  const sub = left || status.restartAt
+  const sub = left || status.restarted
     ? 'Find another player in Quickplay.'
     : mode === 'online'
       ? 'Swap sides for the next match.'
@@ -279,7 +279,7 @@ export class Screens {
       c.drawImage(this.board!, 0, 0);
       if (result) {
         result.draw();
-        if (left || status.restartAt) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
+        if (left || status.restarted) add('quickplay', 'FIND A MATCH', 476, 431, 265, 50, true);
         else if (!status.voted) add('rematch', 'REMATCH', 476, 431, 265, 50, true);
       } else if (screen === 'instructions') instructions();
       else if (screen === 'online') {

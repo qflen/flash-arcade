@@ -71,6 +71,11 @@ test('cutover keeps both games live, routes pending parties and fences old remat
     await a.evaluate(() => window.liveMatch!.close());
     await expect.poll(() => a.evaluate(() => window.assignments)).toEqual(['blue', 'blue']);
     await expect.poll(() => status(a)).toMatchObject({ phase: 'playing', seat });
+    await b.evaluate(op => window.liveMatch!.send(Uint8Array.of(op, 1)), Op.Leave);
+    await expect.poll(() => status(a)).toMatchObject({ phase: 'opponent-left' });
+    const departed = (await status(a))!;
+    expect(departed.restartAt).toBeGreaterThan(Date.now());
+    expect(departed.restarted).toBeUndefined();
     await c.evaluate(op => window.liveMatch!.send(Uint8Array.of(op, 1)), Op.Forfeit);
     for (const page of [c, d]) {
       await expect.poll(() => status(page)).toMatchObject({ phase: 'finished', result: 'forfeit' });
@@ -79,7 +84,7 @@ test('cutover keeps both games live, routes pending parties and fences old remat
     const deadline = (await status(a))!.restartAt!;
     await expect(a.locator('.restart strong'))
       .toHaveText('Server restarted', { timeout: deadline - Date.now() + 15_000 });
-    for (const page of [a, b, c, d]) {
+    for (const page of [c, d]) {
       await expect.poll(() => status(page)).toMatchObject({ phase: 'error', reason: 'Server restarted. Start a new match.' });
     }
     expect(await c.evaluate(() =>

@@ -28,6 +28,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let restartAt: number | undefined;
+  let restarted = false;
   let last: Status = { phase };
   let leaveMatch: (() => void) | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
@@ -41,7 +42,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
     if (phase === 'playing') {
       clock = setInterval(() => timeline?.tick(performance.now(), bits), 1000 / 60);
     }
-    last = { ...update, seat: timeline?.seat, restartAt };
+    last = { ...update, seat: timeline?.seat, restartAt, restarted: restarted || undefined };
     onStatus(last);
   }
 
@@ -94,6 +95,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
           break;
         case Op.Restarted:
           restart(Date.now());
+          restarted = true;
           stop({ phase: 'error', reason: 'Server restarted. Start a new match.' });
           break;
         case Op.Result: {
