@@ -254,6 +254,7 @@ export async function showWall(root: HTMLElement) {
     wall.style.setProperty('--plate-rows', String(plate.rows));
     wall.dataset.cell = String(plan.cell);
     wall.dataset.cols = String(plan.cols);
+    wall.style.setProperty('--rows', String(plan.rows));
     wall.dataset.rows = String(plan.rows);
     const seats = pack(entries, plan, plate);
     const ordered = [...entries].sort((a, b) => {
