@@ -47,7 +47,8 @@ export const mount: Mount = (canvas, game, launch) => {
   let highlighted = -1;
   let picking = false;
   let wantPick = 0;
-  let resend = 0;
+  let pickTimer = 0;
+  let creditedTick = -1;
   let dirty = true;
   let frames = 0;
   let copyUntil = 0;
@@ -70,10 +71,13 @@ export const mount: Mount = (canvas, game, launch) => {
   function clear() {
     held.clear();
     taps.clear();
-    session?.input(0);
+    if (!wantPick) session?.input(0);
   }
   function show(next: Screen) {
-    if (next !== 'pick' && next !== 'match') wantPick = 0;
+    if (next === 'title' || next === 'results') {
+      wantPick = 0;
+      stopPick();
+    }
     if (screen === 'coach' && !records.coached) {
       records.coached = true;
       saved = saveRecords(records);
@@ -92,6 +96,7 @@ export const mount: Mount = (canvas, game, launch) => {
   function credit() {
     if (credited || !state || mode === 'practice' || mode === 'two' || status.phase !== 'finished') return;
     credited = true;
+    creditedTick = state.tick;
     const seat = status.seat ?? 0;
     const me = state.players[seat];
     const forfeit = status.result === 'forfeit';
@@ -100,12 +105,21 @@ export const mount: Mount = (canvas, game, launch) => {
     saved = saveRecords(records);
     if (mode === 'cup' && records.leg === legs.length) sound.cup();
   }
+  function stopPick() {
+    if (!pickTimer) return;
+    clearInterval(pickTimer);
+    pickTimer = 0;
+    session?.input(0);
+  }
   function close() {
     const old = session;
+    stopPick();
     session = undefined;
     old?.close();
     status = neutral;
     state = null;
+    wantPick = 0;
+    creditedTick = -1;
     elapsed = 0;
     copyUntil = 0;
     earned = [];
@@ -154,12 +168,12 @@ export const mount: Mount = (canvas, game, launch) => {
         status = update;
         if (import.meta.env.MODE === 'e2e') phases.push(update.phase);
         if (update.phase === 'playing') {
-          if (previous === 'finished') {
+          mode = 'online';
+          state = connection.sample();
+          if (credited && state && state.tick < creditedTick) {
             earned = [];
             credited = false;
           }
-          mode = 'online';
-          state = connection.sample();
           begin();
         } else if (update.phase === 'finished' || update.phase === 'opponent-left') {
           state = connection.sample();
@@ -256,6 +270,13 @@ export const mount: Mount = (canvas, game, launch) => {
       case 'pick3':
         wantPick = PICKS[Number(action.slice(4))];
         session?.input(wantPick);
+        if (!pickTimer) {
+          let alt = true;
+          pickTimer = window.setInterval(() => {
+            if (!wantPick || state?.locked === 3) stopPick();
+            else session?.input((alt = !alt) ? wantPick : 0);
+          }, 120);
+        }
         break;
       case 'forfeit':
         session?.forfeit();
@@ -455,8 +476,8 @@ export const mount: Mount = (canvas, game, launch) => {
     }
     if (mode === 'online' && screen !== 'lobby' && screen !== 'results') {
       state = session?.sample() ?? null;
-      if (wantPick && state && status.seat !== undefined && !(state.locked & (1 << status.seat)) && resend++ % 8 === 0)
-        session?.input(wantPick);
+      if (pickTimer && (!wantPick || state?.locked === 3)) stopPick();
+
       const next = choosing();
       if (next !== picking && (screen === 'pick' || screen === 'match')) {
         picking = next;
@@ -490,7 +511,7 @@ export const mount: Mount = (canvas, game, launch) => {
             earned,
             saved,
             locked: state?.locked ?? 3,
-            pickSeconds: state ? Math.max(0, Math.ceil((state.pickTime - 60) / 60)) : 0,
+            pickSeconds: state ? (state.locked === 3 ? 0 : Math.ceil(state.pickTime / 60)) : 0,
           });
           if (dirty) {
             canvas.setAttribute(
