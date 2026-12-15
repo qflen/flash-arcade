@@ -6,6 +6,8 @@ import { drawOn } from './art/pen';
 import { Field } from './renderer';
 import { Menus, type Action, type Screen, type Target } from './screens';
 import { Sound } from './sound';
+import { load, save, shelf, type Profile } from './store';
+import { PAINTS, type Paint } from './art/toy';
 
 const keys: Record<string, number> = {
   KeyW: UP,
@@ -44,9 +46,27 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   let searchStart = 0;
   let last = performance.now();
   let shells = 0;
+  let rang = 0;
+  let clanged = 0;
   let taps: [number, number] = [0, 0];
   let sent = -1;
   let practice = false;
+  let profile: Profile = load();
+  const record = (won: boolean, rounds: number) => {
+    profile.played++;
+    profile.rounds += rounds;
+    if (won) profile.wins++;
+    else profile.losses++;
+    save(profile);
+  };
+  const seat = () => status.seat ?? 0;
+  /** Your paint job on your toy, and the rival in the other paint on the shelf. */
+  const skins = (): [Paint, Paint] => {
+    const mine = PAINTS[profile.skin] ?? PAINTS.tiger;
+    const rival = PAINTS[profile.skin === 'shark' ? 'tiger' : 'shark'];
+    const theirs = mode === 'two' ? rival : PAINTS.shark;
+    return seat() === 0 ? [mine, theirs] : [theirs, mine];
+  };
   let scored: [number, number] = [0, 0];
   const started = last;
   const phases: Status['phase'][] = [];
@@ -87,7 +107,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     shells = 0;
     sent = -1;
     show('match');
-    sound.wind();
+    sound.whirr();
   }
   function fresh(seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
     state = sim.init(seed);
@@ -117,8 +137,10 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
           state = connection.sample();
           if (previous === 'playing') {
             const mine = update.seat === 0 ? 'p1' : 'p2';
-            if (update.result === mine || update.forfeitedBy === (1 - (update.seat ?? 0))) sound.win();
+            const won = update.result === mine || update.forfeitedBy === (1 - (update.seat ?? 0));
+            if (won) sound.fanfare();
             else sound.lose();
+            record(won, state ? state.round : 1);
           }
           show('lobby');
         } else {
@@ -187,6 +209,18 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       case 'cancel':
         close();
         show('title');
+        break;
+      case 'shop':
+        show('shop');
+        break;
+      case 'paint0':
+      case 'paint1':
+      case 'paint2':
+      case 'paint3':
+      case 'paint4':
+        profile.skin = shelf[Number(action.slice(5))].skin;
+        save(profile);
+        dirty = true;
         break;
       case 'pause':
         show('pause');
@@ -319,8 +353,12 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
   });
 
   function cues(s: State) {
-    if (s.balls.length > shells) sound.fire();
+    if (s.balls.length > shells) sound.pop();
     shells = s.balls.length;
+    if (field.pings > rang) sound.ricochet();
+    rang = field.pings;
+    if (field.hits > clanged) sound.crunch();
+    clanged = field.hits;
     for (const seat of [0, 1] as const) {
       if (s.tanks[seat].score > scored[seat]) sound.clatter();
     }
@@ -341,8 +379,9 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
       if (result) {
         status = { phase: 'finished', result, seat: 0 };
         show('results');
-        if (result === 'p1') sound.win();
+        if (result === 'p1') sound.fanfare();
         else sound.lose();
+        if (!practice) record(result === 'p1', state.round);
         return;
       }
     }
@@ -378,9 +417,10 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
     if (playing || dirty) {
       drawOn(ctx, () => {
         if ((playing || screen === 'pause') && state) {
-          const hud = field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), sound.muted);
+          const hud = field.draw(state, mode === 'two' ? 0 : (status.seat ?? 0), sound.muted, skins());
           if (playing) {
             frames++;
+            if (state.tanks[mode === 'two' ? 0 : (status.seat ?? 0)].input & (UP | DOWN)) sound.tread();
             if (mode === 'online') cues(state);
           }
           if (mode === 'online' || playing) {
@@ -399,6 +439,7 @@ export const mount: Mount = (canvas, game, launch: Launch) => {
             scores: state ? [state.tanks[0].score, state.tanks[1].score] : [0, 0],
             local: status.seat ?? 0,
             hot: highlighted,
+            profile,
             difficulty,
             mode: practice ? 'solo' : mode,
           });

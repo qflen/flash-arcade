@@ -2,13 +2,16 @@ import { at, c, cream, deep, dot, ink, line, paper, path, red, rect, rnd, screen
 import { letters, lettersWidth } from './art/letters';
 import { backdrop, badge, cloud, crown, dial, drum, lidBox, logo, pressed, reels, sticker, toggle } from './art/lid';
 import { PAINTS, tankTop, tinToy } from './art/toy';
+import { pickup } from './art/field';
+import { shelf, type Profile } from './store';
 
 export type Action =
-  | 'play' | 'party' | 'quickplay' | 'cpu' | 'two' | 'how' | 'portal' | 'sound'
+  | 'play' | 'party' | 'quickplay' | 'cpu' | 'two' | 'how' | 'portal' | 'sound' | 'shop'
   | 'easy' | 'normal' | 'hard' | 'back' | 'copy' | 'cancel' | 'practice'
-  | 'pause' | 'resume' | 'restart' | 'forfeit' | 'rematch' | 'home';
+  | 'pause' | 'resume' | 'restart' | 'forfeit' | 'rematch' | 'home'
+  | 'paint0' | 'paint1' | 'paint2' | 'paint3' | 'paint4';
 
-export type Screen = 'splash' | 'title' | 'play' | 'cpu' | 'how' | 'lobby' | 'match' | 'pause' | 'results';
+export type Screen = 'splash' | 'title' | 'play' | 'cpu' | 'how' | 'shop' | 'lobby' | 'match' | 'pause' | 'results';
 export type Target = { x: number; y: number; w: number; h: number; action: Action; label: string };
 
 export type Choice = { action: Action; xs: number; wide?: boolean; label: string };
@@ -47,6 +50,7 @@ export class Menus {
     hot: Action | null;
     difficulty: number;
     mode: 'solo' | 'two' | 'online';
+    profile: Profile;
   }) {
     this.targets = [];
     this.hot = options.hot;
@@ -57,6 +61,7 @@ export class Menus {
       case 'play': this.play(); break;
       case 'cpu': this.cpu(options.difficulty); break;
       case 'how': this.how(); break;
+      case 'shop': this.shop(options); break;
       case 'lobby': this.lobby(options); break;
       case 'pause': this.pause(options.mode === 'online'); break;
       case 'results': this.results(options); break;
@@ -131,7 +136,8 @@ export class Menus {
     this.plate('play', 'PLAY', 798, 322, 168, 54, 32);
     this.link('how', 'HOW TO PLAY', 798, 376, 16, '#2a3d4e', 172);
     this.link('portal', 'MORE GAMES', 798, 412, 16, '#2a3d4e', 172);
-    this.link('sound', this.muted ? 'SOUND OFF' : 'SOUND ON', 798, 448, 14, '#6b6455', 172);
+    this.link('shop', 'TOY SHOP', 798, 448, 14, '#6b6455', 172);
+    this.link('sound', this.muted ? 'SOUND OFF' : 'SOUND ON', 798, 480, 13, '#6b6455', 172);
     toggle(892, 546, 26, () => {
       path('M-7 -6 H-3 L2 -10 V10 L-3 6 H-7Z', ink);
       if (this.muted) line('M-11 -10 L11 10', red, 2.6);
@@ -209,7 +215,13 @@ export class Menus {
       'SHELLS RICOCHET, SO USE THE CORNERS.',
       'FIRST TO THREE ROUNDS TAKES THE MATCH.',
     ];
-    tips.forEach((t, i) => letters(t, 200, 320 + i * 25, 14, { col: '#5a523f', key: null, track: 5, weight: 26 }));
+    tips.forEach((t, i) => letters(t, 200, 320 + i * 25, 12, { col: '#5a523f', key: null, track: 5, weight: 700 }));
+    for (const [i, gift] of (['spring', 'oil'] as const).entries()) {
+      const x = 214 + i * 238;
+      pickup(x, 404, gift, 0);
+      const note = gift === 'spring' ? 'SPRING: A TURN FASTER' : 'OIL: A QUICKER TRIGGER';
+      letters(note, x + 30, 398, 10.5, { col: '#5a523f', key: null, track: 5, weight: 700 });
+    }
     at(704, 206, 0.7, 0.36, () => tankTop(PAINTS.shark, 1));
     this.link('back', 'BACK', 480, 430, 16);
   }
@@ -226,8 +238,8 @@ export class Menus {
       backdrop();
       cloud(150, 430, 1.05);
       if (party) {
-        at(196, 186, 0.46, -0.04, () => tinToy(PAINTS.tiger));
-        at(744, 246, 1, 0, () => {
+        at(148, 206, 0.42, -0.04, () => tinToy(PAINTS.tiger));
+        at(762, 250, 1, 0, () => {
           c.save();
           c.setLineDash([7, 6]);
           path('M-46 0 A46 46 0 1 0 46 0 A46 46 0 1 0 -46 0', '#cdbb96', '#8f8a76', 2.2);
@@ -291,7 +303,7 @@ export class Menus {
       const link = status.link ?? 'https://qflen.github.io/flash-arcade/games/tin-tussle/?room=K7P4MX';
       link.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=')
         .split('\n')
-        .forEach((row, i) => c.fillText(row, 372, 426 + i * 18));
+        .forEach((row, i) => c.fillText(row, 432, 426 + i * 18));
       this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 742, 452, 176, 44, 18);
       this.link('home', 'LEAVE PARTY', 480, 530, 13, '#3f3a2e');
       return;
@@ -323,6 +335,43 @@ export class Menus {
     if (status.voted) drum('…', 480, 412, 46, 40);
     else this.plate('rematch', 'REMATCH', 480, 412, 250, 46, 20);
     this.link('home', 'MAIN MENU', 480, 462, 15, '#5d5747');
+  }
+
+
+  private shop(options: Parameters<Menus['paint']>[1]) {
+    lidBox(() => {
+      backdrop();
+      cloud(150, 452, 1.05);
+      cloud(812, 400, 0.86);
+    });
+    sheet(480, 300, 780, 372, 0.002);
+    heading('TOY SHOP', 480, 142, 24);
+    const record = options.profile;
+    const summary = record.played
+      ? `${record.wins} WON  ${record.losses} LOST  ${record.played} PLAYED`
+      : 'NO MATCHES YET. WIND ONE UP.';
+    letters(summary, 480 - lettersWidth(summary, 10, { track: 8 }) / 2, 178, 10, { col: '#6a6250', key: null, track: 8, weight: 700 });
+
+    for (const [i, row] of shelf.entries()) {
+      const x = 168 + i * 156;
+      const mine = row.skin === record.skin;
+      rect(x - 62, 200, 124, 130, mine ? '#e8d7ac' : '#efe3c2', 3, mine ? '#8f3325' : '#c2b48d', mine ? 2 : 1.2);
+      at(x - 56, 214, 0.34, 0, () => tinToy(PAINTS[row.skin], row.skin === 'shark' || row.skin === 'moss'));
+      rect(x - 62, 330, 124, 5, '#c2ab7c', 1);
+      const name = row.name;
+      letters(name, x - lettersWidth(name, 12, { track: 9 }) / 2, 340, 12, { col: '#3d3a30', key: null, track: 9, weight: 700 });
+      const note = row.note;
+      const noteSize = Math.min(7.4, (100 * 7.4) / Math.max(100, lettersWidth(note, 7.4, { track: 6 })));
+      letters(note, x - lettersWidth(note, noteSize, { track: 6 }) / 2, 356, noteSize, { col: '#7a7260', key: null, track: 6, weight: 700 });
+      if (mine) {
+        const tag = lettersWidth('MINE', 8, { track: 7 }) + 8;
+        rect(x - tag / 2, 372, tag, 12, '#8f3325', 1.4);
+        letters('MINE', x - tag / 2 + 4, 373.4, 8, { col: cream, key: null, track: 7, weight: 700 });
+      }
+      target(this.targets, (['paint0', 'paint1', 'paint2', 'paint3', 'paint4'] as Action[])[i], x, 265, 124, 130, name);
+    }
+    line('M196 400 H764', '#b39a6d', 1.1);
+    this.plate('back', 'BACK', 480, 438, 200, 38, 16);
   }
 
   private pause(online: boolean) {
