@@ -69,6 +69,11 @@ export function maze(seed: number): Maze {
   return { walls, links, near };
 }
 
+/** The two cells a wall stands between. */
+function pair([x, y, u]: Wall): [number, number] {
+  return x === u ? [y * cols + x - 1, y * cols + x] : [(y - 1) * cols + x, y * cols + x];
+}
+
 /** Is every cell still reachable with these walls? */
 function joined(walls: Wall[], count: number) {
   const blocked = new Set<number>();
@@ -120,6 +125,9 @@ function dress(walls: Wall[], links: number[][], seed: number) {
       const at = walls.indexOf(drop);
       if (at < 0 || walls.indexOf(drop) !== walls.lastIndexOf(drop)) continue;
       walls.splice(at, 1);
+      const [one, two] = pair(drop);
+      if (!links[one].includes(two)) links[one].push(two);
+      if (!links[two].includes(one)) links[two].push(one);
     }
     return;
   }
@@ -128,7 +136,7 @@ function dress(walls: Wall[], links: number[][], seed: number) {
     const y = 1 + ((seed >>> (i * 2 + 1)) % (rows - 2));
     const wall: Wall = i % 2 ? [x, y, x, y + 1] : [x, y, x + 1, y];
     if (walls.some(([a, b, c, d]) => a === wall[0] && b === wall[1] && c === wall[2] && d === wall[3])) continue;
-    const [one, two] = x === wall[2] ? [y * cols + x - 1, y * cols + x] : [(y - 1) * cols + x, y * cols + x];
+    const [one, two] = pair(wall);
     walls.push(wall);
     if (!joined(walls, cols * rows)) {
       walls.pop();
