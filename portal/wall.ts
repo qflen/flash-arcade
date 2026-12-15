@@ -95,51 +95,59 @@ function navigate(event: KeyboardEvent) {
 }
 
 function arrange(wall: HTMLElement, groups: Group[]) {
-  const pairs = Math.ceil(groups.length / 2);
   const viewport = document.documentElement.clientWidth;
-  const cols = Math.min(8, Math.max(3, Math.floor(viewport / 128)));
-  const large = viewport >= 2400 && innerHeight >= 1100;
-  const cell = large ? 80 : Math.min(64, viewport / (2 * cols));
-  const compact = cols < 6;
-  const width = Math.min(5, cols - 1);
-  const height = Math.min(4, width);
-  const outer = cols - width - 1;
-  const maxLinks = Math.max(...groups.map(group => group.links.length));
-  const reserve = pairs === 1 ? 3 : 1;
-  const rows = Math.max(pairs === 1 ? 6 : 5, Math.ceil((maxLinks + reserve + width * height) / cols));
+  const wide = viewport >= 1000;
+  const links = groups.reduce((sum, group) => sum + group.links.length, 0);
+  const a = wide ? 5 : 3;
+  const cols = 2 * a + 2;
+  const rows = Math.max(2 * a + 2, Math.ceil((4 * a * a + 4 + links) / cols));
+  const room = Math.floor((innerHeight - 70) / rows);
+  const cell = Math.max(40, Math.min(wide && viewport >= 2400 && innerHeight >= 1100 ? 80 : 64,
+    room, (viewport - 12) / cols));
+  const hubX = (cols - 2) / 2;
+  const hubY = Math.floor((rows - 2) / 2);
   wall.style.setProperty('--cols', String(cols));
   wall.style.setProperty('--rows', String(rows));
   wall.style.setProperty('--cell', `${cell}px`);
-  wall.style.setProperty('--hub', `${cell * rows / (pairs === 1 ? 2 : 1)}px`);
-  groups.forEach(({ key, links }, i) => {
-    const right = i % 2 === 1;
-    const bottom = i >= 2;
-    function place(tile: HTMLElement, x: number, y: number, w = 1, h = 1) {
-      const column = right ? cols - x - w : x;
-      const row = bottom ? rows - y - h : y;
-      tile.style.gridArea = `${row + 1}/${column + 1}/span ${h}/span ${w}`;
-    }
-    const top = pairs === 1 ? Math.floor((rows - height) / 2) : rows - height;
-    place(key, outer, top, width, height);
-    const cells: { x: number; y: number; rank: number }[] = [];
-    const centre = pairs === 1 ? (rows - 1) / 2 : rows - 1;
+  wall.style.setProperty('--hub-w', `${cell * 2 - 6}px`);
+  const hub = wall.querySelector<HTMLElement>('.hub');
+  if (hub) hub.style.gridArea = `${hubY + 1}/${hubX + 1}/span 2/span 2`;
+
+  const taken = new Set<string>();
+  const keep = (x: number, y: number) => taken.add(`${x}:${y}`);
+  const free = (x: number, y: number) => !taken.has(`${x}:${y}`);
+  const corner = (i: number) => ({ x: i % 2 ? cols - a : 0, y: i >= 2 ? rows - a : 0 });
+
+  groups.forEach(({ key }, i) => {
+    const { x, y } = corner(i);
+    key.style.gridArea = `${y + 1}/${x + 1}/span ${a}/span ${a}`;
+    for (let dy = 0; dy < a; dy++) for (let dx = 0; dx < a; dx++) keep(x + dx, y + dy);
+  });
+  keep(hubX, hubY);
+  keep(hubX + 1, hubY);
+  keep(hubX, hubY + 1);
+  keep(hubX + 1, hubY + 1);
+
+  const pending = groups.map((group, i) => ({ i, cells: [...group.links], at: 0 }));
+  for (;;) {
+    let best: { x: number; y: number; group: number; cost: number } | undefined;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
-        if (x >= outer && x < cols - 1 && y >= top && y < top + height) continue;
-        const distance = Math.abs(y - centre);
-        if (x === cols - 1 && distance < reserve / 2) continue;
-        const edge = Math.min(Math.abs(top - 1 - y), Math.abs(top + height - y));
-        let rank = (cols - 2 - x) * 2 + edge * cols;
-        if (x === cols - 1) rank = distance - 1;
-        if (x < outer) rank = (outer - x) / 5 + Math.abs(y - top - 1) * 3;
-        if (compact) rank = distance + (cols - 1 - x) / cols;
-        cells.push({ x, y, rank });
+        if (!free(x, y)) continue;
+        for (const item of pending) {
+          if (item.at >= item.cells.length) continue;
+          const { x: ax, y: ay } = corner(item.i);
+          const gap = Math.max(0, ax - x, x - ax - a + 1) + Math.max(0, ay - y, y - ay - a + 1);
+          const cost = gap * 100 + item.i;
+          if (!best || cost < best.cost) best = { x, y, group: item.i, cost };
+        }
       }
     }
-    const chosen = cells.sort((a, b) => a.rank - b.rank).slice(0, links.length);
-    chosen.sort((a, b) => (bottom ? b.y - a.y : a.y - b.y) || (right ? b.x - a.x : a.x - b.x));
-    links.forEach((link, n) => place(link, chosen[n].x, chosen[n].y));
-  });
+    if (!best) break;
+    const item = pending[best.group];
+    keep(best.x, best.y);
+    (item.cells[item.at++] as HTMLElement).style.gridArea = `${best.y + 1}/${best.x + 1}`;
+  }
 }
 
 export async function showWall(root: HTMLElement) {

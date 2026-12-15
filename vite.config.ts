@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => ({
         if (!req.headers.accept?.includes('text/html') || !path?.startsWith(base)) return next();
         const route = path.slice(base.length).replace(/(^|\/)index\.html$/, '').replace(/\/$/, '');
         if (!route || route === '404.html') return next();
+        if (existsSync(join(out, route))) return next();
         if (/^games\/[a-z0-9-]+$/.test(route) && existsSync(join(out, route, 'index.html'))) return next();
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(missingPage(base));
