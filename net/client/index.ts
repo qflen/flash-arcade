@@ -17,6 +17,10 @@ function socket(path: string, ticket?: string) {
   return ws;
 }
 
+export function endedAsRestart(update: Status, restartAt: number | undefined, now: number) {
+  return update.phase === 'error' && restartAt !== undefined && restartAt <= now;
+}
+
 export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session<S> {
   if (launch.mode === 'solo' || launch.mode === 'title') throw new Error('Expected an online launch');
   if (!/^[a-z0-9-]+$/.test(slug)) throw new Error('Invalid game');
@@ -55,6 +59,7 @@ export function connect<S>({ slug, sim, launch, onStatus }: Options<S>): Session
   function stop(update: Status) {
     if (stopped) return;
     stopped = true;
+    if (endedAsRestart(update, restartAt, Date.now())) restarted = true;
     if (update.phase === 'closed') restart();
     leaveMatch?.();
     clearInterval(clock);
