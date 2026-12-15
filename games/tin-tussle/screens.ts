@@ -1,6 +1,6 @@
 import { at, bevel, c, col, cream, crimp, dot, ink, line, oval, paper, path, rect, red, rnd, screen, screw, shade, star, v, wear, say } from './art/pen';
 import { letters, lettersWidth } from './art/letters';
-import { badge, backdrop, cloud, crown, dial, drum, gauge, insert, lidBox, logo, pressed, reels, rugBand, sticker } from './art/lid';
+import { badge, backdrop, cloud, crown, dial, drum, gauge, insert, lidBox, pressed, reels, rugBand, signPlate, sticker } from './art/lid';
 import { PAINTS, tankTop, tinToy, toyBounds } from './art/toy';
 import { pickup } from './art/field';
 import { owned, shelf, type Profile } from './store';
@@ -135,15 +135,20 @@ export class Menus {
   private title(options: Parameters<Menus['paint']>[1]) {
     lidBox(() => {
       backdrop(150);
-      cloud(510, 118, 0.5);
-      rugBand(248, 224);
-      at(196, 372, 0.86, -0.03, () => tinToy(PAINTS.tiger));
-      at(330, 312, 0.34, 0.06, () => tinToy(PAINTS.shark, true));
-      logo(24, 26, 44, 560);
+      cloud(520, 116, 0.46);
+      rugBand(258, 224);
+      at(196, 340, 0.8, -0.03, () => tinToy(PAINTS.tiger));
+      signPlate(26, 14, 330, 112, -0.02);
     });
-    sticker(96, 190, 0.66, -0.16);
+    sticker(330, 96, 0.54, -0.18);
     insert(486, 240, 240, 296, 6, 0.005);
-    heading('SELECT', 486, 128, 11, '#8a7d60', 170);
+    rect(486 - 76, 116, 152, 18, '#dcc79a', 2, ink, 1.4);
+    letters('SELECT', 486 - lettersWidth('SELECT', 9, { track: 12 }) / 2, 120, 9, {
+      col: '#4a3c26',
+      key: null,
+      track: 12,
+      weight: 700,
+    });
     line(`M${486 - 70} 142 H${486 + 70}`, '#c0a877', 1.2);
     this.plate('play', 'PLAY', 486, 174, 190, 42, 24);
     this.link('how', 'HOW TO PLAY', 486, 212, 11, '#2f4a5c', 190);
@@ -153,9 +158,10 @@ export class Menus {
     this.link('sound', this.muted ? 'SOUND: OFF' : 'SOUND: ON', 486, 294, 8.4, '#5a4c33', 200);
     this.link('music', options.music ? 'MUSIC: ON' : 'MUSIC: OFF', 486, 316, 8.4, '#5a4c33', 200);
     this.link('quality', `QUALITY: ${['LOW', 'MEDIUM', 'HIGH'][options.quality]}`, 486, 338, 8.4, '#5a4c33', 200);
-    badge(560, 422, 0.62);
-    letters(`SPONSORED BY ${SPONSOR}`, 24, 402, 7, { col: '#7d4c24', key: null, track: 5, weight: 700 });
-    letters('A PENNYCOIL WORKS GAME · 2011', 24, 416, 6.4, { col: '#8f6b44', key: null, track: 5, weight: 700 });
+    rect(20, 404, 600, 56, '#efdfb2', 3, '#c0a071', 1.4);
+    badge(64, 432, 0.56);
+    letters(`SPONSORED BY ${SPONSOR}`, 104, 424, 7, { col: '#7d4c24', key: null, track: 5, weight: 700 });
+    letters('A PENNYCOIL WORKS GAME · TIN SMITHS SINCE 1954', 104, 438, 6.4, { col: '#8f6b44', key: null, track: 5, weight: 700 });
   }
 
   private play() {
@@ -175,9 +181,9 @@ export class Menus {
       ['two', 'TWO ON ONE KEYBOARD'],
     ];
     rows.forEach(([action, label], i) => {
-      this.plate(action, label, AXIS, 186 + i * 44, 250, 32, 13);
+      this.plate(action, label, AXIS, 182 + i * 42, 250, 32, 13);
     });
-    this.link('back', 'BACK', AXIS, 388, 11);
+    this.plate('back', 'BACK', AXIS, 368, 140, 26, 11);
   }
 
   private cpu(level: number) {
@@ -194,9 +200,9 @@ export class Menus {
       this.plate((['easy', 'normal', 'hard'] as Action[])[i], label, AXIS, 186 + i * 42, 236, 30, 13);
     });
     if (level >= 0) {
-      for (let i = 0; i < 3; i++) star(376, 186 + level * 42, 4, i <= level ? '#e0442a' : '#b9ad93', ink, 1);
+      for (let i = 0; i < 3; i++) star(376, 182 + level * 42, 4, i <= level ? '#e0442a' : '#b9ad93', ink, 1);
     }
-    this.link('back', 'BACK', AXIS, 336, 11);
+    this.plate('back', 'BACK', AXIS, 336, 130, 26, 11);
   }
 
   private how() {
@@ -232,8 +238,8 @@ export class Menus {
       const note = gift === 'spring' ? 'SPRING: A TURN FASTER' : 'OIL: A QUICKER TRIGGER';
       letters(note, x + 22, 332, 8.4, { col: '#5c5440', key: null, track: 4, weight: 700 });
     }
-    at(486, 300, 0.62, 0.34, () => tankTop(PAINTS.shark, 1));
-    this.link('back', 'BACK', AXIS, 392, 11);
+    at(486, 296, 0.62, 0.34, () => tankTop(PAINTS.shark, 1));
+    this.plate('back', 'BACK', AXIS, 372, 140, 26, 11);
   }
 
   private shop(options: Parameters<Menus['paint']>[1]) {
@@ -302,17 +308,15 @@ export class Menus {
       cloud(560, 120, 0.34);
       if (party) {
         at(112, 404, 0.44, -0.04, () => tinToy(PAINTS.tiger));
-        at(548, 300, 1, 0, () => {
+        at(566, 408, 0.38, 0.05, () => tinToy(PAINTS.shark, true));
+        at(452, 408, 1, 0, () => {
           c.save();
-          c.setLineDash([6, 5]);
-          path('M-28 0 A28 28 0 1 0 28 0 A28 28 0 1 0 -28 0', '#c9b48a', '#8f8a76', 2);
+          c.setLineDash([5, 4]);
+          path('M-24 0 A24 24 0 1 0 24 0 A24 24 0 1 0 -24 0', '#b9a37a', '#8f8a76', 2);
           c.restore();
-          dot(0, 0, 20, '#cdb98f', '#a8996f', 1.6);
-          dot(0, 0, 5, '#efe2c0', '#a8996f', 1.6);
-          const tag = lettersWidth('WAITING', 7, { track: 7 });
-          letters('WAITING', -tag / 2, 36, 7, { col: '#8b8271', key: null, track: 7, weight: 700 });
+          const tag = lettersWidth('RIVAL', 6.6, { track: 7 });
+          letters('RIVAL', -tag / 2, 30, 6.6, { col: '#8b8271', key: null, track: 7, weight: 700 });
         });
-        at(556, 406, 0.34, 0.05, () => tinToy(PAINTS.shark, true));
       } else if (left) {
         at(536, 392, 0.44, 0.42, () => {
           path('M-40 -7 L40 -7 L45 0 L40 7 L-40 7 L-45 0Z', '#f7ecc8', '#2a4a3a', 2.2);
@@ -329,58 +333,58 @@ export class Menus {
     heading(title, AXIS, 56, 18, '#e0442a', 380);
     badge(528, 74, 0.58);
 
-    insert(AXIS, 216, 452, 196, 6, 0);
+    insert(AXIS, 226, 452, 224, 6, 0);
     if (party) {
       const label = 'ROOM CODE';
-      letters(label, AXIS - lettersWidth(label, 9, { track: 12 }) / 2, 136, 9, { col: col.deep, key: null, track: 12, weight: 700 });
-      reels(code, 178, 30);
+      letters(label, AXIS - lettersWidth(label, 9, { track: 12 }) / 2, 140, 9, { col: col.deep, key: null, track: 12, weight: 700 });
+      reels(code, 184, 30);
     } else if (searching) {
-      at(0, -58, 1, 0, () => dial(`${String(Math.floor(elapsed / 60)).padStart(1, '0')}:${String(elapsed % 60).padStart(2, '0')}`));
+      at(0, -60, 1, 0, () => dial(`${String(Math.floor(elapsed / 60)).padStart(1, '0')}:${String(elapsed % 60).padStart(2, '0')}`));
     } else {
       const sub = left ? 'MATCH ENDED' : reconnecting ? 'HOLD ON' : 'FINAL SCORE';
-      letters(sub, AXIS - lettersWidth(sub, 9.4, { track: 6 }) / 2, 138, 9.4, { col: col.deep, key: null, track: 6, weight: 700 });
-      reels(`${options.scores[0]}-${options.scores[1]}`, 180, 30);
+      letters(sub, AXIS - lettersWidth(sub, 9.4, { track: 6 }) / 2, 142, 9.4, { col: col.deep, key: null, track: 6, weight: 700 });
+      reels(`${options.scores[0]}-${options.scores[1]}`, 186, 30);
     }
 
     const text = (t: string, y: number, size = 11, colour = '#3d3a30') => say(t, AXIS, y, size, colour);
     if (party) {
-      text('Waiting for a friend to wind you up…', 220, 11);
+      text('Waiting for a friend to wind you up…', 228, 11);
       c.font = 'bold 8.4px Arial, Helvetica, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = '#5a523f';
       const full = status.link ?? 'https://qflen.github.io/flash-arcade/games/tin-tussle/?room=K7P4MX';
       const cut = full.replace('/flash-arcade/games/tin-tussle/?room=', '/flash-arcade/games/\ntin-tussle/?room=');
-      cut.split('\n').forEach((row, i) => c.fillText(row, AXIS - 60, 246 + i * 12));
-      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 480, 252, 118, 28, 10);
-      this.link('home', 'LEAVE PARTY', AXIS, 296, 7.6, '#7a7260');
+      cut.split('\n').forEach((row, i) => c.fillText(row, AXIS - 60, 252 + i * 12));
+      this.plate('copy', copied ? 'COPIED!' : 'COPY LINK', 480, 258, 118, 28, 10);
+      this.link('home', 'LEAVE PARTY', AXIS, 308, 7.6, '#7a7260');
       return;
     }
     if (searching) {
-      text(elapsed > 29 ? 'Still looking. Want a warm-up?' : 'Searching for a rival in your region…', 246, 11);
-      this.plate('practice', 'PLAY THE CPU', 212, 284, 164, 30, 10);
-      this.plate('cancel', 'STOP SEARCH', 430, 284, 148, 30, 9.4);
+      text(elapsed > 29 ? 'Still looking. Want a warm-up?' : 'Searching for a rival in your region…', 274, 11);
+      this.plate('practice', 'PLAY THE CPU', 212, 308, 164, 28, 10);
+      this.plate('cancel', 'STOP SEARCH', 430, 308, 148, 28, 9.4);
       return;
     }
     if (left) {
-      text('Your rival upped and left. The score stands.', 230, 11);
-      this.plate('quickplay', 'FIND ANOTHER', 212, 274, 160, 30, 10);
-      this.plate('cpu', 'PLAY THE CPU', 430, 274, 152, 30, 10);
-      this.link('home', 'MAIN MENU', AXIS, 302, 9.4, '#3f3a2e');
+      text('Your rival upped and left. The score stands.', 234, 11);
+      this.plate('quickplay', 'FIND ANOTHER', 212, 282, 160, 30, 10);
+      this.plate('cpu', 'PLAY THE CPU', 430, 282, 152, 30, 10);
+      this.link('home', 'MAIN MENU', AXIS, 314, 9, '#3f3a2e');
       return;
     }
     if (reconnecting) {
-      text('Winding the other toy back up…', 252, 11);
+      text('Winding the other toy back up…', 256, 11);
       return;
     }
     text(
       status.voted ? 'Waiting for your rival to agree…' : `${status.result === 'forfeit' ? 'Your rival forfeited.' : 'Good tussle.'} Rematch?`,
-      238,
+      244,
       11,
     );
-    if (status.voted) drum('…', AXIS, 274, 32, 28);
-    else this.plate('rematch', 'REMATCH', AXIS, 274, 178, 32, 13);
-    this.link('home', 'MAIN MENU', AXIS, 304, 9.4, '#5d5747');
+    if (status.voted) drum('…', AXIS, 282, 32, 28);
+    else this.plate('rematch', 'REMATCH', AXIS, 282, 178, 32, 13);
+    this.link('home', 'MAIN MENU', AXIS, 318, 9, '#5d5747');
   }
 
   private pause(online: boolean) {
