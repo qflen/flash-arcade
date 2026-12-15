@@ -105,8 +105,8 @@ function arrange(wall: HTMLElement, groups: Group[]) {
   const cols = half * 2;
   const rows = half * 2;
   const room = Math.floor((innerHeight - 70) / rows);
-  const cell = Math.max(wide ? 40 : 34, Math.min(wide && viewport >= 2400 && innerHeight >= 1100 ? 80 : 64,
-    room, (viewport - 12) / cols));
+  const widest = viewport >= 2400 && innerHeight >= 1100 ? Math.min(80, Math.floor(1100 / cols)) : 64;
+  const cell = Math.max(wide ? 40 : 34, Math.min(widest, room, (viewport - 12) / cols));
   const hubX = half - 1;
   const hubY = half - 1;
   wall.style.setProperty('--cols', String(cols));
@@ -121,7 +121,7 @@ function arrange(wall: HTMLElement, groups: Group[]) {
     const bottom = i >= 2;
     const x0 = right ? cols - half : 0;
     const y0 = bottom ? rows - half : 0;
-    const size = Math.min(half - 1, links.length ? a : half - 1);
+    const size = Math.min(half - 1, links.length ? Math.max(a, half - Math.ceil(links.length / half)) : half - 1);
     const ax = right ? cols - size : 0;
     const ay = bottom ? rows - size : 0;
     key.style.gridArea = `${ay + 1}/${ax + 1}/span ${size}/span ${size}`;
