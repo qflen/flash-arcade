@@ -2,6 +2,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Phase, Status } from '../net/client/types.ts';
 import type { Result } from '../net/protocol/game.ts';
+import { Op } from '../net/protocol/wire.ts';
 
 interface Driver {
   slug: string;
@@ -13,7 +14,7 @@ interface Driver {
   action(page: Page, action: 'rematch' | 'forfeit' | 'leave'): Promise<void>;
 }
 
-async function impair(page: Page) {
+async function impair(page: Page, pair: { ended: boolean }) {
   const stats = { connections: 0, upstream: 0, downstream: 0, retransmits: 0 };
   let disconnect: () => Promise<void>;
   let sequence = 0;
@@ -38,7 +39,10 @@ async function impair(page: Page) {
           const wait = deadline - performance.now();
           if (wait > 0) await delay(wait);
           if (closed.has(to)) return;
+          const upstream = match && direction === 'upstream';
+          if (upstream && pair.ended) return;
           to.send(data);
+          if (upstream && typeof data !== 'string' && data[0] === Op.Leave) pair.ended = true;
           if (match) stats[direction]++;
           if (lost) stats.retransmits++;
         });
@@ -68,6 +72,7 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
       const [host, guest] = pages;
       const errors: string[] = [];
       try {
+        const pair = { ended: false };
         const links = await Promise.all(pages.map(async page => {
           page.on('pageerror', error => errors.push(error.message));
           page.on('console', message => {
@@ -75,7 +80,7 @@ export function multiplayer({ slug, read, play, action, acceptInvite, finish, ro
           });
           const cdp = await page.context().newCDPSession(page);
           await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-          return impair(page);
+          return impair(page, pair);
         }));
         const url = `games/${slug}/?mode=${mode}`;
         await host.goto(url);
