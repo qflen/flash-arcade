@@ -1,15 +1,15 @@
 import type { GameTiles } from '../../portal/catalog';
-import { A, C, D, H, I, J, L, M, O, P, Q, SNOW_DEEP, SNOW_HI, T, U, V, W, WOOD, WOOD_DEEP, Y,
-  at, box, d, e, layer, line, p, r, ring } from './art/pen';
+import { A, C, D, H, I, J, K, L, M, O, Q, SNOW, SNOW_DEEP, SNOW_HI, SNOW_LIT, T, U, V, W,
+  WOOD, WOOD_DEEP, Y, at, box, d, e, layer, line, p, r, ring } from './art/pen';
 import { measure, text } from './art/letters';
 import { drift } from './art/plot';
 import { barrow, beanPoles, cloche, crab, grub, lamp, planter, shadow, walker } from './art/sprites';
 import { pine, snow, sprout } from './art/garden';
 import { mailbird } from './art/post';
-import { plots } from './sim/plots';
 
-// Twenty-six icons, each one idea on its own ground colour, filling its square edge to edge.
-// They are judged at 58 px on the wall, not at source size.
+// Twenty-four icons, each one idea on its own ground colour, filling its square edge to edge.
+// They are judged at 72 px on the wall, not at source size; the last five only appear on wider
+// layouts, so the scene crops sit early in the list where every layout shows them.
 
 /** Grounds: one per place in the game, so two tiles never share a wash. */
 const grounds = {
@@ -206,92 +206,132 @@ const crops: Record<string, () => void> = {
     for (let i = 0; i < 4; i++) r(18, 18 + i * 7, 28, 1, '#e8d79a');
     at(32, 44, () => sprout(0, 0), false, 2.1);
   },
+  // The four scene crops: a place on the allotment with something happening on it.
+  'crab-burrow'() {
+    ground('soil', false);
+    r(0, 0, 64, 16, '#2c1b31');
+    for (const [x, y] of [[8, 5], [45, 4], [57, 9], [26, 11]]) d(x, y, V);
+    // A bed banked up under the cold sky, its crown off centre so it never reads as a target.
+    e(30, 44, 33, 20, I);
+    e(30, 43, 31, 19, D);
+    e(28, 40, 25, 15, U);
+    e(25, 35, 14, 9, O);
+    for (const [x, y] of [[9, 50], [18, 57], [45, 56], [55, 50], [52, 61], [13, 62]]) r(x, y, 3, 1, D);
+    for (const [x, y] of [[44, 40], [50, 44], [39, 46]]) r(x, y, 5, 1, D);
+    // The hole: a hard dark cut with a lit lip in front, so it reads as dug.
+    e(26, 38, 14, 8, I);
+    e(26, 40, 12, 6, K);
+    e(27, 47, 12, 3, U);
+    e(26, 46, 9, 1, O);
+    at(26, 32, () => {
+      ring(0, 0, 9, 6, I); ring(0, 0, 8, 5, '#5c3f86'); e(0, -1, 7, 4, '#b04aa4');
+      for (const j of [-1, 1]) {
+        r(j * 5, -9, 1, 5, I); d(j * 5, -10, W); d(j * 5, -9, I);
+        p('#a03a94', j * 8, 1, j * 14, -4, j * 13, 2);
+        ring(j * 14, -4, 3, 3, I); e(j * 14, -4, 2, 2, V);
+      }
+      r(-4, 2, 9, 1, I); d(-2, 2, W); d(2, 2, W);
+    }, false, 1.2);
+    // Spoil thrown clear of the rim: specks arcing right, then a heap of it.
+    for (const [x, y] of [[40, 24], [47, 19], [54, 22], [58, 30], [12, 26], [6, 32]]) d(x, y, O);
+    for (const [x, y] of [[44, 15], [57, 25]]) r(x, y, 2, 2, U);
+    e(48, 52, 12, 6, I); e(48, 51, 11, 5, U); e(46, 49, 7, 3, O);
+    d(43, 55, D); d(53, 56, D);
+  },
+  'clearing-snow'() {
+    ground('ice', false);
+    r(0, 0, 64, 30, '#345189');
+    r(0, 30, 64, 34, '#5c86bf');
+    for (const [x, y] of [[9, 6], [46, 4], [57, 12], [22, 15], [35, 9]]) d(x, y, '#8aa2c6');
+    // A long ridge of snow piled from the left, its near end shaved flat by the push.
+    p(SNOW_DEEP, 0, 56, 0, 30, 6, 26, 16, 24, 26, 26, 34, 32, 40, 40, 44, 50, 44, 56);
+    p(SNOW, 0, 50, 0, 32, 6, 28, 16, 26, 26, 28, 32, 34, 38, 42, 40, 50, 40, 50);
+    p(SNOW_LIT, 0, 44, 1, 34, 7, 30, 16, 28, 25, 30, 31, 36, 36, 42, 36, 44);
+    p(W, 2, 34, 6, 32, 14, 31, 24, 33, 30, 36, 30, 38);
+    r(40, 30, 8, 26, SNOW_HI);
+    for (const y of [34, 40, 46, 52]) r(41, y, 6, 1, SNOW_DEEP);
+    r(40, 30, 1, 26, W);
+    r(47, 30, 2, 26, SNOW);
+    r(0, 56, 48, 3, SNOW_LIT);
+    r(0, 59, 48, 2, SNOW_DEEP);
+    // Powder thrown clear of the face, and the scuffed field it has been shoved along.
+    for (const [x, y] of [[50, 26], [55, 20], [58, 34], [52, 40], [61, 46], [56, 48]]) d(x, y, W);
+    for (const [x, y] of [[53, 30], [59, 40]]) r(x, y, 2, 1, SNOW_HI);
+    line('#4b74ad', 1, 48, 54, 62, 52);
+    line('#4b74ad', 1, 44, 60, 62, 58);
+  },
+  'bed-bulbs'() {
+    ground('thistle', false);
+    for (let i = 0; i < 12; i++) d((i * 17) % 62, (i * 29) % 30, L);
+    r(0, 30, 64, 34, '#2d2750');
+    r(0, 30, 64, 2, '#3a3460');
+    // A raised bed seen end on: plank rim, soil to the brim, bulbs in it.
+    box(4, 24, 56, 12, I, 2);
+    r(5, 25, 54, 10, U);
+    r(5, 25, 54, 2, '#a04a52');
+    for (const [x, y] of [[12, 29], [26, 31], [41, 28], [52, 32]]) r(x, y, 4, 1, D);
+    for (const [bx, by, s] of [[17, 30, 1.2], [32, 26, 1.5], [48, 31, 1.1]] as const) {
+      at(bx, by, () => {
+        e(0, 0, 6, 5, I); e(0, -1, 5, 4, O); e(-1, -2, 4, 3, H); e(-1, -3, 2, 2, Y); d(1, -2, C);
+      }, false, s);
+      r(bx - 6, by + 3, 12, 2, U);
+    }
+    // Soil in front of the finds, then the plank face and the snow on its rim.
+    r(6, 33, 52, 4, U);
+    r(6, 33, 52, 1, O);
+    box(3, 36, 58, 22, I, 2);
+    r(4, 37, 56, 6, WOOD); r(4, 37, 56, 2, '#9b6449'); r(4, 42, 56, 2, WOOD_DEEP);
+    for (const x of [12, 26, 40, 52]) r(x, 38, 1, 5, WOOD_DEEP);
+    r(3, 55, 58, 3, WOOD_DEEP);
+    r(4, 24, 56, 2, SNOW_HI);
+    line(M, 1, 32, 25, 31, 15); r(28, 12, 6, 3, J); d(35, 14, M); d(27, 16, M);
+  },
+  'gate-moles'() {
+    ground('night', false);
+    for (let i = 0; i < 10; i++) d((i * 23) % 60, (i * 31) % 34, L);
+    r(0, 48, 64, 16, '#1b2a4a');
+    r(0, 48, 64, 2, '#2b3d5c');
+    // The gate: two snow-capped posts, three rails and one lamp.
+    r(38, 10, 7, 40, WOOD_DEEP); r(39, 10, 5, 39, WOOD); r(37, 8, 9, 3, W);
+    r(57, 16, 6, 34, WOOD_DEEP); r(58, 16, 4, 33, WOOD); r(56, 14, 8, 3, W);
+    for (let i = 0; i < 3; i++) {
+      const gy = 16 + i * 10;
+      r(43, gy, 16, 5, WOOD); r(43, gy, 16, 2, '#9b6449'); r(43, gy + 4, 16, 1, WOOD_DEEP);
+      r(43, gy - 1, 16, 1, SNOW_LIT);
+    }
+    at(41, 22, () => lamp(0, 0));
+    // Both moles in front, heading for it.
+    at(14, 50, () => walker(0, 0, false), false, 1.05);
+    at(30, 54, () => walker(0, 0, true));
+    snow(0, 62, 22); snow(30, 63, 26);
+  },
 };
 
-/** Plot tiles are full-bleed 3x3 crops of the cell map on that world's ground, at 21 px a cell. */
-const bands = [['#2f6b52', '#275c46'], ['#2f5d76', '#26506a'], ['#3f3f70', '#34355e']];
-const floors = ['#b3c9e2', '#a3c6da', '#b8b6cf'];
-
-function plotTile(level: number) {
-  const cells = plots[level].cells, band = bands[plots[level].world], floor = floors[plots[level].world];
-  r(0, 0, 64, 64, band[0]);
-  for (let y = 0; y < 64; y += 9) for (let x = 0; x < 64; x += 9) if ((x + y) % 27 < 9) r(x, y, 4, 1, band[1]);
-  // The busiest 3 x 3 window: nine chunky cells the eye can read at 58 px.
-  const weight = (c: string) => ('#tcwxg'.includes(c) ? 3 : c === 's' ? 1 : 0);
-  let bestX = 0, bestY = 0, best = -1;
-  for (let y = 0; y + 3 <= 10; y++) for (let x = 0; x + 3 <= 15; x++) {
-    let n = 0;
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) n += weight(cells[(y + j) * 15 + x + i]);
-    if (n > best) { best = n; bestX = x; bestY = y; }
-  }
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
-    const c = cells[(bestY + j) * 15 + bestX + i];
-    const x = i * 21 + 1, y = j * 21 + 1;
-    r(x, y, 20, 20, floor);
-    r(x, y, 20, 3, SNOW_HI);
-    r(x, y, 2, 20, SNOW_HI);
-    r(x + 18, y + 3, 2, 17, SNOW_DEEP);
-    r(x, y + 17, 20, 3, SNOW_DEEP);
-    if (c === '#') {
-      r(x + 2, y + 4, 16, 12, U); r(x + 2, y + 4, 16, 4, O); r(x + 2, y + 14, 16, 2, D);
-      r(x + 2, y + 8, 16, 1, D);
-      for (let k = 0; k < 3; k++) { r(x + 4 + k * 5, y + 1, 3, 4, M); d(x + 5 + k * 5, y, Q); }
-    } else if (c === 't') {
-      r(x + 9, y + 4, 3, 16, WOOD); r(x + 10, y + 4, 1, 15, '#9b6449');
-      for (const [lx, ly] of [[5, 6], [13, 4], [7, 12], [14, 13]]) { e(x + lx, y + ly, 3, 2, T); d(x + lx + 1, y + ly - 1, M); }
-    } else if (c === 'c') {
-      e(x + 10, y + 11, 8, 9, I); e(x + 10, y + 11, 7, 8, L); e(x + 8, y + 10, 6, 6, A);
-      p(M, x + 8, y + 14, x + 10, y + 6, x + 13, y + 14);
-      r(x + 3, y + 16, 15, 3, WOOD); r(x + 3, y + 16, 15, 1, '#9b6449');
-    } else if (c === 'w') {
-      r(x + 3, y + 5, 14, 7, WOOD); r(x + 3, y + 5, 14, 2, '#9b6449');
-      ring(x + 9, y + 15, 4, 4, I); ring(x + 9, y + 15, 3, 3, U); d(x + 9, y + 15, H);
-      line(I, 2, x + 16, y + 7, x + 20, y + 3);
-    } else if (c === 's') {
-      e(x + 10, y + 12, 9, 6, A); e(x + 10, y + 11, 8, 6, L); e(x + 10, y + 9, 6, 4, W);
-      r(x + 4, y + 16, 4, 1, A); r(x + 14, y + 16, 4, 1, A);
-    } else if ('<>'.includes(c)) {
-      ring(x + 10, y + 11, 7, 7, D); e(x + 10, y + 11, 6, 6, O); e(x + 10, y + 10, 5, 4, H);
-      r(x + 6, y + 9, 3, 3, I); r(x + 13, y + 10, 2, 3, W); d(x + 3, y + 15, U);
-    } else if (c === 'x') {
-      ring(x + 10, y + 11, 7, 6, V); e(x + 10, y + 11, 6, 5, P);
-      r(x + 6, y + 9, 3, 3, W); r(x + 12, y + 9, 3, 3, W); d(x + 7, y + 10, I); d(x + 13, y + 10, I);
-      ring(x + 3, y + 14, 3, 3, V); ring(x + 17, y + 14, 3, 3, V); d(x + 2, y + 13, P); d(x + 18, y + 13, P);
-    } else if (c === 'g') {
-      e(x + 10, y + 12, 7, 6, D); e(x + 10, y + 11, 6, 5, U); r(x + 7, y + 9, 4, 3, H); d(x + 6, y + 7, D);
-    } else if ((i + j) % 2) r(x + 4, y + 9, 12, 1, SNOW_DEEP);
-  }
-  void best; void floors;
-}
-
-const chosen = [1, 9, 14, 17];
-
 export const tiles: GameTiles['tiles'] = [
-  ...chosen.map(n => ({
-    id: `plot-${n}`,
-    label: `Plot ${n}: ${plots[n - 1].name}`,
-    params: { level: String(n) },
-  })),
   { id: 'purl', label: 'Purl', params: { level: '1' } },
   { id: 'rusk', label: 'Rusk', params: { level: '2' } },
-  { id: 'both', label: 'Both moles', params: { level: '1' } },
-  { id: 'crab', label: 'The crab', params: { level: '6' } },
+  { id: 'crab-burrow', label: 'Crab burrow', params: { level: '6' } },
+  { id: 'clearing-snow', label: 'Clearing snow', params: { level: '5' } },
+  { id: 'bed-bulbs', label: 'Bulbs in a bed', params: { level: '9' } },
+  { id: 'gate-moles', label: 'Moles at the gate', params: { level: '17' } },
   { id: 'roller', label: 'The roller', params: { level: '2' } },
   { id: 'digger', label: 'The digger', params: { level: '9' } },
-  { id: 'snowbank', label: 'Raised bank', params: { level: '4' } },
   { id: 'bulb', label: 'Buried bulb', params: { level: '1' } },
   { id: 'cloche', label: 'Glass cloche', params: { level: '10' } },
   { id: 'bean-poles', label: 'Bean poles', params: { level: '20' } },
   { id: 'barrow', label: 'Wheelbarrow', params: { level: '8' } },
-  { id: 'planter', label: 'Raised bed', params: { level: '5' } },
   { id: 'lamp', label: 'Fence lamp', params: { level: '21' } },
   { id: 'shed', label: 'The shed', params: { level: '1' } },
   { id: 'glasshouse', label: 'Glass alley house', params: { level: '9' } },
-  { id: 'gate', label: 'Thistle gate', params: { level: '17' } },
   { id: 'moon', label: 'Night pines', params: { level: '22' } },
   { id: 'thistle', label: 'Thistles', params: { level: '18' } },
   { id: 'night-post', label: 'The night post', params: { level: '1' } },
   { id: 'seed-packet', label: 'Seed packet', params: { level: '1' } },
+  { id: 'crab', label: 'The crab', params: { level: '6' } },
+  { id: 'both', label: 'Both moles', params: { level: '1' } },
+  { id: 'planter', label: 'Raised bed', params: { level: '5' } },
+  { id: 'snowbank', label: 'Raised bank', params: { level: '4' } },
+  { id: 'gate', label: 'Thistle gate', params: { level: '17' } },
 ];
 
 export const controls: GameTiles['controls'] = {
@@ -324,8 +364,7 @@ const cache: Record<string, HTMLCanvasElement> = {};
 
 export function drawTile(ctx: CanvasRenderingContext2D, id: string, size: number) {
   cache[id] ??= layer(64, 64, () => {
-    if (id.startsWith('plot-')) plotTile(Number(id.slice(5)) - 1);
-    else if (id === 'main') poster();
+    if (id === 'main') poster();
     else (crops[id] ?? poster)();
   });
   ctx.save();
